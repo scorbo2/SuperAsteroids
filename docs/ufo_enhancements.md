@@ -61,7 +61,8 @@ shot, never a player standing their ground.
 and answers `True` if *this* hit was the kill; the game state owns the answer,
 because the explosion, the cue and the payout belong to the world rather than to
 the victim. All hit arbitration passes go through `GameField.damage_ufo` in
-`states/field.py`; `GameState._damage_ufo` is a seam onto it.
+`states/field.py` - the passes call the verb on the field directly, as
+everything else does.
 
 | Attack | Armor points | Why |
 | --- | --- | --- |

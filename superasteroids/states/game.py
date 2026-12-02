@@ -131,16 +131,16 @@ damage, missile shoot-downs, mine detonations, drop destruction, the saucer
 payout), the questions every pass keeps asking the weapon in hand ("is the
 ring up?", "is the caster holding a level-5 well?"), and the two requests that
 belong to the app rather than the world (play a cue, end the run). The
-passing itself is moving out to ``states/passes/``, one module per weapon -
-``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``, ``enemy_fire``
-and ``drops`` (that last grouped by the object it retires rather than by the
-weapon that fires) so far - each pass a plain function of the field and the
-screen size that answers with a verdict: False means "the craft died, stop the
-frame". What stays here is what is genuinely a game MODE: the phase machine,
-the level flow, the input, the
-HUD, and the literal frame order below - which stays in exactly one place on
-purpose, because which pass runs first decides who survives, and that is
-gameplay rather than plumbing.
+passing itself is moving out to ``states/passes/``, one module per subsystem -
+``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``, ``enemy_fire``,
+``craft_fate`` (the hull's own fatal contacts, which no weapon owns) and
+``drops`` (that last grouped by the object it retires rather than by the weapon
+that fires) - each pass a plain function of the field and the screen size that
+answers with a verdict: False means "the craft died, stop the frame". What
+stays here is what is genuinely a game MODE: the phase machine, the level flow,
+the input, the HUD, and the literal frame order below - which stays in exactly
+one place on purpose, because which pass runs first decides who survives, and
+that is gameplay rather than plumbing.
 
 Frame order in the playing phase (matters for edge cases):
   1. movement: craft (emits thruster exhaust while it ACTUALLY thrusts -
@@ -198,9 +198,8 @@ import random
 
 import pygame
 
-from superasteroids.entities import (PlayerCraft, player_hits_asteroid,
-                      player_hits_ufo, rank_targets_by_distance,
-                      spawn_level_asteroids, spawn_ufo)
+from superasteroids.entities import (PlayerCraft, rank_targets_by_distance,
+                                     spawn_level_asteroids, spawn_ufo)
 from superasteroids.entities.powerup import spawn_timer_powerup
 from superasteroids.effects.particles import spawn_thruster_puffs
 from superasteroids.font_manager import render_text
@@ -217,7 +216,6 @@ from superasteroids.constants import (
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
     POWERUP_INTERVAL,
-    UFO_DAMAGE_STANDARD,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
     UFO_MAX_INTERVAL,
@@ -241,8 +239,9 @@ from superasteroids.sound import (
 from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
-from superasteroids.states.passes import (drops, enemy_fire, gravity_wells,
-                                          mines, missiles, player_weapons)
+from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
+                                          gravity_wells, mines, missiles,
+                                          player_weapons)
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
@@ -361,35 +360,10 @@ class GameState(GameModeState):
     # so ``state._score = ...`` raises instead of quietly rewinding the game.
     _score = _WorldView("score")
 
-    # ------------------------------------------------------ kernel verb seams
-    # The verbs themselves are ``GameField``'s now (that is where their rules
-    # and their idempotence guards live). These thin seams exist for the
-    # suite's white-box surface (tests/README.md, "House rules"); everything in
-    # the pipeline below calls ``self._field.<verb>`` instead. The set below is
-    # registered, counted and shrink-only in ``tests/test_kernel_seams.py`` -
-    # adding one here means justifying it there, and a subsystem that moves to
-    # ``states/passes/`` takes its seam with it (``_detonate_mine`` did).
-    def _apply_asteroid_impact(self, asteroid, score: bool,
-                               destroy_outright: bool,
-                               impact_point: tuple) -> list:
-        return self._field.apply_asteroid_impact(
-            asteroid, score, destroy_outright, impact_point)
-
-    def _powerup_drop_chance(self) -> float:
-        return self._field.powerup_drop_chance()
-
-    def _damage_ufo(self, ufo, damage: int = UFO_DAMAGE_STANDARD) -> None:
-        self._field.damage_ufo(ufo, damage)
-
-    def _destroy_ufo(self, ufo) -> None:
-        self._field.destroy_ufo(ufo)
-
-    def _destroy_drop(self, drop) -> None:
-        self._field.destroy_drop(drop)
-
-    @property
-    def _drops(self) -> list:
-        return self._field.drops
+    # This class deliberately holds no verb seams - no one-line ``_damage_ufo``
+    # forwarding to ``self._field.damage_ufo`` for a test's convenience. The
+    # kernel calls the field's verbs like any other caller, and so does the
+    # suite. ``tests/test_kernel_seams.py`` keeps that rule from rotting back.
 
     # ------------------------------------------------------------ level flow
 
@@ -672,8 +646,8 @@ class GameState(GameModeState):
             return  # mine burst friendly fire already took us to Game Over
         if not enemy_fire.resolve_hostile_shots(self._field, width, height):
             return  # hostile fire already took us to Game Over
-        if self._resolve_craft_deaths(width, height):
-            return
+        if craft_fate.resolve_craft_deaths(self._field, width, height):
+            return  # a rock or a saucer closed in; Game Over already ran
         drops.collect_drops(self._field, width, height)
         drops.resolve_asteroid_hits(self._field, width, height)
         drops.steal_drops(self._field, width, height)
@@ -785,32 +759,6 @@ class GameState(GameModeState):
             return False
         return (any(target is asteroid for asteroid in self._asteroids)
                 or any(target is ufo for ufo in self._ufos))
-
-    # ------------------------------------------------------------- craft fate
-
-    def _resolve_craft_deaths(self, width: int, height: int) -> bool:
-        """Returns True if the craft died this frame (state already swapped).
-
-        While the shield is up, its radius (35-40px) fully covers the
-        craft's 20px bounding circle, so any asteroid OR UFO touching the
-        craft was ALREADY resolved as a ram-bounce earlier this frame -
-        the fatal-contact checks are skipped for that frame (and hostile
-        bullets were stopped at the shield in step 4).
-        """
-        if self._field.raised_shield() is not None:
-            return False
-        if any(player_hits_asteroid(self._craft, a, width, height)
-               for a in self._asteroids):
-            self._field.game_over()
-            return True
-        # Spec: "Player craft collides with enemy UFO: instant game over."
-        # No special message is defined for this one (only the FRIENDLY /
-        # HOSTILE FIRE strings exist).
-        if any(player_hits_ufo(self._craft, u, width, height)
-               for u in self._ufos):
-            self._field.game_over()
-            return True
-        return False
 
     # ----------------------------------------------------------------- view
 

@@ -66,7 +66,7 @@ class TestFuelPodGeometry:
 
     def test_should_duck_type_exactly_like_a_powerup_icon(self):
         # GIVEN the game state's collision passes treat both drop kinds
-        # through one list (``GameState._drops``), THEN every attribute those
+        # through one list (the field's ``drops``), THEN every attribute those
         # passes touch exists on both, with the same call signature:
         pod = FuelPod(0.0, 0.0)
         icon = Powerup(0.0, 0.0, "Cannon")

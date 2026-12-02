@@ -80,16 +80,17 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
 | `weapons/hotkeys.py` (slot hotkeys)          | `test_weapon_hotkeys.py` |
 | `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
-| `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
-| `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, via the seams |
+| `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_craft_fate` |
+| `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, called on `state._field` |
 | `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
 | `states/passes/missiles.py`                   | no file of its own yet: `resolve_hits` is driven directly by `test_homing_missiles.py` (and one saucer rule in `test_game_state_ufos.py`) |
 | `states/passes/enemy_fire.py`                 | no file of its own yet: `resolve_hostile_shots` is driven directly by `test_game_state_ufos.py` (and one missile shoot-down in `test_homing_missiles.py`) |
 | `states/passes/drops.py`                      | no file of its own yet: the three passes are driven by `test_game_state_drops.py`, by `test_game_state_ufos.py` for the thefts, and by one collection rule each in `test_game_state_core.py` and `test_homing_missiles.py` |
+| `states/passes/craft_fate.py`                 | `test_game_state_craft_fate.py` (the rock half, and the ring standing down) plus `test_game_state_ufos.py`'s body-slam class for the saucer half |
 | `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass, and that every pass is wired into the frame order |
-| `states/game.py`'s verb seams                 | `test_kernel_seams.py` - architecture guard: the seam registry, its callers, and its slow extinction |
+| `states/game.py`'s verb seams (there are none) | `test_kernel_seams.py` - architecture guard: an empty registry, and four checks that keep it empty |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
 
@@ -106,15 +107,17 @@ mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
-(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). Six collision
-modules have followed, all of them named in `update()` in the order the spec
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). Seven pass modules
+have followed, all of them named in `update()` in the order the spec
 declares: `passes/player_weapons.py` (frame step 4's three sub-passes,
 `resolve_projectile_hits`, `resolve_laser_hits`, `resolve_shield_hits`),
 `passes/missiles.py` (`resolve_hits`, step 5), `passes/mines.py`
 (`resolve_interactions` at 6, and `resolve_burst_hits` at 8 - the shots a
 detonation throws, not the shots the player fired), `passes/gravity_wells.py`
 (`apply_pull` at 2, `resolve_contacts` at 7), `passes/enemy_fire.py`
-(`resolve_hostile_shots`, step 9) and `passes/drops.py` (`collect_drops`,
+(`resolve_hostile_shots`, step 9), `passes/craft_fate.py`
+(`resolve_craft_deaths`, step 10 - the hull's two remaining fatal contacts,
+deliberately last) and `passes/drops.py` (`collect_drops`,
 `resolve_asteroid_hits`, `steal_drops` for steps 11-13 - grouped by the object
 they retire rather than by the weapon that fires).
 
@@ -124,21 +127,24 @@ the field and never the game state, so a pass cannot reach past the kernel
 into the phase machine - and
 `test_pass_contract.py` enforces that rather than trusting the next reader to
 enjoy the prose. `test_kernel_seams.py` guards the other half of the same
-boundary from the kernel's side: the one-line verb seams that only the suite
-calls are registered, counted, and only ever allowed to shrink.
+boundary from the kernel's side, and it has nothing to guard: the one-line verb
+seams that used to forward `state._destroy_ufo` and friends to the field are
+all deleted, and the registry in that file is an empty dict whose job is to stay
+one.
 
 For tests this is mostly invisible: `state._asteroids` and friends are
 read/write views onto `state._field.asteroids` (so `WORLD_LISTS`, appends and
-`state._mines = [...]` all still behave exactly as they always did), and
-`state._destroy_ufo`, `state._apply_asteroid_impact`, `state._damage_ufo`,
-`state._destroy_drop`, `state._powerup_drop_chance` and the `state._drops`
-property are one-line seams onto the field's verbs. Prefer the field's own name
-(`state._field.destroy_ufo(...)`) in new tests: the seams exist so the existing
-suite did not have to move, and each one retires when its file does -
-`state._detonate_mine` went when `test_game_state_mines.py` moved to
-`mines.resolve_interactions(state._field, ...)`, and
-`test_kernel_seams.py` fails if a seam survives its last caller or a new one
-appears unannounced.
+`state._mines = [...]` all still behave exactly as they always did). The verbs,
+though, are called by their real name now: `state._field.destroy_ufo(...)`,
+`state._field.apply_asteroid_impact(...)`, `state._field.drops`. That is not
+busywork - the seam names were the only thing keeping a duplicated signature
+alive, and a test that reads the field's name reads the rule that owns it. The
+last of them went with `_detonate_mine`'s successors:
+`state._apply_asteroid_impact`, `state._powerup_drop_chance`,
+`state._damage_ufo`, `state._destroy_ufo`, `state._destroy_drop` and the
+`state._drops` property. If a forwarding method
+creeps back into `GameState`, `test_kernel_seams.py` fails until it is either
+deleted or named in the registry with a reason and a test that calls it.
 
 ## Shared helpers
 

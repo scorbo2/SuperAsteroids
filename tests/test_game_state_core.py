@@ -466,7 +466,7 @@ class TestDebugHotkeys:
         from superasteroids.position_utils import torus_distance
         for key in (pygame.K_c, pygame.K_f):
             game_state.handle_events([keydown(key)])
-        for drop in game_state._drops:
+        for drop in game_state._field.drops:
             assert torus_distance(drop.x, drop.y, game_state._craft.x,
                                   game_state._craft.y,
                                   *game_state.app.screen.get_size()) >= (

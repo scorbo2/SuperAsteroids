@@ -46,8 +46,9 @@ class TestDropsFromAnImpact:
         state = game_state_factory(drop_roll=0.0)
         rock = fake_asteroid(300.0, 200.0, radius=40.0)
 
-        state._apply_asteroid_impact(rock, score=True, destroy_outright=False,
-                                    impact_point=(300.0, 200.0))
+        state._field.apply_asteroid_impact(
+            rock, score=True, destroy_outright=False,
+            impact_point=(300.0, 200.0))
         assert len(state._powerups) == 1
         assert len(state._fuel_pods) == 1
         # Both use the spawn cue (sfx/README: one sample covers icon and pod):
@@ -62,8 +63,9 @@ class TestDropsFromAnImpact:
         state = game_state_factory(drop_roll=0.0)
         rock = fake_asteroid(500.0, 400.0, radius=40.0)
 
-        state._apply_asteroid_impact(rock, score=True, destroy_outright=False,
-                                    impact_point=(460.0, 400.0))
+        state._field.apply_asteroid_impact(
+            rock, score=True, destroy_outright=False,
+            impact_point=(460.0, 400.0))
         assert [(d.x, d.y) for d in state._powerups] == [(500.0, 400.0)]
         assert [(d.x, d.y) for d in state._fuel_pods] == [(500.0, 400.0)]
 
@@ -74,8 +76,9 @@ class TestDropsFromAnImpact:
         state = game_state_factory(drop_roll=1.0)
         rock = fake_asteroid(300.0, 200.0, radius=40.0)
 
-        state._apply_asteroid_impact(rock, score=True, destroy_outright=False,
-                                    impact_point=(300.0, 200.0))
+        state._field.apply_asteroid_impact(
+            rock, score=True, destroy_outright=False,
+            impact_point=(300.0, 200.0))
         assert state._powerups == []
         assert state._fuel_pods == []
 
@@ -91,7 +94,7 @@ class TestDropsFromAnImpact:
         # rule needs a test of its own:
         state = game_state_factory()
         state.level = level
-        assert state._powerup_drop_chance() == pytest.approx(expected)
+        assert state._field.powerup_drop_chance() == pytest.approx(expected)
         assert POWERUP_DROP_CHANCES == (0.08, 0.06, 0.04, 0.02, 0.01)
 
     def test_the_pod_chance_should_be_one_flat_two_percent_forever(self,
@@ -110,9 +113,9 @@ class TestDropsFromAnImpact:
         for destroy_outright in (False, True):
             state = game_state_factory(drop_roll=0.0)
             rock = fake_asteroid(100.0, 100.0, radius=40.0)
-            state._apply_asteroid_impact(rock, score=True,
-                                         destroy_outright=destroy_outright,
-                                         impact_point=(100.0, 100.0))
+            state._field.apply_asteroid_impact(
+                rock, score=True, destroy_outright=destroy_outright,
+                impact_point=(100.0, 100.0))
             assert state._powerups, f"destroy_outright={destroy_outright}"
 
 
@@ -268,6 +271,23 @@ class TestCollectingFuelPods:
         assert game_state._arsenal.active.NAME == "Cannon"
         assert game_state._arsenal.active.power() == 4
 
+    def test_a_pod_clear_of_the_ship_should_survive_the_collection(
+            self, game_state, fake_drop):
+        # GIVEN one pod on the nose and one parked a hundred px clear, THEN the
+        # tank refuels once and the distant pod keeps drifting: a collection
+        # consumes exactly what overlaps the craft, and the survivors are what
+        # the rest of the frame - and a saucer's appetite - still own:
+        game_state._craft.fuel = 100.0
+        craft = game_state._craft
+        far = fake_drop(craft.x + 120.0, craft.y + 90.0, radius=12.0)
+        game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0), far]
+
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
+        assert game_state._fuel_pods == [far]
+        assert game_state._craft.fuel == pytest.approx(
+            100.0 + FUEL_POD_PICKUP)
+        assert game_state.app.sound.played == [SFX_POWERUP_COLLECTED]
+
     def test_a_pod_dropped_this_frame_should_still_be_collectable(
             self, game_state, fake_drop):
         # GIVEN a pod inside its grace window, THEN the tank still refills: the
@@ -389,8 +409,8 @@ class TestDestroyDrop:
         drop = fake_drop(100.0, 100.0, radius=20.0)
         game_state._powerups = [drop]
 
-        game_state._destroy_drop(drop)
-        game_state._destroy_drop(drop)
+        game_state._field.destroy_drop(drop)
+        game_state._field.destroy_drop(drop)
         assert game_state._powerups == []
         assert game_state.app.sound.played == [SFX_POWERUP_DESTROYED]
 
@@ -401,7 +421,7 @@ class TestDestroyDrop:
         pod = fake_drop(100.0, 100.0, radius=12.0)
         game_state._fuel_pods = [pod]
 
-        game_state._destroy_drop(pod)
+        game_state._field.destroy_drop(pod)
         assert game_state._fuel_pods == []
         assert game_state.app.sound.played == [SFX_POWERUP_DESTROYED]
 
@@ -416,12 +436,12 @@ class TestDestroyDrop:
         game_state._powerups = [icon]
         game_state._fuel_pods = [pod]
 
-        view = game_state._drops
+        view = game_state._field.drops
         assert view == [icon, pod]
         view.clear()
         assert game_state._powerups == [icon]
         assert game_state._fuel_pods == [pod]
-        assert game_state._drops == [icon, pod]
+        assert game_state._field.drops == [icon, pod]
 
     def test_a_level_clear_should_sweep_both_kinds_of_drop(
             self, game_state, fake_drop):

@@ -36,7 +36,7 @@ from superasteroids.constants import (
     UFO_SPEED,
     YELLOW,
 )
-from superasteroids.states.passes import mines
+from superasteroids.states.passes import craft_fate, mines
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.entities.ufo import UFO, ufo_armor_for_level
 from superasteroids.position_utils import torus_distance
@@ -324,7 +324,7 @@ class TestSaucerDestruction:
         ufo = _saucer(300.0, 200.0)
         game_state._ufos = [ufo]
 
-        game_state._destroy_ufo(ufo)
+        game_state._field.destroy_ufo(ufo)
         assert game_state._ufos == []
         assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
         assert set(fake_app.sound.played[1:]) == {SFX_POWERUP_SPAWN}
@@ -341,14 +341,14 @@ class TestSaucerDestruction:
         ufo = _saucer(300.0, 200.0)
         game_state._ufos = [ufo]
 
-        game_state._destroy_ufo(ufo)
+        game_state._field.destroy_ufo(ufo)
         sounds = list(fake_app.sound.played)
         particles = len(game_state._particles)
-        drop_count = len(game_state._drops)
-        game_state._destroy_ufo(ufo)
+        drop_count = len(game_state._field.drops)
+        game_state._field.destroy_ufo(ufo)
         assert fake_app.sound.played == sounds
         assert len(game_state._particles) == particles
-        assert len(game_state._drops) == drop_count
+        assert len(game_state._field.drops) == drop_count
 
 
 # --------------------------------------------------------------------- armor
@@ -372,13 +372,13 @@ class TestSaucerArmor:
         saucer = _saucer(300.0, 200.0, armor=3)
         game_state._ufos = [saucer]
 
-        game_state._damage_ufo(saucer)
+        game_state._field.damage_ufo(saucer)
         assert game_state._ufos == [saucer]
         assert saucer.armor == 2
         assert saucer.hit_flash_frames == UFO_HIT_FLASH_FRAMES
         assert fake_app.sound.played == []
         assert game_state._particles == []
-        assert game_state._drops == []
+        assert game_state._field.drops == []
 
     def test_the_last_armor_point_should_be_the_one_that_pays(self, game_state,
                                                               fake_app):
@@ -387,7 +387,7 @@ class TestSaucerArmor:
         saucer = _saucer(300.0, 200.0, armor=1)
         game_state._ufos = [saucer]
 
-        game_state._damage_ufo(saucer)
+        game_state._field.damage_ufo(saucer)
         assert game_state._ufos == []
         assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
         assert len(game_state._particles) == UFO_PARTICLE_COUNT
@@ -453,7 +453,7 @@ class TestSaucerArmor:
         saucer = fake_ufo(300.0, 200.0)
         game_state._ufos = [saucer]
 
-        game_state._damage_ufo(saucer)
+        game_state._field.damage_ufo(saucer)
         assert game_state._ufos == []
         assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
 
@@ -481,8 +481,8 @@ class TestSaucerPayout:
             saucer = _saucer(300.0, 200.0)
             game_state._ufos = [saucer]
 
-            game_state._destroy_ufo(saucer)
-            count = len(game_state._drops)
+            game_state._field.destroy_ufo(saucer)
+            count = len(game_state._field.drops)
             assert low <= count <= high
             seen.add(count)
         assert seen == set(range(low, high + 1))
@@ -495,7 +495,7 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0)
         icons_only._ufos = [saucer]
 
-        icons_only._destroy_ufo(saucer)
+        icons_only._field.destroy_ufo(saucer)
         assert len(icons_only._powerups) == 3
         assert icons_only._fuel_pods == []
 
@@ -507,7 +507,7 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0)
         game_state._ufos = [saucer]
 
-        game_state._destroy_ufo(saucer)
+        game_state._field.destroy_ufo(saucer)
         assert game_state._powerups == []
         assert len(game_state._fuel_pods) == 3
 
@@ -521,8 +521,8 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0)
         game_state._ufos = [saucer]
 
-        game_state._destroy_ufo(saucer)
-        payout = game_state._drops
+        game_state._field.destroy_ufo(saucer)
+        payout = game_state._field.drops
         assert len(payout) == 3
         for drop in payout:
             assert math.hypot(drop.x - 300.0,
@@ -542,8 +542,8 @@ class TestSaucerPayout:
         saucer = _saucer(5.0, 5.0)
         game_state._ufos = [saucer]
 
-        game_state._destroy_ufo(saucer)
-        for drop in game_state._drops:
+        game_state._field.destroy_ufo(saucer)
+        for drop in game_state._field.drops:
             assert 0.0 <= drop.x <= WIDTH
             assert 0.0 <= drop.y <= HEIGHT
             assert torus_distance(drop.x, drop.y, 5.0, 5.0,
@@ -559,7 +559,7 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0)
         game_state._ufos = [saucer]
 
-        game_state._destroy_ufo(saucer)
+        game_state._field.destroy_ufo(saucer)
         assert fake_app.sound.count(SFX_UFO_DESTROYED) == 1
         assert fake_app.sound.count(SFX_POWERUP_SPAWN) == 3
 
@@ -572,9 +572,9 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0)
         game_state._ufos = [saucer]
 
-        game_state._destroy_ufo(saucer)
-        assert len(game_state._drops) == 2
-        assert all(drop.in_grace for drop in game_state._drops)
+        game_state._field.destroy_ufo(saucer)
+        assert len(game_state._field.drops) == 2
+        assert all(drop.in_grace for drop in game_state._field.drops)
 
     def test_a_saucer_that_survived_should_pay_nothing(self, game_state,
                                                       fake_app):
@@ -583,8 +583,8 @@ class TestSaucerPayout:
         saucer = _saucer(300.0, 200.0, armor=4)
         game_state._ufos = [saucer]
 
-        game_state._damage_ufo(saucer)
-        assert game_state._drops == []
+        game_state._field.damage_ufo(saucer)
+        assert game_state._field.drops == []
         assert fake_app.sound.played == []
 
 
@@ -658,7 +658,8 @@ class TestSaucerBodySlam:
         craft = game_state._craft
         game_state._ufos = [_saucer(craft.x, craft.y)]
 
-        assert game_state._resolve_craft_deaths(WIDTH, HEIGHT) is True
+        assert craft_fate.resolve_craft_deaths(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
         assert fake_app.transition_names().count("to_game_over") == 1
 
@@ -672,5 +673,6 @@ class TestSaucerBodySlam:
         craft = game_state._craft
         game_state._ufos = [_saucer(craft.x, craft.y)]
 
-        assert game_state._resolve_craft_deaths(WIDTH, HEIGHT) is False
+        assert craft_fate.resolve_craft_deaths(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.transitions == []

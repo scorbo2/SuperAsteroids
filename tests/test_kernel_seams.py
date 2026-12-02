@@ -1,22 +1,23 @@
-"""The game kernel's test-only seams, counted instead of remembered.
+"""The kernel keeps no test-only seams, and this guard keeps it that way.
 
-`GameState` keeps a handful of one-line methods that just call the matching
-`GameField` verb (`_damage_ufo` -> `field.damage_ufo`). They exist for one
-reason: the suite is deliberately white-box, and those names were the surface a
-generation of tests was written against. Production code calls the field verb
-directly.
+`GameState` used to carry a handful of one-line methods that only called the
+matching `GameField` verb (`_damage_ufo` -> `field.damage_ufo`). They existed
+for one reason: the suite is deliberately white-box, and those names were the
+surface a generation of tests was written against. Production code called the
+field verb directly.
 
-That is a comfortable arrangement and it rots on contact. A seam with no
-production caller is invisible to every normal review - it looks like API, it
-tests green, and it quietly keeps a rule in two places (the seam's signature
-and the verb's). Meanwhile the newest of them was deleted the day its subsystem
-moved to `states/passes/`, which is the end every one of them should have.
+That arrangement is comfortable and it rots on contact. A seam with no
+production caller is invisible to review - it looks like API, it tests green,
+and it quietly keeps one rule in two places (the seam's signature and the
+verb's). So every one of them has been retired: the tests call
+`state._field.<verb>(...)` now, which is where the rules actually live.
+`SEAMS_KEPT_FOR_TESTS` is the empty record of that amnesty, and the four checks
+below are the tripwire that keeps it empty.
 
-So the set is registered below, and the registry is checked for exact
-equality: a NEW seam has to be justified by name, and a seam the suite stops
-calling has to be deleted. It only ever shrinks. (`_WorldView` descriptors like
-`state._asteroids` are NOT in this registry: they are the sanctioned way for a
-test to hand the kernel a field, and they hold no logic to drift.)
+A seam should only come back on purpose: name it in the registry with a reason,
+and the checks then insist it stays reachable and used. (`_WorldView`
+descriptors like `state._asteroids` are NOT seams: they are the sanctioned way
+for a test to hand the kernel a field, and they hold no logic to drift.)
 
 Run from the project root with:
 
@@ -38,21 +39,13 @@ TESTS_DIR = PROJECT_ROOT / "tests"
 
 GAME_STATE = "GameState"
 
-# Seam -> why it is still here. Retiring one means migrating its test call
-# sites to `state._field.<verb>(...)` and deleting the method; nothing else.
-# Retired so far: `_detonate_mine`, which went in the same commit as the tests
-# that called it, when the mine pass moved to `states/passes/mines.py`. That is
-# the pattern every remaining entry should follow.
-SEAMS_KEPT_FOR_TESTS = {
-    "_apply_asteroid_impact": "4 call sites in test_game_state_drops.py; the "
-                              "impact rules moved to GameField in phase 1",
-    "_powerup_drop_chance": "1 call site in test_game_state_drops.py",
-    "_damage_ufo": "4 call sites in test_game_state_ufos.py",
-    "_destroy_ufo": "10 call sites in test_game_state_ufos.py",
-    "_destroy_drop": "3 call sites in test_game_state_drops.py",
-    "_drops": "property view, 13 call sites across 4 files; a candidate to "
-              "become a _WorldView like the object lists",
-}
+# Kernel methods that only forward to a `GameField` verb: empty by design.
+# Each entry was retired in the commit that moved its last test call site onto
+# the field verb: `_detonate_mine` (with `states/passes/mines.py`), then
+# `_apply_asteroid_impact`, `_powerup_drop_chance`, `_damage_ufo`,
+# `_destroy_ufo`, `_destroy_drop`, and the `_drops` property view (its tests
+# read `state._field.drops`, exactly as the passes do).
+SEAMS_KEPT_FOR_TESTS: dict = {}
 
 
 def game_state_class(tree):
@@ -125,11 +118,12 @@ def call_sites(name, root, is_property):
 
 
 class KernelSeamRegistryTests(unittest.TestCase):
-    def test_the_kernel_seams_are_exactly_the_registered_ones(self):
+    def test_the_kernel_holds_no_verb_seams_beyond_the_registry(self):
         """No new seam without a reason, no old seam left standing.
 
-        A seam added to production is usually a mistake: the pipeline is meant
-        to call `self._field.<verb>`, and a forward in the middle of the frame
+        The registry is empty, so this is really the question "did a forwarding
+        method appear in `GameState`?". Usually yes by mistake: the passes are
+        meant to call `field.<verb>`, and a forward in the middle of the frame
         order hides which object actually owns the rule.
         """
         found = set(kernel_seams())
@@ -163,8 +157,8 @@ class KernelSeamRegistryTests(unittest.TestCase):
     def test_every_registered_seam_is_still_called_by_a_test(self):
         """A seam nobody calls is deleted now, not remembered forever.
 
-        This is the half of the ratchet that actually shrinks the kernel: the
-        registry is only a debt ledger if entries leave it.
+        Vacuous while the registry is empty, and it earns its keep the day
+        someone fills it: a registry entry is a debt, not a monument.
         """
         seams = kernel_seams()
         unused = {name: SEAMS_KEPT_FOR_TESTS[name]
