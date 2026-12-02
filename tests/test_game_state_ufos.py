@@ -36,6 +36,7 @@ from superasteroids.constants import (
     UFO_SPEED,
     YELLOW,
 )
+from superasteroids.states.passes import mines
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.entities.ufo import UFO, ufo_armor_for_level
 from superasteroids.position_utils import torus_distance
@@ -417,7 +418,8 @@ class TestSaucerArmor:
         game_state._ufos = [saucer]
         game_state._mines = [mine]
 
-        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is True
+        assert mines.resolve_interactions(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._ufos == [saucer]
         assert saucer.armor == 4
         assert len(game_state._mine_projectiles) == 8

@@ -26,6 +26,7 @@ import pygame  # noqa: E402  (SDL env must be set up first)
 import superasteroids.states.game as game_module  # noqa: E402
 from superasteroids.entities.gravity_well import GravityWell  # noqa: E402
 from superasteroids.states.passes import gravity_wells  # noqa: E402
+from superasteroids.states.passes import mines  # noqa: E402
 from superasteroids.entities.mine import ShrapnelMine  # noqa: E402
 from superasteroids.entities.missile import (  # noqa: E402
     HomingMissile, lead_point, rank_targets_by_distance)
@@ -1103,7 +1104,7 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN mine interactions resolve, THEN the mine is gone, its 8-way
         # burst is live, and the missile went with it:
-        self.assertTrue(self.state._resolve_mine_interactions(
+        self.assertTrue(mines.resolve_interactions(self.state._field, 
             SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._mines)
         self.assertEqual([], self.state._missiles)
@@ -1117,7 +1118,7 @@ class GameStateMissileTest(unittest.TestCase):
         self._missile_at(400.0, 300.0)
 
         # WHEN shrapnel resolves, THEN both are gone:
-        self.assertTrue(self.state._resolve_mine_projectile_hits(
+        self.assertTrue(mines.resolve_projectile_hits(self.state._field, 
             SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._missiles)
         self.assertEqual([], self.state._mine_projectiles)

@@ -132,9 +132,9 @@ payout), the questions every pass keeps asking the weapon in hand ("is the
 ring up?", "is the caster holding a level-5 well?"), and the two requests that
 belong to the app rather than the world (play a cue, end the run). The
 passing itself is moving out to ``states/passes/``, one module per weapon -
-``passes/gravity_wells.py`` first - each pass a plain function of the field
-and the screen size that answers with a verdict: False means "the craft died,
-stop the frame". What stays here is what
+``passes/gravity_wells.py`` and ``passes/mines.py`` so far - each pass a plain
+function of the field and the screen size that answers with a verdict: False
+means "the craft died, stop the frame". What stays here is what
 is genuinely a game MODE: the phase machine, the level flow, the input, the
 HUD, and the literal frame order below - which stays in exactly one place on
 purpose, because which pass runs first decides who survives, and that is
@@ -219,7 +219,6 @@ from superasteroids.constants import (
     LEVEL_ASTEROID_COUNT_INCREMENT,
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
-    MINE_FRIENDLY_FIRE_MESSAGE,
     PLAYER_RADIUS,
     POWERUP_INTERVAL,
     UFO_DAMAGE_HEAVY,
@@ -235,7 +234,6 @@ from superasteroids.sound import (
     SFX_CANNON_BY_LEVEL,
     SFX_GRAVITY_WELL_ACTIVATED,
     SFX_LASER_BY_LEVEL,
-    SFX_MINE_ACTIVATED,
     SFX_MINE_PULSE,
     SFX_MISSILE_LAUNCH,
     SFX_POWERUP_COLLECTED,
@@ -251,7 +249,7 @@ from superasteroids.sound import (
 from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
-from superasteroids.states.passes import gravity_wells
+from superasteroids.states.passes import gravity_wells, mines
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
@@ -374,7 +372,10 @@ class GameState(GameModeState):
     # The verbs themselves are ``GameField``'s now (that is where their rules
     # and their idempotence guards live). These thin seams exist for the
     # suite's white-box surface (tests/README.md, "House rules"); everything in
-    # the pipeline below calls ``self._field.<verb>`` instead.
+    # the pipeline below calls ``self._field.<verb>`` instead. The set below is
+    # registered, counted and shrink-only in ``tests/test_kernel_seams.py`` -
+    # adding one here means justifying it there, and a subsystem that moves to
+    # ``states/passes/`` takes its seam with it (``_detonate_mine`` did).
     def _apply_asteroid_impact(self, asteroid, score: bool,
                                destroy_outright: bool,
                                impact_point: tuple) -> list:
@@ -389,9 +390,6 @@ class GameState(GameModeState):
 
     def _destroy_ufo(self, ufo) -> None:
         self._field.destroy_ufo(ufo)
-
-    def _detonate_mine(self, mine) -> list:
-        return self._field.detonate_mine(mine)
 
     def _destroy_drop(self, drop) -> None:
         self._field.destroy_drop(drop)
@@ -670,11 +668,11 @@ class GameState(GameModeState):
             return  # friendly fire already took us to Game Over
         if not self._resolve_missile_hits(width, height):
             return  # a missile caught its own ship; Game Over already ran
-        if not self._resolve_mine_interactions(width, height):
+        if not mines.resolve_interactions(self._field, width, height):
             return  # mine friendly fire already took us to Game Over
         if not gravity_wells.resolve_contacts(self._field, width, height):
             return  # a well crushed the craft; Game Over already triggered
-        if not self._resolve_mine_projectile_hits(width, height):
+        if not mines.resolve_projectile_hits(self._field, width, height):
             return  # mine burst friendly fire already took us to Game Over
         if not self._resolve_ufo_projectile_hits(width, height):
             return  # hostile fire already took us to Game Over
@@ -1184,246 +1182,6 @@ class GameState(GameModeState):
                                          PLAYER_RADIUS, width, height)):
                 self._field.game_over(FRIENDLY_FIRE_MESSAGE)
                 return False
-        return True
-
-    # ---------------------------------------------------------------- mines
-
-    def _resolve_mine_interactions(self, width: int, height: int) -> bool:
-        """Contact detonations, proximity activations, and fuse expiries
-        (spec: Shrapnel Mines). Returns False iff the craft died to a
-        mine's detonation (GameOver already triggered).
-
-        Contact is checked FIRST for each mine (it bypasses the grace for
-        everything except the craft). The 150 px proximity activation is
-        checked LAST (it only arms the fuse, does not detonate).
-
-        Side effects on the contacted object:
-          - Asteroid: no effect (the rock continues)
-          - UFO: takes one armor point (a kill pays the usual destruction cue;
-            a survivor just flashes), whatever the mine's burst does next
-          - Craft: game over (or bounce if the shield is raised)
-          - Projectile (any type): consumed
-          - Homing missile: consumed along with the mine (spec: Homing
-            Missiles puts mines on the list of things that shoot one down)
-        """
-        shield = self._field.raised_shield()
-        for mine in list(self._mines):
-            if mine not in self._mines:
-                continue  # already detonated by an earlier pass this frame
-
-            # -- Contact: instantaneous detonation (bypasses fuse) --
-            # UFOs
-            ufo = next((u for u in self._ufos
-                        if mine.touching(u.x, u.y, u.radius,
-                                         width, height)), None)
-            if ufo is not None:
-                # A mine blast is worth one armor point; the mine detonates
-                # whether or not the saucer walks away from it.
-                self._field.damage_ufo(ufo)
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-            # Craft (the ONLY object immune to contact during grace)
-            if not mine.in_grace and mine.touching(
-                    self._craft.x, self._craft.y, PLAYER_RADIUS,
-                    width, height):
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                if shield:
-                    dx = shortest_delta(self._craft.x - mine.x, width)
-                    dy = shortest_delta(self._craft.y - mine.y, height)
-                    self._craft.bounce(
-                        dx, dy, mine.radius / shield.bounce_divisor)
-                else:
-                    self._field.game_over(MINE_FRIENDLY_FIRE_MESSAGE)
-                    return False
-                continue
-            # Player projectiles
-            proj = next(
-                (p for p in self._projectiles
-                 if p.hits_circle(mine.x, mine.y, mine.radius,
-                                  width, height)),
-                None,
-            )
-            if proj is not None:
-                self._projectiles.remove(proj)
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-            # UFO projectiles
-            ufo_proj = next(
-                (p for p in self._ufo_projectiles
-                 if p.hits_circle(mine.x, mine.y, mine.radius,
-                                  width, height)),
-                None,
-            )
-            if ufo_proj is not None:
-                self._ufo_projectiles.remove(ufo_proj)
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-            # Mine projectiles (burst shots from other mines)
-            mine_proj = next(
-                (p for p in self._mine_projectiles
-                 if p.hits_circle(mine.x, mine.y, mine.radius,
-                                  width, height)),
-                None,
-            )
-            if mine_proj is not None:
-                self._mine_projectiles.remove(mine_proj)
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-            # Homing missiles (contact detonates the mine AND the missile)
-            missile = next(
-                (m for m in self._missiles
-                 if mine.touching(m.x, m.y, m.radius, width, height)),
-                None,
-            )
-            if missile is not None:
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                self._field.destroy_missile(missile)
-                continue
-            # Asteroids (contact detonates the mine; the rock continues)
-            asteroid = next(
-                (a for a in self._asteroids
-                 if mine.touching(a.x, a.y, a.radius,
-                                  width, height)),
-                None,
-            )
-            if asteroid is not None:
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-
-            # -- Fuse expiry: activated mine whose countdown hit 0 --
-            if mine.activated and mine.detonation_timer <= 0:
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-
-            # -- Proximity activation: 150px, latching, once per mine --
-            # During grace NO object can activate the mine (spec).
-            if not mine.in_grace and not mine.activated:
-                if self._mine_in_activation_range(mine, width, height):
-                    mine.activate()
-                    self._field.play(SFX_MINE_ACTIVATED)
-        return True
-
-    def _mine_in_activation_range(self, mine, width: int,
-                                  height: int) -> bool:
-        """True if any object in the activation set is within the mine's
-        invisible 150 px radius (wrap-aware). Mines and powerups are NOT in
-        the activation set (spec: Shrapnel Mines); homing missiles are, since
-        a missile is just a projectile with opinions."""
-        if mine.within_activation_radius(self._craft.x, self._craft.y,
-                                         PLAYER_RADIUS, width, height):
-            return True
-        for ufo in self._ufos:
-            if mine.within_activation_radius(
-                    ufo.x, ufo.y, ufo.radius, width, height):
-                return True
-        for asteroid in self._asteroids:
-            if mine.within_activation_radius(
-                    asteroid.x, asteroid.y, asteroid.radius, width, height):
-                return True
-        # Every slug in flight, whichever pass owns the list it came from: the
-        # mine's fuse does not care who fired it (spec: Shrapnel Mines).
-        for proj in self._field.all_projectiles:
-            if mine.within_activation_radius(
-                    proj.x, proj.y, proj.half_size, width, height):
-                return True
-        for missile in self._missiles:
-            # A rocket hunting the field counts as "anything nearby" for the
-            # proximity fuse, exactly like the projectiles it outruns.
-            if mine.within_activation_radius(missile.x, missile.y,
-                                             missile.radius, width, height):
-                return True
-        return False
-
-    def _resolve_mine_projectile_hits(self, width: int,
-                                      height: int) -> bool:
-        """Mine burst projectiles vs. the world (spec: Shrapnel Mines).
-        Returns False iff the craft died to a friendly-fire burst shot.
-
-        Arbitration order: asteroid (score), powerup (destroy), saucer
-        (one armor point), other mine (detonate), homing missile (shot down,
-        and the shrapnel is spent on it), shield (absorb), craft
-        (game over). A detonated mine's new burst projectiles accumulate
-        in ``new_bursts`` and are appended after the pass (they have not
-        yet moved, and extending ``self._mine_projectiles`` mid-iteration
-        would corrupt the ``survivors`` assignment).
-        """
-        shield = self._field.raised_shield()
-        mine_immune = self._field.craft_is_immune_to_own_mine_blasts()
-        live = list(self._asteroids)
-        replacements: list = []
-        survivors: list = []
-        new_bursts: list = []
-        for projectile in self._mine_projectiles:
-            asteroid = next(
-                (a for a in live
-                 if projectile.hits_circle(a.x, a.y, a.radius,
-                                           width, height)),
-                None,
-            )
-            if asteroid is not None:
-                live.remove(asteroid)
-                replacements.extend(self._field.apply_asteroid_impact(
-                    asteroid, score=True, destroy_outright=False,
-                    impact_point=(projectile.x, projectile.y)))
-                continue
-            drop = next(
-                (p for p in self._field.drops
-                 if not p.in_grace
-                 and projectile.hits_circle(p.x, p.y, p.radius,
-                                            width, height)),
-                None,
-            )
-            if drop is not None:
-                # Burst shots shred icons and fuel pods exactly as player
-                # projectiles do (spec: Fuel - same rules as icons).
-                self._field.destroy_drop(drop)
-                continue
-            ufo = next(
-                (u for u in self._ufos
-                 if projectile.hits_circle(u.x, u.y, u.radius,
-                                           width, height)),
-                None,
-            )
-            if ufo is not None:
-                # Shrapnel chips armor like any other slug; the shot is spent.
-                self._field.damage_ufo(ufo)
-                continue
-            mine = next(
-                (m for m in self._mines
-                 if projectile.hits_circle(m.x, m.y, m.radius,
-                                           width, height)),
-                None,
-            )
-            if mine is not None:
-                new_bursts.extend(self._field.detonate_mine(mine))
-                continue
-            missile = next(
-                (m for m in self._missiles
-                 if projectile.hits_circle(m.x, m.y, m.radius,
-                                           width, height)),
-                None,
-            )
-            if missile is not None:
-                # A mine's shrapnel shoots a missile down and the shrapnel is
-                # spent on it (spec: Homing Missiles).
-                self._field.destroy_missile(missile)
-                continue
-            if shield and projectile.hits_circle(
-                    self._craft.x, self._craft.y,
-                    shield.shield_radius, width, height):
-                continue  # absorbed by the raised shield
-            if mine_immune and projectile.hits_circle(
-                    self._craft.x, self._craft.y,
-                    PLAYER_RADIUS, width, height):
-                continue  # level-5 mines: player is immune to own burst shots
-            if projectile.hits_circle(self._craft.x, self._craft.y,
-                                      PLAYER_RADIUS, width, height):
-                self._field.game_over(MINE_FRIENDLY_FIRE_MESSAGE)
-                return False
-            if not projectile.expired:
-                survivors.append(projectile)
-        self._mine_projectiles = survivors + new_bursts
-        self._asteroids = live + replacements
         return True
 
     # ---------------------------------------------------------------- enemy fire

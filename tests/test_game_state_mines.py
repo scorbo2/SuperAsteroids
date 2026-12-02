@@ -25,6 +25,7 @@ from superasteroids.constants import (
     MINE_LEVEL_SPECS,
     MINE_RADIUS,
 )
+from superasteroids.states.passes import mines
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.entities.projectile import CannonProjectile
 from superasteroids.sound import (
@@ -84,7 +85,8 @@ class TestContactDetonation:
         game_state._mines = [mine]
         game_state._ufos = [fake_ufo(400.0 + MINE_RADIUS, 300.0)]
 
-        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is True
+        assert mines.resolve_interactions(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._mines == []
         assert game_state._ufos == []
         assert len(game_state._mine_projectiles) == 8
@@ -100,7 +102,7 @@ class TestContactDetonation:
         game_state._mines = [_mine()]
         game_state._asteroids = [rock]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert game_state._asteroids == [rock]
         assert rock.split_calls == 0
@@ -110,7 +112,7 @@ class TestContactDetonation:
         game_state._mines = [_mine()]
         game_state._projectiles = [_shot()]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert game_state._projectiles == []
         assert len(game_state._mine_projectiles) == 8
@@ -122,7 +124,7 @@ class TestContactDetonation:
         game_state._mines = [_mine()]
         game_state._ufo_projectiles = [_shot()]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufo_projectiles == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -134,7 +136,7 @@ class TestContactDetonation:
         game_state._mines = [_mine(400.0, 300.0)]
         game_state._mine_projectiles = [_shot(400.0, 300.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8  # the new burst, not 9
 
@@ -145,7 +147,7 @@ class TestContactDetonation:
         game_state._mines = [_mine()]
         game_state._missiles = [real_missile(400.0 + MINE_RADIUS, 300.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert game_state._missiles == []
         assert len(game_state._mine_projectiles) == 8
@@ -158,7 +160,8 @@ class TestContactDetonation:
         game_state._mines = [_mine(game_state._craft.x,
                                  game_state._craft.y)]
 
-        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is False
+        assert mines.resolve_interactions(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.game_over_message == MINE_FRIENDLY_FIRE_MESSAGE
 
     def test_the_shield_should_survive_the_contact_and_bounce_the_craft(
@@ -170,7 +173,8 @@ class TestContactDetonation:
         craft = game_state._craft
         game_state._mines = [_mine(craft.x + MINE_RADIUS + 4.0, craft.y)]
 
-        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is True
+        assert mines.resolve_interactions(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
         assert len(game_state._mine_projectiles) == 8
         assert craft.vx < 0.0  # thrown away from the mine
@@ -187,7 +191,8 @@ class TestContactDetonation:
                      grace=MINE_GRACE)
         game_state._mines = [mine]
 
-        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is True
+        assert mines.resolve_interactions(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._mines == [mine]
         assert fake_app.game_over_message is None
 
@@ -200,7 +205,7 @@ class TestContactDetonation:
         game_state._mines = [mine]
         game_state._asteroids = [fake_asteroid(400.0 + MINE_RADIUS, 300.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -219,7 +224,7 @@ class TestProximityActivation:
         game_state._asteroids = [fake_asteroid(
             400.0 + MINE_ACTIVATION_RADIUS, 300.0, radius=1.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert mine.activated is True
         assert mine.detonation_timer > 0  # the fuse is lit, not yet out
         assert fake_app.sound.played == [SFX_MINE_ACTIVATED]
@@ -234,7 +239,7 @@ class TestProximityActivation:
         game_state._asteroids = [fake_asteroid(
             400.0 + MINE_ACTIVATION_RADIUS, 300.0, radius=1.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert mine.activated is False
         assert fake_app.sound.played == []
 
@@ -247,7 +252,7 @@ class TestProximityActivation:
         game_state._asteroids = [fake_asteroid(
             400.0 + MINE_ACTIVATION_RADIUS + 4.0, 300.0, radius=1.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert mine.activated is False
 
     def test_a_second_trigger_should_not_re_announce_the_same_mine(
@@ -261,7 +266,7 @@ class TestProximityActivation:
         game_state._asteroids = [fake_asteroid(
             400.0 + MINE_ACTIVATION_RADIUS, 300.0, radius=1.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert fake_app.sound.played == []
 
     @pytest.mark.parametrize("neighbour", ["mine", "powerup", "fuel_pod"])
@@ -281,7 +286,7 @@ class TestProximityActivation:
         else:
             game_state._fuel_pods = [drop]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines[0].activated is False
         assert fake_app.sound.played == []
 
@@ -310,7 +315,7 @@ class TestProximityActivation:
             game_state._craft.x = 400.0 + MINE_ACTIVATION_RADIUS - 1.0
             game_state._craft.y = 300.0
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert mine.activated is True, kind
 
     def test_the_band_should_reach_across_the_screen_wrap(self, game_state,
@@ -324,7 +329,7 @@ class TestProximityActivation:
         game_state._asteroids = [fake_asteroid(WIDTH - 45.0, 300.0,
                                               radius=1.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert mine.activated is True
 
 
@@ -340,7 +345,7 @@ class TestFuseExpiry:
         mine.detonation_timer = 0
         game_state._mines = [mine]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
         assert SFX_MINE_DETONATE in fake_app.sound.played
@@ -353,7 +358,7 @@ class TestFuseExpiry:
         mine = _mine()
         game_state._mines = [mine]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == [mine]
         assert game_state._mine_projectiles == []
 
@@ -365,7 +370,7 @@ class TestFuseExpiry:
         game_state._mines = [_mine(400.0, 300.0)]
         game_state._projectiles = [_shot(400.0, 300.0), _shot(400.0, 300.0)]
 
-        game_state._resolve_mine_interactions(WIDTH, HEIGHT)
+        mines.resolve_interactions(game_state._field, WIDTH, HEIGHT)
         assert len(game_state._mine_projectiles) == 8
         assert fake_app.sound.played.count(SFX_MINE_DETONATE) == 1
 
@@ -381,7 +386,7 @@ class TestBurstProjectiles:
         mine = _mine(400.0, 300.0, power_level=1)
         game_state._mines = [mine]
 
-        shots = game_state._detonate_mine(mine)
+        shots = game_state._field.detonate_mine(mine)
         assert len(shots) == len(MINE_BURST_ANGLES) == 8
         speed = MINE_LEVEL_SPECS[0][2]
         for shot, angle in zip(shots, MINE_BURST_ANGLES):
@@ -401,7 +406,7 @@ class TestBurstProjectiles:
         game_state._mines = [mine]
 
         speed = MINE_LEVEL_SPECS[0][2]
-        shots = game_state._detonate_mine(mine)
+        shots = game_state._field.detonate_mine(mine)
         for shot, angle in zip(shots, MINE_BURST_ANGLES):
             radians = math.radians(angle)
             assert (shot.vx, shot.vy) == pytest.approx(
@@ -427,7 +432,7 @@ class TestBurstProjectiles:
             _shot(100.0, 100.0), _shot(200.0, 100.0), _shot(300.0, 100.0),
             _shot(500.0, 100.0), _shot(600.0, 100.0)]
 
-        assert game_state._resolve_mine_projectile_hits(WIDTH,
+        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
                                                        HEIGHT) is True
         assert game_state._score.hits == 1  # the rock only
         assert game_state._powerups == []
@@ -443,7 +448,7 @@ class TestBurstProjectiles:
         alive = _shot(200.0, 100.0)
         game_state._mine_projectiles = [alive]
 
-        game_state._resolve_mine_projectile_hits(WIDTH, HEIGHT)
+        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups and game_state._mine_projectiles == [alive]
 
     def test_the_burst_should_chain_into_another_mine(self, game_state):
@@ -454,7 +459,7 @@ class TestBurstProjectiles:
         game_state._mines = [_mine(200.0, 100.0)]
         game_state._mine_projectiles = [_shot(200.0, 100.0)]
 
-        game_state._resolve_mine_projectile_hits(WIDTH, HEIGHT)
+        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -465,7 +470,7 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert game_state._resolve_mine_projectile_hits(WIDTH,
+        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
                                                        HEIGHT) is False
         assert fake_app.game_over_message == MINE_FRIENDLY_FIRE_MESSAGE
 
@@ -478,7 +483,7 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert game_state._resolve_mine_projectile_hits(WIDTH,
+        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
                                                        HEIGHT) is True
         assert game_state._mine_projectiles == []
         assert fake_app.game_over_message is None
@@ -495,7 +500,7 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert game_state._resolve_mine_projectile_hits(WIDTH,
+        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
                                                        HEIGHT) is True
         assert fake_app.game_over_message is None
         assert game_state._mine_projectiles == []
@@ -506,7 +511,7 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert game_state._resolve_mine_projectile_hits(WIDTH,
+        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
                                                        HEIGHT) is False
 
     def test_a_shot_that_ran_out_of_range_should_be_dropped(self, game_state):
@@ -517,7 +522,7 @@ class TestBurstProjectiles:
         spent.distance_traveled = MINE_BURST_PROJECTILE_DISTANCE
         game_state._mine_projectiles = [spent]
 
-        game_state._resolve_mine_projectile_hits(WIDTH, HEIGHT)
+        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mine_projectiles == []
 
 
@@ -532,9 +537,9 @@ class TestDetonationEffects:
         mine = _mine()
         game_state._mines = [mine]
 
-        first = game_state._detonate_mine(mine)
+        first = game_state._field.detonate_mine(mine)
         particles_after_first = len(game_state._particles)
-        second = game_state._detonate_mine(mine)
+        second = game_state._field.detonate_mine(mine)
 
         assert len(first) == 8 and second == []
         assert fake_app.sound.played == [SFX_MINE_DETONATE]
@@ -546,5 +551,5 @@ class TestDetonationEffects:
         mine = _mine(123.0, 45.0)
         game_state._mines = [mine]
 
-        game_state._detonate_mine(mine)
+        game_state._field.detonate_mine(mine)
         assert len(game_state._particles) == MINE_DETONATION_PARTICLE_COUNT
