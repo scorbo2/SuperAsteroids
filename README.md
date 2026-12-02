@@ -8,7 +8,7 @@ Work in progress.
 
 ## Quick start
 
-The game's only dependency is `pygame-ce`. If you don't already have that installed, you can set up a venv very easily. On Linux, it looks like this:
+The game's only dependency is `pygame-ce` (pinned in `requirements.txt`). If you don't already have it, you can set up a venv very easily. On Linux, it looks like this:
 
 ```
 python3 -m venv .venv
@@ -16,11 +16,48 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Then, you can launch the game:
+Then, launch the game as a module from the project root:
 
 ```
-python main.py
+python -m superasteroids
 ```
+
+Flags: `--test` (boot the title screen, exit after 250 ms with code 0), `--debug`
+(cheat hotkeys), `--nosound` (start muted; `F2` toggles sound at any time).
+
+## Layout
+
+All game code lives under the single `superasteroids/` import root, so no
+generic module name (`sound`, `score`, `hud`, ...) is ever imported from the
+bare top level:
+
+```
+.
+├── superasteroids/         # the one import root
+│   ├── __main__.py         # entry hook for `python -m superasteroids`
+│   ├── cli.py              # argument parsing
+│   ├── app.py              # window, game loop, state stack
+│   ├── assets/sfx/         # bundled .wav files, addressed via resources.py
+│   ├── effects/            # starfield, particles
+│   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
+│   ├── states/             # title, playing, paused, game over
+│   ├── weapons/            # the six weapon types
+│   ├── game_constants.py   # tunables (currently one large module)
+│   ├── font_manager.py     # cached pygame fonts
+│   ├── resources.py        # asset paths, relative to the package
+│   └── hud.py score.py sound.py position_utils.py
+└── tests/                  # unit tests
+```
+
+Run the tests from the project root:
+
+```
+python -m unittest discover -s tests -v
+```
+
+Note that `superasteroids` is not yet an installable distribution (there is no
+`pyproject.toml`), so `python -m superasteroids` must be run from this project's
+root, or `PYTHONPATH` must point at it.
 
 ## Weapons (six, not four)
 

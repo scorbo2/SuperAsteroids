@@ -1,2 +1,11 @@
+# Byte-compiled / cache
 **/__pycache__
 **/.venv/
+
+# Packaging & test/lint artifacts (created once the project is installable)
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

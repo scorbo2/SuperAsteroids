@@ -13,25 +13,24 @@ driver, which the module selects before pygame loads.
 
 import math
 import os
-import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+# The dummy drivers must be selected before pygame loads; hence the module-level
+# os.environ calls ahead of the imports below.
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-import pygame  # noqa: E402  (sys.path + SDL env must be set up first)
+import pygame  # noqa: E402  (SDL env must be set up first)
 
-import states.game as game_module  # noqa: E402
-from entities.gravity_well import GravityWell  # noqa: E402
-from entities.mine import ShrapnelMine  # noqa: E402
-from entities.missile import (HomingMissile, lead_point,
-                              rank_targets_by_distance)  # noqa: E402
-from entities.powerup import Powerup  # noqa: E402
-from entities.projectile import CannonProjectile  # noqa: E402
-from game_constants import (  # noqa: E402
+import superasteroids.states.game as game_module  # noqa: E402
+from superasteroids.entities.gravity_well import GravityWell  # noqa: E402
+from superasteroids.entities.mine import ShrapnelMine  # noqa: E402
+from superasteroids.entities.missile import (  # noqa: E402
+    HomingMissile, lead_point, rank_targets_by_distance)
+from superasteroids.entities.powerup import Powerup  # noqa: E402
+from superasteroids.entities.projectile import CannonProjectile  # noqa: E402
+from superasteroids.game_constants import (  # noqa: E402
     DODGER_BLUE,
     FRIENDLY_FIRE_MESSAGE,
     FUEL_CONSUMPTION_PER_FRAME,
@@ -54,9 +53,9 @@ from game_constants import (  # noqa: E402
     PLAYER_ROTATION_SPEED,
     PLAYER_SHAPE_HEIGHT,
 )
-from sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
-from states.game import GameState  # noqa: E402
-from weapons import HomingMissiles, make_weapon  # noqa: E402
+from superasteroids.sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
+from superasteroids.states.game import GameState  # noqa: E402
+from superasteroids.weapons import HomingMissiles, make_weapon  # noqa: E402
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
