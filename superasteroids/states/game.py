@@ -8,6 +8,14 @@ advances), straight drift with periodic deflection, their 120-frame firing
 cadence aimed at the craft, powerup stealing, and the full UFO collision
 matrix.
 
+Issue #2 (weapon switching): the craft CARRIES a weapon arsenal (see
+weapons/arsenal.py) instead of holding exactly one weapon. One space press still
+fires ONE weapon - the one in hand - but a powerup icon now adds to the arsenal
+instead of replacing it, and number keys 1-6 (7-9 reserved) draw any slot the
+craft has earned. Everything below that reads "the current weapon" means the
+weapon IN HAND: the per-frame weapon tick, the press routing, the power-5 perks,
+and the shield that blocks hostile fire.
+
 Issue #3 (saucers): the game state hands every spawn the CURRENT level, which
 fixes a saucer's armor, drift speed and shot quality for its whole life (see
 entities/ufo.py). Hit arbitration now DAMAGES saucers instead of deleting them
@@ -157,7 +165,8 @@ Frame order in the playing phase (matters for edge cases):
      icons/fuel pods, mines, missile shoot-down, the craft -> game over
      "HOSTILE FIRE!" unless shielded)
  10. craft death check (fatal asteroid or UFO contact)
- 11. drop collection: powerup icons (weapon upgrade) and fuel pods
+ 11. drop collection: powerup icons (arsenal upgrade + switch to the icon's
+     weapon) and fuel pods
      (+FUEL_POD_PICKUP, max FUEL_MAX) - any time, even during grace
  12. drifting powerups and fuel pods vs. asteroids (out of grace only,
      no score)
@@ -169,6 +178,7 @@ Frame order in the playing phase (matters for edge cases):
 
 import math
 import random
+from typing import Optional
 
 import pygame
 
@@ -224,7 +234,7 @@ from superasteroids.constants import (
     UFO_MAX_INTERVAL,
     WHITE,
 )
-from superasteroids.hud import HudData, draw_game_hud
+from superasteroids.hud import HudData, WeaponSlotStatus, draw_game_hud
 from superasteroids.position_utils import shortest_delta, torus_distance, wrap_around
 from superasteroids.score import ScoreTracker
 from superasteroids.sound import (
@@ -248,8 +258,9 @@ from superasteroids.sound import (
     SFX_UFO_DESTROYED,
 )
 from superasteroids.states.base import GameModeState
-from superasteroids.weapons import (Cannon, ChargedWeapon, GravityWells, HomingMissiles,
-                     Laser, RammingShield, ShrapnelMines, make_weapon)
+from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
+                     HomingMissiles, Laser, RammingShield, ShrapnelMines,
+                     WeaponArsenal, WEAPON_TYPES)
 
 
 def _add_velocity_and_clamp(obj, dvx: float, dvy: float,
@@ -274,6 +285,33 @@ def _add_velocity_and_clamp(obj, dvx: float, dvy: float,
         scale = ceiling / speed_after
         obj.vx *= scale
         obj.vy *= scale
+
+
+# One entry per weapon SLOT: the digit keys that draw it (main row and numpad).
+# Slot order is the catalogue's (WEAPON_TYPES, i.e. the powerup drop table), so
+# the hotkeys are 1 Cannon, 2 Laser, 3 Ramming shield, 4 Shrapnel mines,
+# 5 Gravity wells, 6 Homing missiles - and 7-9 are claimed but empty, which
+# makes those presses harmless misses today and a seventh weapon's hotkey free
+# the day one exists (issue #2).
+_WEAPON_SLOT_KEYS = (
+    (pygame.K_1, pygame.K_KP_1),
+    (pygame.K_2, pygame.K_KP_2),
+    (pygame.K_3, pygame.K_KP_3),
+    (pygame.K_4, pygame.K_KP_4),
+    (pygame.K_5, pygame.K_KP_5),
+    (pygame.K_6, pygame.K_KP_6),
+    (pygame.K_7, pygame.K_KP_7),
+    (pygame.K_8, pygame.K_KP_8),
+    (pygame.K_9, pygame.K_KP_9),
+)
+
+
+def _weapon_slot_for_key(key: int) -> Optional[int]:
+    """The weapon slot a key draws, or None if the key is no weapon hotkey."""
+    for slot, slot_keys in enumerate(_WEAPON_SLOT_KEYS):
+        if key in slot_keys:
+            return slot
+    return None
 
 
 def _claim_nearest_free(ranked: list, claimed: set):
@@ -306,8 +344,11 @@ class GameState(GameModeState):
         self._asteroid_count = LEVEL_1_ASTEROID_COUNT
         self._score = ScoreTracker()
         # A brand-new game always starts with the default weapon at power 1
-        # (spec: Powerups). Weapon and power DO carry over level advances.
-        self._weapon = make_weapon("Cannon", power_level=1)
+        # (spec: Powerups) - and owns nothing else. Weapon and power DO carry
+        # over level advances, and since issue #2 an earned weapon is never
+        # lost again: the arsenal keeps one slot per weapon type, and this is
+        # the only arsenal a fresh game builds.
+        self._arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
         self._projectiles: list = []
         # Enemy shots live in a SEPARATE list: their collision rules
         # (no score, no enemy friendly-fire, shield-blocked) differ from
@@ -401,7 +442,9 @@ class GameState(GameModeState):
         # Re-arming a still-held space bar would require a fresh press on
         # re-activation anyway, so the hold state is cleared as well.
         self._space_held = False
-        self._weapon.reset_active()
+        # Every slot is swept, not just the one in hand: a holstered meter is
+        # still a meter, and the level boundary is where charges come back.
+        self._arsenal.reset_active()
         self._asteroids = self._spawn_level_field(width, height)
         self._phase = self.PHASE_INTRO
         self._intro_frame = 0
@@ -411,8 +454,19 @@ class GameState(GameModeState):
     def handle_events(self, events: list) -> None:
         for event in events:
             if event.type == pygame.KEYDOWN:
+                # Which weapon slot this key draws, if any (issue #2). Cheap to
+                # answer and it keeps the hotkey branch below out of the
+                # debug-key catch-all.
+                weapon_slot = _weapon_slot_for_key(event.key)
                 if event.key == pygame.K_ESCAPE:
                     self.app.to_pause()
+                elif weapon_slot is not None:
+                    # Switching is free and instant, and it never fires: the
+                    # arsenal refuses an empty slot, so a hotkey for a weapon
+                    # the craft has not earned does nothing at all (silently -
+                    # sfx/README.md defines no "denied" cue to invent).
+                    if self._phase == self.PHASE_PLAYING:
+                        self._arsenal.select(weapon_slot)
                 elif event.key == pygame.K_SPACE:
                     # Controls are dead during the intro (spec: Game Mode).
                     if self._phase == self.PHASE_PLAYING:
@@ -447,7 +501,8 @@ class GameState(GameModeState):
         activation") - or plays its SFX: the firing sounds key off the
         same success, so a blocked press (projectile cap, charge below 20,
         mine cap reached, well cap reached) is silent and not counted."""
-        if self._weapon.on_press(self._craft, self._press_target_list()):
+        weapon = self._arsenal.active
+        if weapon.on_press(self._craft, self._press_target_list()):
             self._score.record_shot()
             self._play_weapon_activation_sound()
 
@@ -459,11 +514,12 @@ class GameState(GameModeState):
         WELLS, the cannon's in-flight cap counts PROJECTILES. This is the one
         place that decides who gets what, so the weapons themselves never
         have to reach into the game state."""
-        if isinstance(self._weapon, ShrapnelMines):
+        weapon = self._arsenal.active
+        if isinstance(weapon, ShrapnelMines):
             return self._mines
-        if isinstance(self._weapon, GravityWells):
+        if isinstance(weapon, GravityWells):
             return self._wells
-        if isinstance(self._weapon, HomingMissiles):
+        if isinstance(weapon, HomingMissiles):
             # The missile weapon has no in-play cap - its press gate is its
             # own reload timer - so it is handed the live-missile list purely
             # as the place to put what it launches.
@@ -474,15 +530,16 @@ class GameState(GameModeState):
         """The SFX for one successful activation (sfx/README.md): the
         cannon and laser each have a per-power-level shot; the shield, the
         gravity wells, and the homing missiles play one cue at any level."""
-        if isinstance(self._weapon, Cannon):
-            name = SFX_CANNON_BY_LEVEL[self._weapon.index()]
-        elif isinstance(self._weapon, Laser):
-            name = SFX_LASER_BY_LEVEL[self._weapon.index()]
-        elif isinstance(self._weapon, RammingShield):
+        weapon = self._arsenal.active
+        if isinstance(weapon, Cannon):
+            name = SFX_CANNON_BY_LEVEL[weapon.index()]
+        elif isinstance(weapon, Laser):
+            name = SFX_LASER_BY_LEVEL[weapon.index()]
+        elif isinstance(weapon, RammingShield):
             name = SFX_SHIELD_ACTIVATED
-        elif isinstance(self._weapon, GravityWells):
+        elif isinstance(weapon, GravityWells):
             name = SFX_GRAVITY_WELL_ACTIVATED
-        elif isinstance(self._weapon, HomingMissiles):
+        elif isinstance(weapon, HomingMissiles):
             # One cue per LAUNCH, not per rocket: this hook runs once per
             # successful press, so a power-3+ salvo of two missiles is
             # automatically one sound and one shot (spec: Audio).
@@ -591,8 +648,11 @@ class GameState(GameModeState):
             # resulting one-frame offset is deliberate and unperceptible.
             # Purely cosmetic: no collision, no wrap.
             self._particles.extend(spawn_thruster_puffs(self._craft))
-        elif self._weapon.power() >= 5:
-            # Max-power perk: passive fuel regen when not thrusting.
+        elif self._arsenal.active.power() >= 5:
+            # Max-power perk of the weapon IN HAND: passive fuel regen when
+            # not thrusting. Still keyed on the drawn weapon rather than on
+            # "any slot somewhere in the arsenal at level 5" (issue #2) - a
+            # perk you switched away from is a perk you are not using.
             self._craft.add_fuel(FUEL_MAX_POWER_REGEN_PER_FRAME)
         for asteroid in self._asteroids:
             asteroid.update(width, height)
@@ -652,8 +712,11 @@ class GameState(GameModeState):
         self._tick_powerup_timer(width, height)
         self._tick_ufo_timer(width, height)
         # Charge drain/recharge before collision passes so a beam that
-        # depletes this frame is already down when it is (not) resolved.
-        self._weapon.update(self._space_held)
+        # depletes this frame is already down when it is (not) resolved. The
+        # whole arsenal ticks: the weapon in hand drains or recharges, and the
+        # holstered ones recharge (issue #2 - switching back to a weapon must
+        # never land on a meter that froze when you put it down).
+        self._arsenal.update(self._space_held)
 
         if not self._resolve_weapon_hits(width, height):
             return  # friendly fire already took us to Game Over
@@ -837,7 +900,7 @@ class GameState(GameModeState):
         wraps each sample point, and acts on the FIRST object it touches -
         it does not pass through asteroids. Any successful impact deactivates
         the beam for this activation (spec: Laser)."""
-        weapon = self._weapon
+        weapon = self._arsenal.active
         if not isinstance(weapon, Laser) or not weapon.firing:
             return
         x, y, dir_x, dir_y = weapon.beam_geometry(self._craft)
@@ -930,7 +993,7 @@ class GameState(GameModeState):
         Unlike the laser, it stays ACTIVE after impacts until its charge runs
         out (spec: Ramming Shield / Fuel) - which is also what lets a raised
         ring grind an armored saucer down over several frames."""
-        weapon = self._weapon
+        weapon = self._arsenal.active
         if not isinstance(weapon, RammingShield) or not weapon.firing:
             return
         # At most one ram per frame: each bounce DISCARDS the craft's
@@ -1116,8 +1179,9 @@ class GameState(GameModeState):
         fuel check in this pass: gating an impact on a dry tank would be a
         live missile's warhead quietly going on strike.
         """
-        shield_up = (isinstance(self._weapon, RammingShield)
-                     and self._weapon.firing)
+        weapon = self._arsenal.active
+        shield_up = (isinstance(weapon, RammingShield)
+                     and weapon.firing)
         owner_immune = self._craft_is_immune_to_own_missiles()
         for missile in list(self._missiles):
             asteroid = next(
@@ -1161,7 +1225,7 @@ class GameState(GameModeState):
                 continue
             if (shield_up
                     and missile.touching(self._craft.x, self._craft.y,
-                                         self._weapon.shield_radius,
+                                         weapon.shield_radius,
                                          width, height)):
                 # The player's own ring shoots it down at any power level.
                 # Nothing bounces: a rocket arrives, it does not ram, and the
@@ -1198,11 +1262,14 @@ class GameState(GameModeState):
 
     def _craft_is_immune_to_own_missiles(self) -> bool:
         """The power-5 perk of the sixth weapon: the player's own missiles
-        pass through the ship harmlessly. Keyed on the CURRENT weapon, exactly
-        like the mine and gravity-well level-5 perks - switching weapons hands
-        the old missiles their teeth back."""
-        return (isinstance(self._weapon, HomingMissiles)
-                and self._weapon.power() >= MISSILE_SELF_IMMUNE_POWER)
+        pass through the ship harmlessly. Keyed on the weapon IN HAND, exactly
+        like the mine and gravity-well level-5 perks - drawing a different
+        weapon hands the old missiles their teeth back (issue #2 did not
+        change what the perk costs, only how easily you can put it down).
+        """
+        weapon = self._arsenal.active
+        return (isinstance(weapon, HomingMissiles)
+                and weapon.power() >= MISSILE_SELF_IMMUNE_POWER)
 
     # ---------------------------------------------------------------- mines
 
@@ -1260,8 +1327,9 @@ class GameState(GameModeState):
           - Homing missile: consumed along with the mine (spec: Homing
             Missiles puts mines on the list of things that shoot one down)
         """
-        shield_up = (isinstance(self._weapon, RammingShield)
-                     and self._weapon.firing)
+        weapon = self._arsenal.active
+        shield_up = (isinstance(weapon, RammingShield)
+                     and weapon.firing)
         for mine in list(self._mines):
             if mine not in self._mines:
                 continue  # already detonated by an earlier pass this frame
@@ -1286,7 +1354,7 @@ class GameState(GameModeState):
                     dx = shortest_delta(self._craft.x - mine.x, width)
                     dy = shortest_delta(self._craft.y - mine.y, height)
                     self._craft.bounce(
-                        dx, dy, mine.radius / self._weapon.bounce_divisor)
+                        dx, dy, mine.radius / weapon.bounce_divisor)
                 else:
                     self.app.to_game_over(MINE_FRIENDLY_FIRE_MESSAGE)
                     return False
@@ -1408,10 +1476,11 @@ class GameState(GameModeState):
         yet moved, and extending ``self._mine_projectiles`` mid-iteration
         would corrupt the ``survivors`` assignment).
         """
-        shield_up = (isinstance(self._weapon, RammingShield)
-                     and self._weapon.firing)
-        mine_immune = (isinstance(self._weapon, ShrapnelMines)
-                       and self._weapon.power() >= 5)
+        weapon = self._arsenal.active
+        shield_up = (isinstance(weapon, RammingShield)
+                     and weapon.firing)
+        mine_immune = (isinstance(weapon, ShrapnelMines)
+                       and weapon.power() >= 5)
         live = list(self._asteroids)
         replacements: list = []
         survivors: list = []
@@ -1473,7 +1542,7 @@ class GameState(GameModeState):
                 continue
             if shield_up and projectile.hits_circle(
                     self._craft.x, self._craft.y,
-                    self._weapon.shield_radius, width, height):
+                    weapon.shield_radius, width, height):
                 continue  # absorbed by the raised shield
             if mine_immune and projectile.hits_circle(
                     self._craft.x, self._craft.y,
@@ -1582,11 +1651,13 @@ class GameState(GameModeState):
         """The power-5 perk of the fifth weapon: a level-5 well no longer
         reaches the ship that cast it.
 
-        Keyed on the CURRENT weapon, exactly like the mine weapon's level-5
-        immunity to its own burst shots - switching weapons hands the old
-        singularity its teeth back."""
-        return (isinstance(self._weapon, GravityWells)
-                and self._weapon.power() >= GRAVITY_WELL_SELF_IMMUNE_POWER)
+        Keyed on the weapon IN HAND, exactly like the mine weapon's level-5
+        immunity to its own burst shots - drawing a different weapon hands the
+        old singularity its teeth back.
+        """
+        weapon = self._arsenal.active
+        return (isinstance(weapon, GravityWells)
+                and weapon.power() >= GRAVITY_WELL_SELF_IMMUNE_POWER)
 
     def _resolve_gravity_well_contacts(self, width: int,
                                        height: int) -> bool:
@@ -1607,8 +1678,9 @@ class GameState(GameModeState):
           - homing missile: shot down - the event horizon swallows it and the
             well is unaffected (spec: Homing Missiles).
         """
-        shield_up = (isinstance(self._weapon, RammingShield)
-                     and self._weapon.firing)
+        weapon = self._arsenal.active
+        shield_up = (isinstance(weapon, RammingShield)
+                     and weapon.firing)
         self_immune = self._craft_is_immune_to_own_wells()
         for well in list(self._wells):
             if (not self_immune
@@ -1623,7 +1695,7 @@ class GameState(GameModeState):
                     dy = shortest_delta(self._craft.y - well.y, height)
                     self._craft.bounce(
                         dx, dy,
-                        well.core_radius / self._weapon.bounce_divisor)
+                        well.core_radius / weapon.bounce_divisor)
                 else:
                     self.app.to_game_over(GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE)
                     return False
@@ -1720,8 +1792,9 @@ class GameState(GameModeState):
         things landing on the shield). Enemy projectiles pass through
         enemy UFOs: no friendly fire among hostiles (spec).
         """
-        shield_up = (isinstance(self._weapon, RammingShield)
-                     and self._weapon.firing)
+        weapon = self._arsenal.active
+        shield_up = (isinstance(weapon, RammingShield)
+                     and weapon.firing)
         live = list(self._asteroids)
         replacements: list = []
         survivors: list = []
@@ -1774,7 +1847,7 @@ class GameState(GameModeState):
                 self._destroy_missile(missile)
                 continue
             if shield_up and projectile.hits_circle(
-                    self._craft.x, self._craft.y, self._weapon.shield_radius,
+                    self._craft.x, self._craft.y, weapon.shield_radius,
                     width, height):
                 continue  # absorbed by the raised shield (spec)
             if projectile.hits_circle(self._craft.x, self._craft.y,
@@ -1928,7 +2001,8 @@ class GameState(GameModeState):
         the fatal-contact checks are skipped for that frame (and hostile
         bullets were stopped at the shield in step 4).
         """
-        if isinstance(self._weapon, RammingShield) and self._weapon.firing:
+        weapon = self._arsenal.active
+        if isinstance(weapon, RammingShield) and weapon.firing:
             return False
         if any(player_hits_asteroid(self._craft, a, width, height)
                for a in self._asteroids):
@@ -1947,23 +2021,24 @@ class GameState(GameModeState):
 
     def _collect_drops(self, width: int, height: int) -> None:
         """The craft may collect powerup icons AND fuel pods ANY time -
-        even during their grace period (spec: Powerups / Fuel). Icons
-        upgrade the weapon (same type: power +1, max 3; different type:
-        switch at power 1). Pods add FUEL_POD_PICKUP to the tank (capped
-        at FUEL_MAX). Neither kind has a cap, so several can be collected
-        in one frame (the last one's effect wins, like any rapid pickup;
-        the cue plays per pickup - pygame simply re-fires the channel)."""
+        even during their grace period (spec: Powerups / Fuel).
+
+        An icon GROWS THE ARSENAL (issue #2): a type the craft already owns is
+        boosted in its own slot, a new type joins at power 1 in its own slot,
+        and either way the icon's weapon goes in hand. Nothing else is ever
+        thrown away, which is the point - an icon you landed on by accident can
+        no longer cost you a level-5 cannon. Pods add FUEL_POD_PICKUP to the
+        tank (capped at FUEL_MAX). Neither kind has a cap, so several can be
+        collected in one frame (each is applied, so the LAST one is what ends up
+        in hand; the cue plays per pickup - pygame simply re-fires the channel).
+        """
         powerup_survivors = []
         for powerup in self._powerups:
             if powerup.overlaps_circle(self._craft.x, self._craft.y,
                                        PLAYER_RADIUS, width, height):
-                if powerup.weapon_name == self._weapon.NAME:
-                    # Same type: keep the SAME instance so its charge
-                    # state survives the power-up.
-                    self._weapon.boost()
-                else:
-                    self._weapon = make_weapon(powerup.weapon_name,
-                                                power_level=1)
+                # All of the pickup's weapon rules (boost in place vs. fill an
+                # empty slot, and draw what just landed) live in the arsenal.
+                self._arsenal.acquire(powerup.weapon_name)
                 self.app.sound.play(SFX_POWERUP_COLLECTED)
             else:
                 powerup_survivors.append(powerup)
@@ -2085,39 +2160,51 @@ class GameState(GameModeState):
             # PHASE_PLAYING guard exists to document that invariant.)
             for particle in self._particles:
                 particle.draw(screen)
-            self._weapon.draw(screen, self._craft)
+            # Only the weapon in hand draws itself (a holstered beam or ring
+            # is not firing, and a shield that is not drawn is not real).
+            self._arsenal.active.draw(screen, self._craft)
             self._craft.draw(screen)
         draw_game_hud(screen, self._hud_data())
         if self._phase == self.PHASE_INTRO:
             self._draw_level_intro(screen)
 
-    def _weapon_charge_display(self) -> tuple:
-        """(fraction 0..1, bar color) for the HUD charge line, or
-        (None, None) for weapons without a recharge indicator (cannon)."""
-        if isinstance(self._weapon, ChargedWeapon):
-            return (self._weapon.charge / ChargedWeapon.CHARGE_MAX,
-                    self._weapon.LABEL_COLOR)
-        return None, None
-
     def _hud_data(self) -> HudData:
-        charge_fraction, charge_color = self._weapon_charge_display()
         return HudData(
             level=self.level,
             shots_fired=self._score.shots_fired,
             hits=self._score.hits,
             hit_rate_text=self._score.hit_rate_text(),
             nickname=self._score.nickname,
-            weapon_name=self._weapon.NAME,
-            weapon_color=self._weapon.LABEL_COLOR,
-            power_level=self._weapon.power(),
+            weapon_slots=self._hud_weapon_slots(),
             sound_on=self.app.sound_on,
             game_time_seconds=self._game_time_frames // FPS,
-            charge_fraction=charge_fraction,
-            charge_color=charge_color,
             # The HUD owns the /FUEL_MAX scaling (spec: Fuel); the tank
             # itself only ever deals in integer units.
             fuel_fraction=self._craft.fuel / FUEL_MAX,
         )
+
+    def _hud_weapon_slots(self) -> tuple:
+        """One HUD row per arsenal slot, in hotkey order (issue #2).
+
+        Every slot is reported, earned or not: the panel must not grow, shrink,
+        or reorder itself as powerups land, and a player who has not found a
+        gravity well yet benefits from seeing that one exists.
+        """
+        rows = []
+        for slot, weapon_name in enumerate(self._arsenal.names):
+            weapon = self._arsenal.slot(slot)
+            rows.append(WeaponSlotStatus(
+                hotkey=slot + 1,
+                name=weapon_name,
+                equipped=weapon is not None,
+                is_active=slot == self._arsenal.active_index,
+                power_level=None if weapon is None else weapon.power(),
+                label_color=None if weapon is None else weapon.LABEL_COLOR,
+                charged=self._arsenal.slot_is_charged(slot),
+                charge_fraction=(weapon.charge / weapon.CHARGE_MAX
+                                 if isinstance(weapon, ChargedWeapon) else None),
+            ))
+        return tuple(rows)
 
     def _draw_level_intro(self, screen: pygame.Surface) -> None:
         # Full opacity during the hold, then a linear per-frame fade

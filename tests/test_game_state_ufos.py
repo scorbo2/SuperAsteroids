@@ -47,6 +47,7 @@ from superasteroids.sound import (
     SFX_UFO_DESTROYED,
 )
 from superasteroids.weapons import make_weapon
+from weapon_setup import equip
 
 WIDTH, HEIGHT = 800, 600
 
@@ -252,8 +253,7 @@ class TestHostileShotArbitration:
         # GIVEN the ring raised, THEN the bullet vanishes at the ring and the
         # ship does NOT move. The spec's bounce rules cover the shield ramming
         # things, not things landing on it:
-        weapon = make_weapon("Shield", power_level=1)
-        game_state._weapon = weapon
+        weapon = equip(game_state, "Shield", power_level=1)
         weapon.on_press(game_state._craft, [])
         craft = game_state._craft
         self._shot_at(game_state, craft.x, craft.y)
@@ -661,8 +661,7 @@ class TestSaucerBodySlam:
         # GIVEN the ring raised with a saucer sitting on the ship, THEN the fatal
         # contact check is skipped entirely: the ring's radius already covered
         # the collision earlier in the frame as a ram-bounce:
-        weapon = make_weapon("Shield", power_level=1)
-        game_state._weapon = weapon
+        weapon = equip(game_state, "Shield", power_level=1)
         weapon.on_press(game_state._craft, [])
         craft = game_state._craft
         game_state._ufos = [_saucer(craft.x, craft.y)]

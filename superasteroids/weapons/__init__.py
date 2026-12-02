@@ -2,13 +2,26 @@
 
 All six weapons (Cannon, Laser, Ramming Shield, Shrapnel Mines, Gravity
 Wells, Homing Missiles) are live, with power levels 1-5 driven by powerup
-pickups.
-``make_weapon`` materializes a weapon from its spec name (what powerup icons
-carry).
+pickups. Since issue #2 the craft CARRIES all of them: ``WeaponArsenal`` owns
+the slots and which one is in hand, while ``make_weapon`` materializes a single
+weapon from its spec name (what powerup icons carry).
+
+The catalogue (name -> class, and the slot order) lives in
+``weapons/catalogue.py`` and is re-exported here so callers keep importing from
+the package.
 """
 
+from superasteroids.weapons.arsenal import WeaponArsenal
 from superasteroids.weapons.base import ChargedWeapon, Weapon
 from superasteroids.weapons.cannon import Cannon
+from superasteroids.weapons.catalogue import (
+    DEFAULT_WEAPON_NAME,
+    WEAPON_TYPES,
+    _WEAPONS,
+    make_weapon,
+    weapon_class,
+    weapon_is_charged,
+)
 from superasteroids.weapons.gravity_well import GravityWells
 from superasteroids.weapons.laser import Laser
 from superasteroids.weapons.mine import ShrapnelMines
@@ -16,6 +29,7 @@ from superasteroids.weapons.missiles import HomingMissiles
 from superasteroids.weapons.shield import RammingShield
 
 __all__ = [
+    "DEFAULT_WEAPON_NAME",
     "Cannon",
     "ChargedWeapon",
     "GravityWells",
@@ -23,28 +37,11 @@ __all__ = [
     "Laser",
     "RammingShield",
     "ShrapnelMines",
+    "WEAPON_TYPES",
     "Weapon",
+    "WeaponArsenal",
+    "_WEAPONS",
     "make_weapon",
+    "weapon_class",
+    "weapon_is_charged",
 ]
-
-# Powerup icons carry a weapon TYPE by name; this table turns that name
-# back into a weapon instance. The NAMES are the single source of truth
-# (POWERUP_TYPES in constants/powerups.py uses the same strings).
-_WEAPONS = {
-    Cannon.NAME: Cannon,
-    Laser.NAME: Laser,
-    RammingShield.NAME: RammingShield,
-    ShrapnelMines.NAME: ShrapnelMines,
-    GravityWells.NAME: GravityWells,
-    HomingMissiles.NAME: HomingMissiles,
-}
-
-
-def make_weapon(weapon_name: str, power_level: int = 1) -> Weapon:
-    """A fresh weapon of ``weapon_name`` type at ``power_level``."""
-    weapon_class = _WEAPONS.get(weapon_name)
-    if weapon_class is None:
-        # Unreachable if POWERUP_TYPES and _WEAPONS stay in sync; fall back
-        # to the default weapon rather than crashing mid-game over a name.
-        return Cannon(power_level)
-    return weapon_class(power_level)

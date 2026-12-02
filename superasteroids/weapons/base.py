@@ -31,6 +31,10 @@ class Weapon:
     # table in constants/powerups.py is asserted to agree with these (six
     # weapons: yellow, light blue, red, brown, magenta, dodger blue).
     LABEL_COLOR = None  # set by every subclass; the base class draws nothing
+    # Does this type own a charge bar? Class knowledge on purpose (issue #2):
+    # the HUD must reserve a row for the bar of a weapon the craft has not
+    # collected yet, when there is no instance yet to be asked.
+    CHARGED = False
 
     def __init__(self, power_level: int = 1):
         self.power_level = power_level
@@ -59,6 +63,25 @@ class Weapon:
         unaffected."""
         pass
 
+    def holster(self) -> None:
+        """This weapon stopped being the one the craft is holding (issue #2).
+
+        The charge is deliberately NOT restored - that generosity belongs to
+        ``reset_active``, the level sweep. A player who swaps out mid-beam
+        swaps back to exactly the charge they walked away with, which is what
+        keeps "tap fire, swap out, swap back" from being a free charge trick.
+        """
+        pass
+
+    def holstered_update(self) -> None:
+        """Per-frame tick for a weapon that is NOT the active one.
+
+        A holstered weapon cannot fire, so the charged ones spend the time
+        recharging: switching back to a weapon must never land on a dead
+        meter, and "never a punishment" is the whole point of issue #2.
+        """
+        pass
+
     def on_press(self, craft, active) -> bool:
         """Space pressed. Returns True iff this was a SUCCESSFUL weapon
         activation (the state records exactly one shot for it).
@@ -80,6 +103,7 @@ class Weapon:
 
 
 class ChargedWeapon(Weapon):
+    CHARGED = True
     CHARGE_MAX = float(WEAPON_CHARGE_MAX)
     ACTIVATE_MIN = WEAPON_MIN_ACTIVATE_CHARGE
 
@@ -118,6 +142,22 @@ class ChargedWeapon(Weapon):
         self.firing = False
         self._spent = False
         self.charge = self.CHARGE_MAX
+
+    def holster(self) -> None:
+        """Out of the craft's hand: the beam/ring ends, the charge stays where
+        it is.
+
+        ``_spent`` models a STILL-HELD key and a holstered weapon has none, so
+        leaving it set would freeze the meter until whoever held the bar came
+        back to release it.
+        """
+        self.firing = False
+        self._spent = False
+
+    def holstered_update(self) -> None:
+        """Recharge while out of the craft's hand (and stay un-firing)."""
+        self.holster()
+        self.charge = min(self.CHARGE_MAX, self.charge + self.recharge_rate)
 
     def update(self, space_held: bool) -> None:
         if not space_held:

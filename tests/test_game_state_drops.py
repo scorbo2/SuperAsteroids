@@ -27,7 +27,7 @@ from superasteroids.sound import (
     SFX_POWERUP_DESTROYED,
     SFX_POWERUP_SPAWN,
 )
-from superasteroids.weapons import make_weapon
+from weapon_setup import equip
 
 WIDTH, HEIGHT = 800, 600
 
@@ -129,21 +129,42 @@ class TestCollectingIcons:
 
         game_state._collect_drops(WIDTH, HEIGHT)
         assert game_state._powerups == []
-        assert game_state._weapon.NAME == "Laser"
+        assert game_state._arsenal.active.NAME == "Laser"
 
-    def test_an_icon_of_another_type_should_replace_the_weapon_at_power_one(
+    def test_an_icon_of_another_type_should_fill_its_own_slot_at_power_one(
             self, game_state, fake_drop):
-        # GIVEN a level-5 cannon and a shield icon, THEN the ship now holds a
-        # level-1 shield. There is no inventory and no banked upgrade: switching
-        # costs you the power you had (spec):
-        game_state._weapon = make_weapon("Cannon", power_level=5)
+        # GIVEN a level-5 cannon and a shield icon, THEN the ship holds a
+        # level-1 shield AND still owns the level-5 cannon (issue #2): the icon
+        # activates its own slot and switches to it, and the power the player
+        # already earned is never the price of an accidental pickup:
+        cannon = equip(game_state, "Cannon", power_level=5)
         game_state._powerups = [fake_drop(game_state._craft.x,
                                          game_state._craft.y,
                                          weapon_name="Shield")]
 
         game_state._collect_drops(WIDTH, HEIGHT)
-        assert game_state._weapon.NAME == "Shield"
-        assert game_state._weapon.power() == 1
+        assert game_state._arsenal.active.NAME == "Shield"
+        assert game_state._arsenal.active.power() == 1
+        assert game_state._arsenal.slot(0) is cannon
+        assert cannon.power() == 5
+
+    def test_an_icon_of_an_unequipped_type_should_not_disturb_the_other_slots(
+            self, game_state, fake_drop):
+        # GIVEN a level-4 cannon and a level-2 laser already earned, THEN a
+        # mine icon brings mines in at level 1 and leaves BOTH of them exactly
+        # where they were. One slot per weapon type is the whole feature: no
+        # pickup can ripple sideways through the arsenal:
+        cannon = equip(game_state, "Cannon", power_level=4)
+        laser = equip(game_state, "Laser", power_level=2)
+        game_state._powerups = [fake_drop(game_state._craft.x,
+                                         game_state._craft.y,
+                                         weapon_name="Shrapnel mines")]
+
+        game_state._collect_drops(WIDTH, HEIGHT)
+        assert cannon.power() == 4
+        assert laser.power() == 2
+        assert game_state._arsenal.active.NAME == "Shrapnel mines"
+        assert game_state._arsenal.active.power() == 1
 
     def test_an_icon_of_the_current_type_should_upgrade_it_in_place(
             self, game_state, fake_drop):
@@ -151,15 +172,16 @@ class TestCollectingIcons:
         # SAME weapon instance. The instance has to survive because a charged
         # weapon's remaining charge lives on it - replacing it would refill the
         # meter for free (spec: same type = power +1):
-        game_state._weapon = make_weapon("Laser", power_level=2)
-        charge_before = game_state._weapon.charge
+        laser = equip(game_state, "Laser", power_level=2)
+        charge_before = laser.charge
         game_state._powerups = [fake_drop(game_state._craft.x,
                                          game_state._craft.y,
                                          weapon_name="Laser")]
 
         game_state._collect_drops(WIDTH, HEIGHT)
-        assert game_state._weapon.power() == 3
-        assert game_state._weapon.charge == charge_before
+        assert game_state._arsenal.active is laser
+        assert laser.power() == 3
+        assert laser.charge == charge_before
 
     def test_the_icon_should_reach_the_ship_through_the_screen_wrap(
             self, game_state, fake_drop):
@@ -187,9 +209,10 @@ class TestCollectingIcons:
 
     def test_several_icons_in_one_frame_should_all_be_taken(self, game_state,
                                                            fake_drop):
-        # GIVEN three icons stacked on the ship, THEN all three are collected and
-        # each plays its own cue. Icons have no cap, so the LAST one's weapon
-        # wins - which is exactly what a player who lands in a cluster expects
+        # GIVEN three icons stacked on the ship, THEN all three are collected,
+        # each plays its own cue, and ALL THREE end up equipped - with the last
+        # one in hand. Icons have no cap, and since issue #2 a cluster is a
+        # jackpot rather than a roulette wheel: every weapon in it is kept
         # (spec note: pygame just re-fires the channel for the sound):
         craft = game_state._craft
         game_state._powerups = [fake_drop(craft.x, craft.y, weapon_name=name)
@@ -197,7 +220,9 @@ class TestCollectingIcons:
 
         game_state._collect_drops(WIDTH, HEIGHT)
         assert game_state._powerups == []
-        assert game_state._weapon.NAME == "Shield"
+        assert game_state._arsenal.active.NAME == "Shield"
+        assert [game_state._arsenal.slot(index) is not None
+                for index in range(3)] == [True, True, True]
         assert game_state.app.sound.played.count(SFX_POWERUP_COLLECTED) == 3
 
 
@@ -233,13 +258,13 @@ class TestCollectingFuelPods:
         # GIVEN a level-4 cannon and a fuel pod, THEN collecting it leaves the
         # weapon completely alone. Pods and icons share every collision pass, so
         # this is the one place the two kinds must not be conflated (spec: Fuel):
-        game_state._weapon = make_weapon("Cannon", power_level=4)
+        equip(game_state, "Cannon", power_level=4)
         craft = game_state._craft
         game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0)]
 
         game_state._collect_drops(WIDTH, HEIGHT)
-        assert game_state._weapon.NAME == "Cannon"
-        assert game_state._weapon.power() == 4
+        assert game_state._arsenal.active.NAME == "Cannon"
+        assert game_state._arsenal.active.power() == 4
 
     def test_a_pod_dropped_this_frame_should_still_be_collectable(
             self, game_state, fake_drop):

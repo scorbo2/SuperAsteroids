@@ -41,7 +41,7 @@ bare top level:
 │   ├── effects/            # starfield, particles
 │   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
 │   ├── states/             # title, playing, paused, game over
-│   ├── weapons/            # the six weapon types
+│   ├── weapons/            # the six weapon types, plus the arsenal (slots)
 │   ├── constants/          # tunables, one module per domain; the package
 │   │                       # __init__ re-exports all of them
 │   ├── font_manager.py     # cached pygame fonts
@@ -55,7 +55,7 @@ player's install stays a single package:
 
 ```
 pip install -r requirements-dev.txt
-python -m pytest tests -q            # ~915 tests, about 3 seconds
+python -m pytest tests -q            # ~970 tests, about 3 seconds
 python -m pytest -m "not integration" -q   # skip the subprocess boot checks
 ```
 
@@ -71,18 +71,44 @@ Note that `superasteroids` is not yet an installable distribution (there is no
 `pyproject.toml`), so `python -m superasteroids` must be run from this project's
 root, or `PYTHONPATH` must point at it.
 
-## Weapons (six, not four)
+## Weapons (six, and you keep them all)
 
 There are six weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
 
-| Weapon | Icon | What it does |
-| --- | --- | --- |
-| Cannon | white **C** on yellow | press-based square shots, in-flight caps, 20-degree fan from level 2 |
-| Laser | white **L** on light blue | a charged beam that stops at the first thing it touches |
-| Ramming shield | white **S** on red | a charged ring that destroys and bounces, and blocks enemy shots |
-| Shrapnel mines | white **M** on brown | one proximity-fused mine per press, 8-way shrapnel burst |
-| Gravity wells | white **G** on magenta | plants a singularity that drags the field into it |
-| Homing missiles | white **H** on dodger blue | fire-and-forget rockets that hunt the nearest rock or saucer and detonate on it |
+| Hotkey | Weapon | Icon | What it does |
+| --- | --- | --- | --- |
+| `1` | Cannon | white **C** on yellow | press-based square shots, in-flight caps, 20-degree fan from level 2 |
+| `2` | Laser | white **L** on light blue | a charged beam that stops at the first thing it touches |
+| `3` | Ramming shield | white **S** on red | a charged ring that destroys and bounces, and blocks enemy shots |
+| `4` | Shrapnel mines | white **M** on brown | one proximity-fused mine per press, 8-way shrapnel burst |
+| `5` | Gravity wells | white **G** on magenta | plants a singularity that drags the field into it |
+| `6` | Homing missiles | white **H** on dodger blue | fire-and-forget rockets that hunt the nearest rock or saucer and detonate on it |
+
+### The arsenal: pick up everything, lose nothing
+
+Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
+(issue [#2](https://github.com/scorbo2/SuperAsteroids/issues/2)):
+
+* Picking up an icon **never costs you anything**. A type you already own gains
+  a power level in its own slot; a new type arrives at level 1 in its own slot.
+  Either way it goes into hand automatically.
+* `1`-`6` (numpad included) switch to any weapon you have earned. `7`-`9` are
+  reserved for future weapons. A hotkey for a weapon you have not found yet is a
+  harmless miss.
+* You can't un-learn a weapon: switching just puts one down. A weapon you put
+  down stops firing but keeps its charge - and keeps recharging while holstered,
+  so switching back never lands on a dead meter.
+* Switching never pulls the trigger for you: the new weapon needs its own space
+  press.
+* Perks belong to the weapon **in hand**. Want the level-5 immunity to your own
+  mines? Hold the mine weapon.
+* The HUD shows the whole arsenal at once, one row per slot: hotkey, name, power
+  level, charge bar. Rows you have not earned are grayed out; the row you are
+  holding has a white frame around it.
+
+See [docs/weapon_switching.md](docs/weapon_switching.md) for the model, the
+tuning knobs (the HUD panel height is now derived from the weapon count), and
+the gotchas.
 
 ### Cannon
 

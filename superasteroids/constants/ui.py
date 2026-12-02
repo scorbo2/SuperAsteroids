@@ -1,8 +1,11 @@
 """Text and layout for the title, pause, level-intro, debug and HUD screens."""
 
+from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
+
 GAME_TITLE = "SuperAsteroids"
 TITLE_SCREEN_CONTROL_LINES = (
     "Left/Right: rotate  |  Up: thrust  |  Space: weapon",
+    "1-6: switch weapon",
     "F11: full screen  |  F2: sound on/off",
     "ESC: exit",
 )
@@ -23,9 +26,12 @@ LEVEL_INTRO_FADE = 30                  # frames to fade to invisible
 # ---------------------------------------------------------------- HUD
 # Upper-right HUD (spec: "Heads-up display"). Everything is drawn at a single
 # ~60% opacity (alpha 153) on a transparent surface.
+#
+# There is deliberately no HUD_HEIGHT any more. The spec's panel was 220 px
+# tall because it reported ONE weapon; issue #2 made the weapon table one row
+# per weapon type, so the panel is now exactly as tall as its own content (see
+# hud.hud_panel_height) and grows on its own when a seventh weapon arrives.
 HUD_WIDTH = 200
-HUD_HEIGHT = 220                        # spec value; the Stage 10 fuel line
-                                        # (always the LAST line) needs it
 HUD_MARGIN = 10
 HUD_CORNER_RADIUS = 12
 HUD_BORDER_WIDTH = 4
@@ -35,3 +41,22 @@ HUD_LINE_SPACING = 18
 HUD_TEXT_PADDING = 8
 HUD_MIN_FONT_SIZE = 10                 # floor for the fit-to-width shrink
 HUD_CHARGE_BAR_HEIGHT = 10             # px tall, inside its 18px line slot
+
+# ------------------------------------------------- HUD weapon table (issue #2)
+# The arsenal: one permanent row per weapon type, showing hotkey, name, power
+# level and (for the charged weapons) the charge bar. Rows are never added or
+# removed mid-game, so a pickup cannot make the panel jump around.
+HUD_WEAPON_TABLE_HEADER = "Weapons"    # label above the table
+HUD_TABLE_HEADER_LINES = 1             # lines the header occupies
+HUD_FUEL_LINES = 1                     # lines the always-last fuel bar occupies
+HUD_WEAPON_FONT_SIZE = 14              # smaller than HUD_FONT_SIZE: the rows
+                                       # sit tighter than the stat lines
+HUD_WEAPON_ROW_SPACING = 16            # px per weapon row
+HUD_WEAPON_LABEL_WIDTH = 112           # px column for "<hotkey> <name>" (the
+                                       # name shrinks to fit, never the bar)
+HUD_WEAPON_POWER_WIDTH = 18            # px column for the "L<power>" marker
+HUD_CHARGE_BAR_BG = DARK_GRAY          # empty trough behind a charge fill
+HUD_UNEARNED_LABEL_COLOR = GRAY        # a slot the craft has not collected yet
+HUD_ACTIVE_WEAPON_BORDER_COLOR = WHITE
+HUD_ACTIVE_WEAPON_BORDER_WIDTH = 1     # "a thin white border" around the row
+                                       # of the weapon currently in hand

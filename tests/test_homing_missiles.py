@@ -57,7 +57,8 @@ from superasteroids.constants import (  # noqa: E402
 )
 from superasteroids.sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
 from superasteroids.states.game import GameState  # noqa: E402
-from superasteroids.weapons import HomingMissiles, make_weapon  # noqa: E402
+from superasteroids.weapons import HomingMissiles  # noqa: E402
+from weapon_setup import equip
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -803,8 +804,7 @@ class GameStateMissileTest(unittest.TestCase):
             setattr(self.state, name, [])
 
     def _give_weapon(self, name, power=1):
-        self.state._weapon = make_weapon(name, power)
-        return self.state._weapon
+        return equip(self.state, name, power_level=power)
 
     def _missile_at(self, x, y, angle=0.0, vx=0.0, vy=0.0, target=None,
                     grace_frames=MISSILE_SELF_GRACE):
@@ -1313,31 +1313,46 @@ class GameStateMissileTest(unittest.TestCase):
         self.assertEqual(DODGER_BLUE, self.state._powerups[0].fill)
         self.assertEqual("H", POWERUP_LETTERS[MISSILE_WEAPON_NAME])
 
-    def test_collect_drops_withMissileIcon_shouldSwitchToMissilesAtPower1(
+    def test_collect_drops_withMissileIcon_shouldDrawPower1MissilesAndKeepTheCannon(
             self):
         # GIVEN a power-3 cannon-armed craft and a missile icon on top of it
-        self._give_weapon("Cannon", power=3)
+        cannon = self._give_weapon("Cannon", power=3)
         self.state._powerups = [Powerup(self.craft_x, self.craft_y,
                                        MISSILE_WEAPON_NAME)]
 
-        # WHEN drops are collected, THEN the ship carries a POWER-1 missile
-        # weapon (a different type switches at power 1) drawn in dodger blue:
+        # WHEN drops are collected, THEN the missile slot is filled at POWER 1,
+        # drawn in dodger blue, and put in hand (issue #2: a new type arrives
+        # at power 1 and is auto-switched to)...
         self.state._collect_drops(SCREEN_WIDTH, SCREEN_HEIGHT)
-        self.assertIsInstance(self.state._weapon, HomingMissiles)
-        self.assertEqual(1, self.state._weapon.power())
-        self.assertEqual(DODGER_BLUE, self.state._weapon.LABEL_COLOR)
+        active = self.state._arsenal.active
+        self.assertIsInstance(active, HomingMissiles)
+        self.assertEqual(1, active.power())
+        self.assertEqual(DODGER_BLUE, active.LABEL_COLOR)
+        # ...AND the power-3 cannon is still in the arsenal, untouched: an icon
+        # you landed on by accident can no longer cost you a weapon.
+        self.assertIs(cannon, self.state._arsenal.slot(0))
+        self.assertEqual(3, cannon.power())
 
-    def test_hud_data_withMissileWeapon_shouldReportItInDodgerBlue(self):
+    def test_hud_data_withMissileWeapon_shouldReportItsRowInDodgerBlue(self):
         # GIVEN a power-2 missile weapon in play
         self._give_weapon(MISSILE_WEAPON_NAME, power=2)
 
-        # WHEN the HUD reads the frame, THEN the weapon line carries the new
-        # name and color (no charge bar - a missile weapon has none):
-        data = self.state._hud_data()
-        self.assertEqual(MISSILE_WEAPON_NAME, data.weapon_name)
-        self.assertEqual(DODGER_BLUE, data.weapon_color)
-        self.assertEqual(2, data.power_level)
-        self.assertIsNone(data.charge_fraction)
+        # WHEN the HUD reads the frame, THEN the missile's ROW carries its name
+        # and color, is marked active, and reports no charge fraction (a missile
+        # weapon has no charge bar) - while a type the craft never collected is
+        # still on show, unequipped (issue #2):
+        rows = {row.name: row for row in self.state._hud_data().weapon_slots}
+        missile_row = rows[MISSILE_WEAPON_NAME]
+        self.assertTrue(missile_row.equipped)
+        self.assertTrue(missile_row.is_active)
+        self.assertEqual(DODGER_BLUE, missile_row.label_color)
+        self.assertEqual(2, missile_row.power_level)
+        self.assertIsNone(missile_row.charge_fraction)
+        self.assertFalse(missile_row.charged)
+        gravity_row = rows["Gravity wells"]
+        self.assertFalse(gravity_row.equipped)
+        self.assertFalse(gravity_row.is_active)
+        self.assertIsNone(gravity_row.power_level)
 
 
 if __name__ == "__main__":
