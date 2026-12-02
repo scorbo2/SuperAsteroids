@@ -1,8 +1,14 @@
 """The homing-missile pass: a warhead takes whatever it hits with it.
 
-Frame step 5. The lock work - who hunts what, which rock a loose rocket
-re-acquires - happens on the MOVEMENT step in the kernel, because a lock is
-weapon state, not a collision; this pass only spends the rocket.
+Two passes, in frame order.
+
+``reacquire_lost_locks`` runs on the MOVEMENT step (1): a rocket keeps its
+lock until the object it chases leaves play, and then re-acquires the
+nearest one nobody has claimed yet. It lives here rather than in the kernel
+for the same reason the collisions do - nothing about a lock needs the phase
+machine, and the ranking rule belongs next to the warhead rule.
+
+``resolve_hits`` runs at step 5 and spends the rocket.
 
 The order is the specification: asteroid (destroyed outright - a warhead does
 not mulch, it deletes, which is the one impact that scores a "Hit"), saucer
@@ -23,6 +29,71 @@ from superasteroids.constants import (
     PLAYER_RADIUS,
     UFO_DAMAGE_HEAVY,
 )
+from superasteroids.entities.missile import rank_targets_by_distance
+
+
+def reacquire_lost_locks(field, width: int, height: int) -> None:
+    """Give every lock-less missile something to hunt (step 1).
+
+    Locks are ranked by wrap-aware distance from the CRAFT: the spec defines
+    the launch lock as "the nearest asteroid or UFO to the player craft", and
+    a re-lock uses the same anchor so the two rules can never disagree about
+    which rock is "next nearest".
+
+    Missiles that come loose in the SAME frame claim DIFFERENT targets while
+    different targets exist. That one rule is what makes a power-3 salvo take
+    "the nearest and the next-nearest" without the weapon ever seeing an
+    asteroid list - and what lets two missiles share a target only when the
+    field has nothing else to hand them (spec).
+    """
+    unlocked = [m for m in field.missiles
+                if not _target_still_in_play(field, m.target)]
+    if not unlocked:
+        return
+    ranked = rank_targets_by_distance(
+        field.craft.x, field.craft.y,
+        list(field.asteroids) + list(field.ufos), width, height)
+    claimed: set = set()
+    for missile in unlocked:
+        target = _claim_nearest_free(ranked, claimed)
+        if target is None and ranked:
+            # Every object left is already somebody's target: share the
+            # nearest rather than send a missile off with no lock at all
+            # (spec: two rockets "may lock onto the same object if there
+            # is only one asteroid or UFO in play").
+            target = ranked[0]
+        missile.lock_onto(target)
+        if target is not None:
+            claimed.add(id(target))
+
+
+def _target_still_in_play(field, target) -> bool:
+    """Is a missile's lock still a live asteroid or saucer?
+
+    Identity, not equality: a rock that was destroyed and replaced by a
+    split child of the same size and color is a DIFFERENT object, and a
+    missile should re-acquire rather than chase a ghost.
+    """
+    if target is None:
+        return False
+    return (any(target is asteroid for asteroid in field.asteroids)
+            or any(target is ufo for ufo in field.ufos))
+
+
+def _claim_nearest_free(ranked: list, claimed: set):
+    """The nearest target in a ranked list that nobody has claimed yet, or
+    None if the field is empty.
+
+    When EVERY object in play is already spoken for, this still returns None
+    rather than falling back to the nearest claimed one - and the caller then
+    has to decide. This module does fall back (two missiles may share the last
+    rock standing, because a missile with no lock is just a firework), and it
+    does that in the one place that documents the rule.
+    """
+    for candidate in ranked:
+        if id(candidate) not in claimed:
+            return candidate
+    return None
 
 
 def resolve_hits(field, width: int, height: int) -> bool:

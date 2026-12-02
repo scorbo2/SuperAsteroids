@@ -85,12 +85,13 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
-| `states/passes/missiles.py`                   | no file of its own yet: `resolve_hits` is driven directly by `test_homing_missiles.py` (and one saucer rule in `test_game_state_ufos.py`) |
+| `states/passes/missiles.py`                   | no file of its own yet: both passes are driven directly by `test_homing_missiles.py` (and one saucer rule in `test_game_state_ufos.py`) |
 | `states/passes/enemy_fire.py`                 | no file of its own yet: `resolve_hostile_shots` is driven directly by `test_game_state_ufos.py` (and one missile shoot-down in `test_homing_missiles.py`) |
 | `states/passes/drops.py`                      | no file of its own yet: the three passes are driven by `test_game_state_drops.py`, by `test_game_state_ufos.py` for the thefts, and by one collection rule each in `test_game_state_core.py` and `test_homing_missiles.py` |
 | `states/passes/craft_fate.py`                 | `test_game_state_craft_fate.py` (the rock half, and the ring standing down) plus `test_game_state_ufos.py`'s body-slam class for the saucer half |
 | `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass, and that every pass is wired into the frame order |
 | `states/game.py`'s verb seams (there are none) | `test_kernel_seams.py` - architecture guard: an empty registry, and four checks that keep it empty |
+| `tests/architecture.py` (guard plumbing)      | no tests of its own: the two guards above are its only callers, and a bug in it shows up as a guard that stops finding things |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
 
@@ -111,7 +112,8 @@ Two input-side slices have also left the file: the `--debug` cheat spawns
 have followed, all of them named in `update()` in the order the spec
 declares: `passes/player_weapons.py` (frame step 4's three sub-passes,
 `resolve_projectile_hits`, `resolve_laser_hits`, `resolve_shield_hits`),
-`passes/missiles.py` (`resolve_hits`, step 5), `passes/mines.py`
+`passes/missiles.py` (`reacquire_lost_locks` on the movement step, then
+`resolve_hits` at 5), `passes/mines.py`
 (`resolve_interactions` at 6, and `resolve_burst_hits` at 8 - the shots a
 detonation throws, not the shots the player fired), `passes/gravity_wells.py`
 (`apply_pull` at 2, `resolve_contacts` at 7), `passes/enemy_fire.py`
@@ -162,6 +164,13 @@ deleted or named in the registry with a reason and a test that calls it.
     the seam is on the field, not on the game state.
   * `fake_app`, `fake_asteroid`, `fake_ufo`, `fake_drop`, `fake_craft`,
     `surface` (800x600), `stub_random`, `real_missile`.
+* `tests/architecture.py` — the plumbing the two architecture guards share:
+  the repo paths, `tree_of(path)`/`module_tree(module)` (parse from disk, never
+  from a cached import), `class_def`/`method_def` for finding a class or a
+  method in a tree, and `dotted_name(path)`. It holds NO rules: a rule in a
+  helper is only enforced by whichever test passed the right arguments, which is
+  the arrangement the guards exist to replace. Add a structural question here
+  when a second guard would otherwise parse the same file to ask it.
 * `tests/weapon_setup.py` — `equip(state, weapon_name, power_level=1)` puts a
   weapon in the game state's arsenal, at the power the test wants, in hand, and
   hands back the weapon object so the test can keep poking its charge. White-box

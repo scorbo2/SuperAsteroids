@@ -845,7 +845,7 @@ class GameStateMissileTest(unittest.TestCase):
 
     # ------------------------------------------------------------ targeting
 
-    def test_sync_missile_locks_withTwoRocketsAndTwoRocks_shouldLockNearestAndNextNearest(
+    def test_reacquire_lost_locks_withTwoRocketsAndTwoRocks_shouldLockNearestAndNextNearest(
             self):
         # GIVEN a near rock, a far rock, and two unlocked rockets (a power-3
         # salvo) with the craft between them
@@ -858,11 +858,12 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN locks are handed out, THEN the first rocket gets the nearest
         # rock and the second takes the NEXT nearest rather than sharing:
-        self.state._sync_missile_locks(SCREEN_WIDTH, SCREEN_HEIGHT)
+        missiles.reacquire_lost_locks(self.state._field,
+                                      SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertIs(near, first.target)
         self.assertIs(far, second.target)
 
-    def test_sync_missile_locks_withOnlyOneRockInPlay_shouldLetBothRocketsShareIt(
+    def test_reacquire_lost_locks_withOnlyOneRockInPlay_shouldLetBothRocketsShareIt(
             self):
         # GIVEN a single asteroid and two unlocked rockets
         only = FakeAsteroid(x=600.0, y=300.0)
@@ -872,11 +873,12 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN locks are handed out, THEN BOTH are locked on it (spec: two
         # rockets may share the target when there is one object in play):
-        self.state._sync_missile_locks(SCREEN_WIDTH, SCREEN_HEIGHT)
+        missiles.reacquire_lost_locks(self.state._field,
+                                      SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertIs(only, first.target)
         self.assertIs(only, second.target)
 
-    def test_sync_missile_locks_withUfoCloserThanAnyRock_shouldHuntTheUfo(
+    def test_reacquire_lost_locks_withUfoCloserThanAnyRock_shouldHuntTheUfo(
             self):
         # GIVEN a saucer nearer the craft than any asteroid
         self.state._asteroids = [FakeAsteroid(x=700.0, y=300.0)]
@@ -885,10 +887,11 @@ class GameStateMissileTest(unittest.TestCase):
         missile = self._missile_at(400.0, 300.0)
 
         # WHEN locks are handed out, THEN the saucer is the target:
-        self.state._sync_missile_locks(SCREEN_WIDTH, SCREEN_HEIGHT)
+        missiles.reacquire_lost_locks(self.state._field,
+                                      SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertIs(ufo, missile.target)
 
-    def test_sync_missile_locks_whenItsLockDies_shouldReLockOntoNextNearest(
+    def test_reacquire_lost_locks_whenItsLockDies_shouldReLockOntoNextNearest(
             self):
         # GIVEN a rocket locked on a rock, with a second rock in play
         doomed = FakeAsteroid(x=500.0, y=300.0)
@@ -899,17 +902,19 @@ class GameStateMissileTest(unittest.TestCase):
         # WHEN its target leaves play, THEN the next pass re-locks it onto
         # the next nearest hazard instead of leaving it flying blind:
         self.state._asteroids = [survivor]
-        self.state._sync_missile_locks(SCREEN_WIDTH, SCREEN_HEIGHT)
+        missiles.reacquire_lost_locks(self.state._field,
+                                      SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertIs(survivor, missile.target)
 
-    def test_sync_missile_locks_withNothingToHunt_shouldKeepFlyingStraight(
+    def test_reacquire_lost_locks_withNothingToHunt_shouldKeepFlyingStraight(
             self):
         # GIVEN an unlocked rocket and an empty field
         missile = self._missile_at(400.0, 300.0, angle=0.0)
 
         # WHEN locks are handed out, THEN it stays unlocked rather than
         # erroring, and keeps burning along its current heading:
-        self.state._sync_missile_locks(SCREEN_WIDTH, SCREEN_HEIGHT)
+        missiles.reacquire_lost_locks(self.state._field,
+                                      SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertIsNone(missile.target)
         before_x = missile.x
         missile.update(SCREEN_WIDTH, SCREEN_HEIGHT)

@@ -19,23 +19,22 @@ and the checks then insist it stays reachable and used. (`_WorldView`
 descriptors like `state._asteroids` are NOT seams: they are the sanctioned way
 for a test to hand the kernel a field, and they hold no logic to drift.)
 
+The AST plumbing - finding `GameState`, parsing the kernel, locating the repo -
+is shared with `test_pass_contract.py` in `architecture.py`, so both guards
+read the same syntax.
+
 Run from the project root with:
 
     python -m unittest discover -s tests -v
 """
 
 import ast
-import pathlib
 import re
 import unittest
 
-import superasteroids.states.game as game_module
 import superasteroids.states.field as field_module
-
-PROJECT_ROOT = pathlib.Path(game_module.__file__).resolve().parents[2]
-GAME_PATH = PROJECT_ROOT / "superasteroids" / "states" / "game.py"
-PRODUCTION_ROOT = PROJECT_ROOT / "superasteroids"
-TESTS_DIR = PROJECT_ROOT / "tests"
+from architecture import PRODUCTION_ROOT, TESTS_DIR, class_def, tree_of
+from architecture import KERNEL_PATH as GAME_PATH
 
 GAME_STATE = "GameState"
 
@@ -46,11 +45,6 @@ GAME_STATE = "GameState"
 # `_destroy_ufo`, `_destroy_drop`, and the `_drops` property view (its tests
 # read `state._field.drops`, exactly as the passes do).
 SEAMS_KEPT_FOR_TESTS: dict = {}
-
-
-def game_state_class(tree):
-    return next(node for node in ast.walk(tree)
-                if isinstance(node, ast.ClassDef) and node.name == GAME_STATE)
 
 
 def forwarded_member(method):
@@ -93,9 +87,8 @@ def kernel_seams():
     reached without parentheses, and a counter that insists on `()` reports a
     live seam as dead.
     """
-    tree = ast.parse(GAME_PATH.read_text())
     found = {}
-    for node in game_state_class(tree).body:
+    for node in class_def(tree_of(GAME_PATH), GAME_STATE).body:
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         verb = forwarded_member(node)

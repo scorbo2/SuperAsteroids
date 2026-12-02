@@ -22,6 +22,9 @@ AST checks are here for the couplings that would crash nothing - an import
 tucked into a function body, a `TYPE_CHECKING` block, a bare `GameState` named
 in a helper. Nine deliberate violations, nine red runs.
 
+The AST plumbing - parsing a file off disk, finding `GameState` and its
+`update` - is shared with `test_kernel_seams.py` in `architecture.py`.
+
 Run from the project root with:
 
     python -m unittest discover -s tests -v
@@ -37,6 +40,8 @@ import typing
 import unittest
 
 import superasteroids.states.passes as passes_package
+from architecture import PROJECT_ROOT, KERNEL_PATH, class_def, dotted_name
+from architecture import method_def, tree_of
 
 PASS_PACKAGE = "superasteroids.states.passes"
 KERNEL = "superasteroids.states.game"
@@ -53,8 +58,6 @@ PASS_CONSUMERS = frozenset({"superasteroids.states.game"})
 VERDICTS = (None, bool, typing.Optional[bool])
 
 PASSES_DIR = pathlib.Path(passes_package.__file__).resolve().parent
-# <root>/superasteroids/states/passes, three levels below the root.
-PROJECT_ROOT = PASSES_DIR.parents[2]
 
 
 def pass_names():
@@ -96,15 +99,9 @@ def frame_order_calls():
     coupling it audits) and never as plain text, because a commented-out pass
     call is exactly the unwired pass this check exists to find.
     """
-    path = PASSES_DIR.parent / "game.py"
-    tree = ast.parse(path.read_text())
+    tree = tree_of(KERNEL_PATH)
     aliases = pass_module_aliases(tree)
-    state = next(node for node in ast.walk(tree)
-                 if isinstance(node, ast.ClassDef)
-                 and node.name == "GameState")
-    update = next(node for node in state.body
-                  if isinstance(node, ast.FunctionDef)
-                  and node.name == "update")
+    update = method_def(class_def(tree, "GameState"), "update")
     return {f"{node.func.value.id}.{node.func.attr}"
             for node in ast.walk(update)
             if isinstance(node, ast.Call)
@@ -116,16 +113,6 @@ def frame_order_calls():
 def package_files():
     """Every module of the package, `__init__` included, name -> path."""
     return {path.stem: path for path in sorted(PASSES_DIR.glob("*.py"))}
-
-
-def module_of(path):
-    """Dotted module name for a file under the project root."""
-    parts = list(path.relative_to(PROJECT_ROOT).parts)
-    if parts[-1] == "__init__.py":
-        parts.pop()
-    elif parts[-1].endswith(".py"):
-        parts[-1] = parts[-1][:-len(".py")]
-    return ".".join(parts)
 
 
 def absolute_imports(tree, package):
@@ -157,7 +144,7 @@ def absolute_imports(tree, package):
 
 def kernel_contacts(path):
     """Ways this module of the package would couple itself to the kernel."""
-    tree = ast.parse(path.read_text())
+    tree = tree_of(path)
     contacts = [f"imports {dotted}"
                 for dotted in sorted(absolute_imports(tree, PASS_PACKAGE))
                 if dotted == KERNEL or dotted.startswith(KERNEL + ".")]
@@ -179,7 +166,7 @@ def app_lines(path):
     pause the game, resize the window, or swap the state stack.
     """
     return sorted(node.lineno
-                  for node in ast.walk(ast.parse(path.read_text()))
+                  for node in ast.walk(tree_of(path))
                   if isinstance(node, ast.Attribute) and node.attr == "app")
 
 
@@ -201,9 +188,9 @@ def pass_importers():
     for path in sorted(PROJECT_ROOT.rglob("superasteroids/**/*.py")):
         if PASSES_DIR in path.parents:
             continue  # the package auditing itself is not a consumer
-        name = module_of(path)
+        name = dotted_name(path)
         if any(dotted == PASS_PACKAGE or dotted.startswith(PASS_PACKAGE + ".")
-               for dotted in absolute_imports(ast.parse(path.read_text()),
+               for dotted in absolute_imports(tree_of(path),
                                               name.rsplit(".", 1)[0])):
             importers.add(name)
     return importers

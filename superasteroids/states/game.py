@@ -1,205 +1,94 @@
-"""Game Mode.
+"""Game Mode: one run, one field, and the frame order that arbitrates it.
 
-Stage 6: Cannon/Laser/ShIELD (power levels 1-3 via powerup pickups), the
-30-second powerup spawn timer, level-based powerup drop rolls on asteroid
-impact events, laser and shield collision handling, the --debug hotkeys,
-and the enemy UFOs: the 1-minute spawn clock (max 3 active, survives level
-advances), straight drift with periodic deflection, their 120-frame firing
-cadence aimed at the craft, powerup stealing, and the full UFO collision
-matrix.
+The playing state owns what a MODE owns: the phase machine (level intro, then
+playing; pause and game over are the app's to perform), the level flow, the
+input, the HUD, and the literal frame order in ``update()``. Everything with a
+better home has one:
 
-Issue #2 (weapon switching): the craft CARRIES a weapon arsenal (see
-weapons/arsenal.py) instead of holding exactly one weapon. One space press still
-fires ONE weapon - the one in hand - but a powerup icon now adds to the arsenal
-instead of replacing it, and number keys 1-6 (7-9 reserved) draw any slot the
-craft has earned. Everything below that reads "the current weapon" means the
-weapon IN HAND: the per-frame weapon tick, the press routing, the power-5 perks,
-and the shield that blocks hostile fire.
+  * ``states/field.py`` (``GameField``) owns the world - the eleven object
+    lists, the craft, its arsenal, its score, its level - and the VERBS every
+    collision rule shares: asteroid impacts, saucer damage and death, missile
+    shoot-downs, mine detonations, drop destruction, the saucer payout, ending
+    the run, playing a cue. The questions a pass keeps asking the weapon in
+    hand ("is the ring up?", "is the caster holding a power-5 well?") are field
+    questions too.
+  * ``states/passes/`` holds the collision passes, one module per subsystem:
+    ``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``,
+    ``enemy_fire``, ``craft_fate`` (the hull's own fatal contacts, which no
+    weapon owns) and ``drops``. A pass is a plain function of
+    ``(field, width, height)`` that answers with a verdict - ``False`` means
+    "the craft is gone, Game Over has been asked for, stop the frame". The
+    contract is spelled out in ``states/passes/__init__.py`` and enforced by
+    ``tests/test_pass_contract.py``, along with the rule that only the frame
+    order may call a pass at all.
+  * Every weapon's, entity's and effect's own rules live with it (``weapons/``,
+    ``entities/``, ``effects/``), the numbers they share live in
+    ``constants/``, and the gameplay specification lives in
+    ``docs/SuperAsteroids2.md``. This file is deliberately NOT where a rule is
+    written down, which is why its docstring no longer recites a stage list:
+    the rules moved out, so the descriptions have to look for them where they
+    landed.
 
-Issue #3 (saucers): the game state hands every spawn the CURRENT level, which
-fixes a saucer's armor, drift speed and shot quality for its whole life (see
-entities/ufo.py). Hit arbitration now DAMAGES saucers instead of deleting them
-(GameField.damage_ufo), and a downed one pays out 1-3 powerup icons and/or
-fuel pods spread around the wreck (GameField.spawn_ufo_rewards).
+Two more slices have left for the same reason: the ``--debug`` cheat spawns
+(``states/debug.py``) and the weapon slot hotkeys (``weapons/hotkeys.py``).
 
-Stage 7 (sound): every gameplay event plays its SFX from sfx/ (weapon
-activations, rams, asteroid split/destruction, powerup spawn/collect/
-destroy, UFO kills), and the continuous loops - the thruster loop while
-thrusting, the UFO loop while at least one UFO is active - are reconciled
-with the simulation once per frame.
+What is left is sequencing. The order below exists in exactly one place, in
+code, because which pass runs first decides who survives - that is gameplay,
+not plumbing, and a pass that could reorder it would split the rules across
+files. The numbering matches ``update()`` during the playing phase:
 
-Stage 8 (cosmetics): explosion particles on every asteroid split and
-destruction and UFO kill, thruster exhaust puffs while Up is held, and
-the app-owned starfield drawn behind everything (it animates in every
-mode, so it needs no state wiring in this file beyond drawing it).
-Level advancement sweeps the particles exactly like every other
-transient object (spec: Game Mode).
+  1. Movement, then cosmetics: the craft first (exhaust puffs only if it
+     ACTUALLY thrust - an empty tank makes no smoke), then asteroids, player
+     shots, saucers (drift plus their cadence shots), saucer shots, icons,
+     pods, mines, mine shots, wells (lifetime tick). HOMING MISSILES MOVE LAST
+     on purpose: a rocket aims at where its prey will be this frame rather
+     than where it was, and the thruster-loop sync cannot be decided until
+     every missile has reported whether it still had fuel to burn.
+     ``missiles.reacquire_lost_locks`` runs just before them - a lock is weapon
+     state, not a collision. Then the particle field advances and prunes.
+  2. ``gravity_wells.apply_pull``: the field bends trajectories, velocity only
+     and never a brake.
+  3. The two spawn clocks (powerup, then saucer), then the arsenal's charge
+     tick - before the passes, so a beam that runs dry this frame is already
+     down when its hits are resolved.
+  4. ``player_weapons``: shots, then the beam, then the ring. Saucer armor
+     damage and a kill's drop payout happen here, and so does the player
+     shooting down their own missile.
+  5. ``missiles.resolve_hits``: a warhead takes its target and itself.
+  6. ``mines.resolve_interactions``: contacts, proximity arming, fuse expiry.
+  7. ``gravity_wells.resolve_contacts``: whatever reached a crush core, then
+     every expired well collapsing and shoving the survivors outward.
+  8. ``mines.resolve_burst_hits``: the shrapnel a detonation just threw.
+  9. ``enemy_fire.resolve_hostile_shots``: "HOSTILE FIRE!".
+ 10. ``craft_fate.resolve_craft_deaths``: the hull's two fatal contacts,
+     deliberately last - every pass above got to settle its own claim on a
+     contact before the bare collision rule applies.
+ 11. ``drops.collect_drops``: icons and fuel pods, grace notwithstanding.
+ 12. ``drops.resolve_asteroid_hits``: a drifting drop brushing a rock, out of
+     grace only, and no "Hit" for the player.
+ 13. ``drops.steal_drops``: a saucer takes a drop; grace means nothing here.
+ 14. Level advance, when the last rock has left play.
 
-Stage 9 (shrapnel mines): the fourth weapon. Space drops one mine from the
-craft's rear (capped 1/3/5 by power level, holding does nothing); each mine
-coasts to a stop under the craft's friction and, once its 90-frame launch
-grace expires, arms when anything comes within 150 px (wrap-aware). A mine
-arms for real when touched outright (bypassing the fuse) or when its
-180-frame fuse runs out, and detonates into an 8-way burst of cannon shots
-plus a 100-particle brown explosion. Mines and their burst shots can kill
-the craft ("FRIENDLY FIRE - WATCH THOSE MINES!") unless the ramming shield
-is up; the laser and shield also detonate mines on contact; mines can be
-armed by any projectile. Undetonated mines and their burst shots leave play
-at each level. The mine "scanning" pulse plays as a one-shot every
-120 frames per unactivated mine (NOT a continuous loop); mine arm/detonate
-one-shots fire on those events.
+Two properties worth knowing before editing that order. First, the phase
+machine suspends EVERY clock during the level intro and while paused: the
+intro holds ``LEVEL_INTRO_HOLD`` frames and fades over ``LEVEL_INTRO_FADE``,
+with the field drawn frozen and the craft hidden. Second, ``_advance_level``
+sweeps every transient object (particles, shots, drops, saucers, mines, wells,
+missiles), while the score and both spawn clocks carry over - and the fuel tank
+gets its level-end bonus on top of what it has, because a level start never
+refills it.
 
-Stage 10 (fuel): the craft carries a fuel tank - FUEL_MAX on a brand-new
-game, one unit per frame it ACTUALLY thrusts, and at 0 it cannot thrust at
-all (no acceleration, no exhaust puffs, no thruster sound; rotation and
-weapons keep working). Every asteroid split/destruction event rolls an
-independent FUEL_POD_DROP_CHANCE to release a fuel pod at the event; the
-pod drifts and wraps exactly like a powerup icon (shared speed/grace) and
-shares the icon's ENTIRE collision matrix - projectiles, laser, and shield
-destroy it out of grace, drifting into an asteroid splits/destroys the rock,
-a UFO steals it even during grace - with one difference: picking one up
-adds FUEL_POD_PICKUP to the tank (max FUEL_MAX) instead of upgrading a
-weapon. Pods leave play at level end with everything else, and the tank
-receives a level-end bonus (it CARRIES OVER; level starts never refill it).
-Pod SFX reuse the powerup ones: sfx/README defines the spawn/destroy/collect
-cues for "a powerup icon or fuel pod".
-
-Stage 11 (the fifth weapon - Gravity Wells): the only weapon that never
-strikes anything. One space press ANCHORS a singularity 200 px astern of the
-craft's tail (capped 1/2/3/unlimited/unlimited in play by power level, holding
-the bar does nothing); the well holds that spot for its whole lifetime
-(240-600 frames) while every hazard inside its pull radius (120-300 px,
-wrap-aware) gains velocity toward its crush core (14-24 px). Anything that
-reaches the core is consumed: asteroids are destroyed outright, UFOs die,
-mines detonate (a well is a chain-reaction trigger), and the craft dies
-("CRUSHED BY YOUR OWN GRAVITY WELL!") unless the ramming shield is raised -
-or unless the player's current weapon is a power-5 well, which no longer
-reaches its own ship. Projectiles and drops (icons, pods) are deliberately NOT
-pulled: bending a projectile would falsify its cumulative travel budget, and
-dragging pickups around makes collection luck-based. When a well expires it
-collapses: an inward particle flash, a ring of its own color bursting outward,
-and everything still inside the field shoved OUTWARD (linear falloff to
-nothing at the rim) - always away from the core, so the collapse can never be
-what kills the player. The pull is velocity-only and never brakes anything: a
-high-level rock is already faster than the field's speed ceiling, and the
-field's job is to bend trajectories, not to impose a limit on the whole world.
-Wells leave play at each level with every other transient object. Their two
-cues (activation, collapse) are synthesized in-repo because the arcade pack
-has nothing for "spacetime".
-
-Stage 12 (the sixth weapon - Homing Missiles): one space press launches a
-light gray rocket (two from power 3, and never two launches closer together
-than the power level's reload) from the craft's tip. Each one locks onto the
-NEAREST asteroid or UFO - ranked by wrap-aware distance from the CRAFT, so a
-salvo takes the nearest and the next-nearest - and steers into it at the
-CRAFT's rotation rate, acceleration, and top speed. Instead of aiming at the
-target's current position, each missile LEADS it: it steers at a point ahead
-of the target along the target's velocity, with the lead distance scaling in
-direct proportion to both the missile-target distance and the target's speed
-(wrap-aware, recomputed every frame, no visual indication). Whatever a
-missile touches dies outright: asteroids skip the split rules entirely, UFOs
-pop, out-of-grace powerup icons and fuel pods are erased, mines detonate -
-and the missile goes with them. Each missile carries its OWN fuel -
-FUEL_MAX/2 at launch, one unit per thrusting frame, never drawn from or
-returned to the craft's tank - and a missile that runs dry stops thrusting
-and coasts to a stop under the craft's friction law, warhead still armed: any
-game object that touches the spent missile still detonates it under the usual
-rules (missiles and, below power 5, the craft excepted). Missiles are pulled
-by gravity wells (and die on their cores), and can be shot down by any player
-weapon (cannon shot, laser beam, shield ram, mine blast) or by an enemy
-bullet. A missile shot down that way scores nothing, and a salvo of two is
-one "Shot"; only the rocks a missile kills count as "Hits". After a 30-frame
-launch grace, a missile that catches its own ship is an immediate "FRIENDLY
-FIRE!" - unless the current weapon is a power-5 missile, whose owner they pass
-through harmlessly. A missile whose lock dies re-locks onto the next nearest
-hazard; one with nothing left to hunt flies straight on until its fuel is
-gone, then coasts. The thruster SFX loop is shared from here on: it runs
-while the craft thrusts OR any missile is still burning fuel - a spent
-missile coasts silently.
-Missiles leave play at each level with every other transient object, and they
-never engage each other.
-
-Level intro (start of EVERY level, including level 1): "BEGIN LEVEL N"
-holds LEVEL_INTRO_HOLD frames, then fades over LEVEL_INTRO_FADE frames.
-During it - and while paused - the field is drawn frozen, the craft is
-hidden, no controls work, and no timers (spawn or game time) advance.
-
-What lives where (the kernel split): the eleven object lists, the craft, its
-arsenal and the score are owned by ``states/field.py`` (``GameField``),
-together with the verbs every collision pass shares (asteroid impacts, saucer
-damage, missile shoot-downs, mine detonations, drop destruction, the saucer
-payout), the questions every pass keeps asking the weapon in hand ("is the
-ring up?", "is the caster holding a level-5 well?"), and the two requests that
-belong to the app rather than the world (play a cue, end the run). The
-passing itself is moving out to ``states/passes/``, one module per subsystem -
-``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``, ``enemy_fire``,
-``craft_fate`` (the hull's own fatal contacts, which no weapon owns) and
-``drops`` (that last grouped by the object it retires rather than by the weapon
-that fires) - each pass a plain function of the field and the screen size that
-answers with a verdict: False means "the craft died, stop the frame". What
-stays here is what is genuinely a game MODE: the phase machine, the level flow,
-the input, the HUD, and the literal frame order below - which stays in exactly
-one place on purpose, because which pass runs first decides who survives, and
-that is gameplay rather than plumbing.
-
-Frame order in the playing phase (matters for edge cases):
-  1. movement: craft (emits thruster exhaust while it ACTUALLY thrusts -
-     an empty fuel tank makes no exhaust), asteroids, player projectiles,
-     UFOs (drift plus their cadence shots), UFO projectiles, powerup drift,
-     fuel pod drift, mine drift, mine projectile drift, gravity well
-     lifetime tick, homing missile (lock or re-lock, steer at the lead
-     point, burn or coast, exhaust), then the cosmetic particle field
-     advances and its faded members are pruned.
-
-     Missiles move LAST among the movers on purpose: a rocket aims at where
-     its prey WILL BE this frame (the lead point ahead of it), not where it
-     was when the frame began - and the thruster loop sync waits for them
-     too, since it has to know whether anything still had fuel to burn
-  2. gravity wells bend the field: a velocity nudge toward the core for every
-     hazard (the craft, and any missile) inside each pull radius, plus the
-     ambient infall particles that make an invisible field legible
-  3. spawn timers (powerup, then UFO), then weapon charge drain/recharge
-  4. player weapons vs. the world (projectiles, laser beam, shield ram) -
-     this is also where saucers take armor damage from player weapons (and a
-     kill there pays out the saucer's drops), where powerup icons and fuel
-     pods are destroyed out of grace, and where player projectiles/laser/
-     shield detonate mines on contact, and where a cannon shot or the beam
-     SHOTS DOWN one of the player's own missiles
-  5. homing missiles vs. the world (asteroid destroyed outright and scored,
-     saucer takes heavy armor damage and the rocket dies either way,
-     out-of-grace drop destroyed, own shield absorbs the
-     hit, craft -> game over "FRIENDLY FIRE!" once its launch grace spent)
-  6. mine interactions: contact detonations (UFO, craft, projectile,
-     missile, asteroid), proximity activation (150px, latching), fuse
-     expiry
-  7. gravity well contacts: crush-core consumption (craft, asteroids, UFOs,
-     mines, missiles - the bursts land in the mine projectile list
-     arbitrated next), then every expired well collapses (particles +
-     outward eviction kick)
-  8. mine burst projectiles vs. the world (asteroid score, powerup/fuel
-     pod, UFO, other mine detonation, missile shoot-down, craft friendly
-     fire)
-  9. UFO projectiles vs. the world (asteroids without score, powerup
-     icons/fuel pods, mines, missile shoot-down, the craft -> game over
-     "HOSTILE FIRE!" unless shielded)
- 10. craft death check (fatal asteroid or UFO contact)
- 11. drop collection: powerup icons (arsenal upgrade + switch to the icon's
-     weapon) and fuel pods
-     (+FUEL_POD_PICKUP, max FUEL_MAX) - any time, even during grace
- 12. drifting powerups and fuel pods vs. asteroids (out of grace only,
-     no score)
- 13. UFOs vs. powerups and fuel pods (steals - work even during grace)
- 14. level advancement when the field is clear (UFOs, mines, wells, their
-     projectiles, fuel pods, and homing missiles leave play; the UFO spawn
-     timer PERSISTS)
+The world's names on this class (``self._asteroids`` and friends) are
+``_WorldView`` descriptors onto the field, so this file and the test suite read
+one world rather than two copies of it.
 """
 
 import random
 
 import pygame
 
-from superasteroids.entities import (PlayerCraft, rank_targets_by_distance,
-                                     spawn_level_asteroids, spawn_ufo)
+from superasteroids.entities import (PlayerCraft, spawn_level_asteroids,
+                                     spawn_ufo)
 from superasteroids.entities.powerup import spawn_timer_powerup
 from superasteroids.effects.particles import spawn_thruster_puffs
 from superasteroids.font_manager import render_text
@@ -245,22 +134,6 @@ from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
-
-
-def _claim_nearest_free(ranked: list, claimed: set):
-    """The nearest target in a ranked list that nobody has claimed yet, or
-    None if the field is empty.
-
-    When EVERY object in play is already spoken for, this still returns None
-    rather than falling back to the nearest claimed one - and the caller then
-    has to decide. The game state does fall back (two missiles may share the
-    last rock standing, because a missile with no lock is just a firework),
-    and it does that in the one place that documents the rule.
-    """
-    for candidate in ranked:
-        if id(candidate) not in claimed:
-            return candidate
-    return None
 
 
 class _WorldView:
@@ -330,8 +203,8 @@ class GameState(GameModeState):
         # Keys physically held right now. Space is press-based for
         # activations but the HOLD state feeds the laser/shield drain.
         # Everything here is dropped in on_pause() so a stale physical key
-        # cannot resume as if it had just been pressed (safer than trusting
-        # pygame's key state across focus changes; see Stage 3 notes).
+        # cannot resume as if it had just been pressed - safer than trusting
+        # pygame's key state across a focus change.
         self._held_keys: set = set()
         self._space_held = False
         self._phase = self.PHASE_INTRO
@@ -597,15 +470,15 @@ class GameState(GameModeState):
             projectile.update(width, height)
         for well in self._wells:
             # Lifetime tick + vortex spin. The collapse itself waits for the
-            # contact pass below, so a well that dies this frame still gets
-            # to eat whatever reached its core first.
+            # well contact pass later in the frame, so a well that dies this
+            # frame still gets to eat whatever reached its core first.
             well.update(width, height)
-        # Homing missiles move LAST among the movers (stage 12): a rocket
+        # Homing missiles move LAST among the movers: a rocket
         # aims at the lead point AHEAD of its prey (recomputed this frame)
         # rather than where the prey was when the frame started, and the
         # shared thruster loop below cannot be decided until every missile
         # has reported whether it still had fuel to burn.
-        self._sync_missile_locks(width, height)
+        missiles.reacquire_lost_locks(self._field, width, height)
         for missile in self._missiles:
             missile.update(width, height)
             if missile.thrusting:
@@ -709,56 +582,6 @@ class GameState(GameModeState):
                                   for missile in self._missiles):
             wanted.add(SFX_THRUSTERS)
         self.app.sound.set_active_loops(frozenset(wanted))
-
-    # ---------------------------------------------------------- homing missiles
-
-    def _sync_missile_locks(self, width: int, height: int) -> None:
-        """Give every lock-less missile something to hunt.
-
-        A missile keeps its lock until the object it is chasing leaves play;
-        then - and only then - it re-locks. Locks are ranked by wrap-aware
-        distance from the CRAFT: the spec defines the launch lock as "the
-        nearest asteroid or UFO to the player craft", and a re-lock uses the
-        same anchor so the two rules can never disagree about which rock is
-        "next nearest".
-
-        Missiles that come loose in the SAME frame claim DIFFERENT targets
-        while different targets exist. That one rule is what makes a power-3
-        salvo take "the nearest and the next-nearest" without the weapon ever
-        seeing an asteroid list - and what lets two missiles share a target
-        only when the field has nothing else to hand them (spec).
-        """
-        unlocked = [m for m in self._missiles
-                    if not self._target_still_in_play(m.target)]
-        if not unlocked:
-            return
-        ranked = rank_targets_by_distance(
-            self._craft.x, self._craft.y,
-            list(self._asteroids) + list(self._ufos), width, height)
-        claimed: set = set()
-        for missile in unlocked:
-            target = _claim_nearest_free(ranked, claimed)
-            if target is None and ranked:
-                # Every object left is already somebody's target: share the
-                # nearest rather than send a missile off with no lock at all
-                # (spec: two rockets "may lock onto the same object if there
-                # is only one asteroid or UFO in play").
-                target = ranked[0]
-            missile.lock_onto(target)
-            if target is not None:
-                claimed.add(id(target))
-
-    def _target_still_in_play(self, target) -> bool:
-        """Is a missile's lock still a live asteroid or UFO?
-
-        Identity, not equality: a rock that was destroyed and replaced by a
-        split child of the same size and color is a DIFFERENT object, and a
-        missile should re-acquire rather than chase a ghost.
-        """
-        if target is None:
-            return False
-        return (any(target is asteroid for asteroid in self._asteroids)
-                or any(target is ufo for ufo in self._ufos))
 
     # ----------------------------------------------------------------- view
 
