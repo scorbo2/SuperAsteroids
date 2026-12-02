@@ -208,15 +208,24 @@ class UFO:
 
     @property
     def lit_light_count(self) -> int:
-        """How many rim lights still burn: the armor fraction of
-        UFO_LIGHT_COUNT, rounded UP and never below one.
+        """How many rim lights still burn, always inside
+        [1, UFO_LIGHT_COUNT]: the armor fraction of the rim, rounded UP.
 
-        A saucer that is still alive always shows at least one light, so
-        "no lights" is not a state the player can mistake for a kill - the
-        wreck is gone from the field, not dimmed.
+        Both clamps are load-bearing, and neither is decoration:
+        - the ceiling exists because ``armor`` is a plain attribute. A test,
+          a debug buff, or a future "elite" saucer can hand a saucer more
+          armor than the level it was scaled for, and a "light count" above
+          the number of lights the saucer HAS is a nonsense value for anything
+          that iterates it (the draw loop happens to be bounded by
+          UFO_LIGHT_COUNT, which is exactly the kind of accident that keeps a
+          wrong property alive). More than pristine armor therefore reads as
+          a fully-lit rim, which is the honest answer.
+        - the floor exists because a saucer that is still alive always shows
+          at least one light, so "no lights" is not a state the player can
+          mistake for a kill - the wreck leaves the field, it does not go dark.
         """
         full_armor = ufo_armor_for_level(self.level)
-        armor_fraction = max(0, self.armor) / full_armor
+        armor_fraction = min(1.0, max(0, self.armor) / full_armor)
         return max(1, math.ceil(UFO_LIGHT_COUNT * armor_fraction))
 
     def velocity(self) -> tuple:
@@ -247,12 +256,18 @@ class UFO:
         on a saucer that was already done.
 
         A hit that failed to kill still flashes: a player who cannot tell a
-        ricochet from a kill learns it by dying.
+        ricochet from a kill learns it by dying. A hit that DID kill leaves no
+        flash behind - the game state removes the saucer in the same frame, so
+        today the write is invisible either way, but a wreck holding "I got hit
+        and I survived" state is a lie waiting for the first caller that ever
+        destroys a saucer with a delay (a death animation, a lingering hull),
+        and one `if` is cheaper than discovering that.
         """
         if damage <= 0:
             return False  # a toothless "hit" must not even flash the hull
         self.armor -= damage
-        self.hit_flash_frames = UFO_HIT_FLASH_FRAMES
+        if self.armor > 0:
+            self.hit_flash_frames = UFO_HIT_FLASH_FRAMES
         return self.armor <= 0
 
     def apply_push(self, dvx: float, dvy: float) -> None:

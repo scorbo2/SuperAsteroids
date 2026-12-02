@@ -89,11 +89,17 @@ Deliberate consequences worth knowing before you "fix" them:
 
 A hit that fails to kill flashes the disc and dome `UFO_HIT_FLASH_COLOR` for
 `UFO_HIT_FLASH_FRAMES` frames, so a player who emptied a magazine into a saucer
-knows every shot landed.
+knows every shot landed. The flash means "still flying", so a **lethal** hit
+leaves no flash state behind - the game state deletes the wreck the same frame,
+and a dead saucer holding "I survived that" state is only ever a future bug.
 
 Armor is also readable with no HUD widget: the six rim lights burn out as armor
 is lost (`UFO.lit_light_count`), never below one. A saucer with no lights is not
 a state the game can produce - a wreck leaves the field, it does not go dark.
+The same property never exceeds the six lights a saucer has: `armor` is a plain
+attribute that a test or a future debug "elite" saucer can push above the level
+the saucer was scaled for, and a light *count* of 30 would be unusable for
+anything that iterates it. Over-pristine armor reads as a fully-lit rim.
 
 The hostile slug **grows in color, not in size**. A `CannonProjectile`'s hitbox
 is `octo_size` - eight times the drawn size on each half-axis - so "scaling up

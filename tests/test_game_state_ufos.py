@@ -386,6 +386,9 @@ class TestSaucerArmor:
         assert game_state._ufos == []
         assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
         assert len(game_state._particles) == UFO_PARTICLE_COUNT
+        # AND the wreck is not left in the "survived a hit" flash state: the
+        # flash is a live-saucer signal, not a death rattle:
+        assert saucer.hit_flash_frames == 0
 
     def test_a_rocket_should_buy_two_points_and_die_whatever_it_finds(
             self, game_state, no_saucer_payout, fake_app, real_missile):

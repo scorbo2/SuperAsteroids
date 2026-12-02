@@ -570,6 +570,36 @@ class TestUfoArmor:
             previous = current
         assert saucer.lit_light_count < UFO_LIGHT_COUNT  # some HAVE gone dark
 
+    def test_lights_should_never_ask_for_more_rims_than_the_saucer_has(self):
+        # GIVEN armor ABOVE what the saucer's level was scaled for (which a
+        # test, a debug buff, or a future "elite" saucer can hand it), THEN the
+        # light count stops at the rim the saucer actually has: a "count" of 30
+        # lights on a 6-light saucer is unusable for anything that iterates it:
+        saucer = make_ufo(level=1)          # spawned with ONE armor point
+        saucer.armor = 5
+        assert saucer.lit_light_count == UFO_LIGHT_COUNT
+        saucer.armor = 500
+        assert saucer.lit_light_count == UFO_LIGHT_COUNT
+
+        # AND the property stays a legal light count for every level/armor mix,
+        # dead-negative armor included:
+        for level in range(1, 20):
+            for armor in range(-1, ufo_armor_for_level(level) + 3):
+                probe = make_ufo(level=level)
+                probe.armor = armor
+                assert 1 <= probe.lit_light_count <= UFO_LIGHT_COUNT
+
+    def test_a_fatal_hit_should_leave_no_flash_state_on_the_wreck(self):
+        # GIVEN the hit that takes the LAST armor point, THEN the saucer reports
+        # the kill and is not left in the "I was hit and I survived" flash
+        # state. The game state deletes the wreck in the same frame, so nothing
+        # renders it today - but the flash means "still flying", and a wreck
+        # that claims that is a bug waiting for a death animation:
+        saucer = make_ufo()
+        saucer.armor = 1
+        assert saucer.hit(UFO_DAMAGE_STANDARD) is True
+        assert saucer.hit_flash_frames == 0
+
     def test_a_barely_alive_saucer_should_still_show_one_light(self):
         # GIVEN a single point of armor left, THEN at least one light still
         # burns: "no lights" must never be a state a player can mistake for a
