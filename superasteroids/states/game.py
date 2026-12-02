@@ -672,7 +672,7 @@ class GameState(GameModeState):
             return  # mine friendly fire already took us to Game Over
         if not gravity_wells.resolve_contacts(self._field, width, height):
             return  # a well crushed the craft; Game Over already triggered
-        if not mines.resolve_projectile_hits(self._field, width, height):
+        if not mines.resolve_burst_hits(self._field, width, height):
             return  # mine burst friendly fire already took us to Game Over
         if not self._resolve_ufo_projectile_hits(width, height):
             return  # hostile fire already took us to Game Over

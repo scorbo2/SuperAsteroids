@@ -432,8 +432,8 @@ class TestBurstProjectiles:
             _shot(100.0, 100.0), _shot(200.0, 100.0), _shot(300.0, 100.0),
             _shot(500.0, 100.0), _shot(600.0, 100.0)]
 
-        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
-                                                       HEIGHT) is True
+        assert mines.resolve_burst_hits(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._score.hits == 1  # the rock only
         assert game_state._powerups == []
         assert game_state._fuel_pods == []
@@ -448,7 +448,7 @@ class TestBurstProjectiles:
         alive = _shot(200.0, 100.0)
         game_state._mine_projectiles = [alive]
 
-        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
+        mines.resolve_burst_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups and game_state._mine_projectiles == [alive]
 
     def test_the_burst_should_chain_into_another_mine(self, game_state):
@@ -459,7 +459,7 @@ class TestBurstProjectiles:
         game_state._mines = [_mine(200.0, 100.0)]
         game_state._mine_projectiles = [_shot(200.0, 100.0)]
 
-        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
+        mines.resolve_burst_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -470,8 +470,8 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
-                                                       HEIGHT) is False
+        assert mines.resolve_burst_hits(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.game_over_message == MINE_FRIENDLY_FIRE_MESSAGE
 
     def test_the_shield_should_absorb_its_own_shrapnel(self, game_state,
@@ -483,8 +483,8 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
-                                                       HEIGHT) is True
+        assert mines.resolve_burst_hits(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._mine_projectiles == []
         assert fake_app.game_over_message is None
         assert (craft.vx, craft.vy) == (0.0, 0.0)
@@ -500,8 +500,8 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
-                                                       HEIGHT) is True
+        assert mines.resolve_burst_hits(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
         assert game_state._mine_projectiles == []
 
@@ -511,8 +511,8 @@ class TestBurstProjectiles:
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
-        assert mines.resolve_projectile_hits(game_state._field, WIDTH,
-                                                       HEIGHT) is False
+        assert mines.resolve_burst_hits(
+            game_state._field, WIDTH, HEIGHT) is False
 
     def test_a_shot_that_ran_out_of_range_should_be_dropped(self, game_state):
         # GIVEN a shrapnel shot that has flown its 500 px with nothing to hit,
@@ -522,7 +522,7 @@ class TestBurstProjectiles:
         spent.distance_traveled = MINE_BURST_PROJECTILE_DISTANCE
         game_state._mine_projectiles = [spent]
 
-        mines.resolve_projectile_hits(game_state._field, WIDTH, HEIGHT)
+        mines.resolve_burst_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mine_projectiles == []
 
 

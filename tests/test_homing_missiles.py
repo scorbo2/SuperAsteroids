@@ -1107,13 +1107,13 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN mine interactions resolve, THEN the mine is gone, its 8-way
         # burst is live, and the missile went with it:
-        self.assertTrue(mines.resolve_interactions(self.state._field, 
+        self.assertTrue(mines.resolve_interactions(self.state._field,
             SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._mines)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(8, len(self.state._mine_projectiles))
 
-    def test_resolve_mine_projectile_hits_withShrapnelOnMissile_shouldDestroyBoth(
+    def test_resolve_burst_hits_withShrapnelOnMissile_shouldDestroyBoth(
             self):
         # GIVEN a mine burst shot on top of a missile
         self.state._mine_projectiles = [CannonProjectile(x=400.0, y=300.0,
@@ -1121,8 +1121,8 @@ class GameStateMissileTest(unittest.TestCase):
         self._missile_at(400.0, 300.0)
 
         # WHEN shrapnel resolves, THEN both are gone:
-        self.assertTrue(mines.resolve_projectile_hits(self.state._field, 
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(mines.resolve_burst_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._missiles)
         self.assertEqual([], self.state._mine_projectiles)
 

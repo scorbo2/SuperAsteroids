@@ -109,7 +109,9 @@ collision modules: `states/passes/player_weapons.py` holds
 `resolve_projectile_hits`, `resolve_laser_hits` and `resolve_shield_hits` (the
 three sub-passes of frame step 4, all three named in `update()`),
 `states/passes/missiles.py` holds `resolve_hits`, `states/passes/mines.py`
-holds `resolve_interactions` and `resolve_projectile_hits`, and
+holds `resolve_interactions` and
+`resolve_burst_hits` (the shots a detonation throws, not the shots the player
+fired), and
 `states/passes/gravity_wells.py` holds `apply_pull` and `resolve_contacts`. A
 pass is now just a function of the field and the screen size that answers with
 a verdict - `False` means "the craft died, stop the frame". Passes take the field and never the game state, so a pass

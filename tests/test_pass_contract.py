@@ -298,10 +298,10 @@ class PassIsolationTests(unittest.TestCase):
         This is the signature failure mode of a refactor by extraction: the
         module is written, its tests are green, its signature is impeccable -
         and `GameState.update` still runs the old code, or nothing at all.
-        Checked
-        with the module name attached, because two modules may legitimately own
-        a pass called `resolve_projectile_hits` and the frame order has to name
-        each one for what it is.
+        Checked with the module name attached: two pass modules may
+        legitimately own the same function name (mines and player weapons both
+        had a `resolve_projectile_hits` until they did not), and the frame
+        order has to name each one for what it is.
         """
         called = frame_order_calls()
         unwired = [f"{short_name(module)}.{func.__name__}"

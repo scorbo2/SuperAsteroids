@@ -7,7 +7,7 @@ documents:
     the world touches (a saucer's armor, a projectile, a rocket, a rock, the
     craft), the fuse expiries, and the 150 px proximity activation that arms
     a mine exactly once;
-  * ``resolve_projectile_hits`` - step 8: what the burst shots from a
+  * ``resolve_burst_hits`` - step 8: what the burst shots from a
     detonation hit on their way out, including the other mines they chain.
 
 What the ENTITY owns (its grace, fuse, activation latch, radius, pulse) is
@@ -174,8 +174,7 @@ def _in_activation_range(field, mine, width: int,
     return False
 
 
-def resolve_projectile_hits(field, width: int,
-                            height: int) -> bool:
+def resolve_burst_hits(field, width: int, height: int) -> bool:
     """Mine burst projectiles vs. the world (spec: Shrapnel Mines).
     Returns False iff the craft died to a friendly-fire burst shot.
 
