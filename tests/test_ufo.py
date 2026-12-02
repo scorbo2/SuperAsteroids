@@ -9,6 +9,12 @@ make the saucer unreadable (and un-dodgeable).
 The stealing and shooting ARBITRATION (a UFO taking a powerup, its bullet
 killing the craft) is game-state work: see
 ``tests/test_game_state_ufos.py``.
+
+Issue #3 turned this entity from a one-hit nuisance into a level-scaled
+hostile: armor, drift speed and shot quality are all fixed by the level it was
+born on, and ``hit`` is the single door damage comes through. The LEVELS
+themselves are handed over by the game state; what is pinned here is the
+scaling math and the saucer's own answer to being shot at.
 """
 
 import math
@@ -22,27 +28,49 @@ from superasteroids.constants import (
     CANNON_PROJECTILE_SPEED,
     CRAFT_SPAWN_SAFE_DISTANCE,
     PLAYER_RADIUS,
+    RED,
+    UFO_BASE_HITS,
+    UFO_DAMAGE_HEAVY,
+    UFO_DAMAGE_STANDARD,
     UFO_DIRECTION_CHANGE_INTERVAL,
     UFO_FIRE_INTERVAL,
+    UFO_HIT_FLASH_FRAMES,
+    UFO_LIGHT_COUNT,
+    UFO_MAX_HITS,
     UFO_MAX_PUSH_SPEED,
+    UFO_MAX_SPEED,
     UFO_OVAL_HEIGHT,
     UFO_OVAL_WIDTH,
+    UFO_PROJECTILE_COLOR_LEVEL_BAND,
+    UFO_PROJECTILE_COLORS,
     UFO_PROJECTILE_DISTANCE,
+    UFO_PROJECTILE_MAX_DISTANCE,
+    UFO_PROJECTILE_MAX_SPEED,
     UFO_RADIUS,
     UFO_SPAWN_ATTEMPTS,
     UFO_SPEED,
+    UFO_SPEED_INCREMENT_PER_LEVEL,
     UFO_TURN_MAX_DEGREES,
     YELLOW,
 )
 from superasteroids.entities.projectile import CannonProjectile
-from superasteroids.entities.ufo import UFO, player_hits_ufo, spawn_ufo
+from superasteroids.entities.ufo import (
+    UFO,
+    player_hits_ufo,
+    spawn_ufo,
+    ufo_armor_for_level,
+    ufo_projectile_color_for_level,
+    ufo_projectile_distance_for_level,
+    ufo_projectile_speed_for_level,
+    ufo_speed_for_level,
+)
 from superasteroids.position_utils import torus_distance
 
 SCREEN = (800, 600)
 
 
-def make_ufo(x=400.0, y=300.0, heading=0.0):
-    return UFO(x=x, y=y, heading=heading)
+def make_ufo(x=400.0, y=300.0, heading=0.0, level=1):
+    return UFO(x=x, y=y, heading=heading, level=level)
 
 
 # ------------------------------------------------------------- the drift law
@@ -335,3 +363,217 @@ class TestUfoSpawn:
         assert (ufo.x, ufo.y) in ((0.0, 0.0), (float(SCREEN[0]), 0.0),
                                   (0.0, float(SCREEN[1])),
                                   (float(SCREEN[0]), float(SCREEN[1])))
+
+    def test_should_be_built_at_the_level_it_was_asked_for(self, stub_random):
+        # GIVEN a spawner call that names a level, THEN the saucer that comes
+        # back carries that level's stats (issue #3): the level is a spawn
+        # parameter precisely so nobody has to remember to update a saucer
+        # later:
+        stub_random(ufo_module)
+        saucer = spawn_ufo(*SCREEN, (400.0, 300.0), level=6)
+        assert saucer.level == 6
+        assert saucer.armor == ufo_armor_for_level(6)
+        assert saucer.speed == ufo_speed_for_level(6)
+
+    def test_should_default_to_the_original_spec_saucer(self, stub_random):
+        # GIVEN a caller with no level in hand, THEN it gets the level-1 saucer
+        # the spec describes - 2 px/frame, one hit of armor:
+        stub_random(ufo_module)
+        saucer = spawn_ufo(*SCREEN, (400.0, 300.0))
+        assert saucer.level == 1
+        assert saucer.armor == UFO_BASE_HITS == 1
+        assert saucer.speed == UFO_SPEED == 2
+
+
+# ------------------------------------------------------- level scaling (#3)
+
+class TestUfoLevelScaling:
+    def test_armor_should_step_up_one_point_every_two_levels(self):
+        # GIVEN the first seven levels, THEN armor grows slowly: a level-6
+        # field of saucers has to stay beatable with a cannon, so the curve is
+        # +1 every OTHER level rather than +1 every level:
+        assert [ufo_armor_for_level(level) for level in range(1, 8)] == [
+            1, 1, 2, 2, 3, 3, 4]
+
+    def test_armor_should_stop_at_the_ceiling(self):
+        # GIVEN an absurd level, THEN armor stops at the cap. Uncapped scaling
+        # is a difficulty curve that plays itself:
+        assert ufo_armor_for_level(999) == UFO_MAX_HITS
+
+    def test_armor_should_not_go_below_one_for_a_stray_level(self):
+        # GIVEN the kind of level no game state should ever pass (0, negative),
+        # THEN the saucer is built at level 1 rather than with zero or negative
+        # armor - which would make an immortal saucer out of a typo:
+        for stray in (0, -5):
+            assert ufo_armor_for_level(stray) == UFO_BASE_HITS
+            assert make_ufo(level=stray).armor == UFO_BASE_HITS
+
+    def test_speed_should_climb_with_the_level_and_then_stop(self):
+        # GIVEN the drift law, THEN level 1 is still the spec's 2 px/frame,
+        # level 3 has had two increments, and no level outruns the ceiling:
+        assert ufo_speed_for_level(1) == UFO_SPEED
+        assert ufo_speed_for_level(3) == pytest.approx(
+            UFO_SPEED + 2 * UFO_SPEED_INCREMENT_PER_LEVEL)
+        assert ufo_speed_for_level(999) == UFO_MAX_SPEED
+
+    def test_a_saucer_should_drift_at_its_own_levels_speed(self):
+        # GIVEN two saucers in the same frame, THEN each moves at the speed of
+        # the level it was BORN on: a level-2 saucer does not mutate into a
+        # level-3 one just because the player cleared the field (that would
+        # make an old saucer silently more dangerous than the one the player
+        # was already dodging):
+        young, old = make_ufo(heading=0.0, level=1), make_ufo(heading=0.0,
+                                                             level=5)
+        assert math.hypot(*old.velocity()) > math.hypot(*young.velocity())
+        assert math.hypot(*old.velocity()) == pytest.approx(
+            ufo_speed_for_level(5))
+
+    def test_hostile_shots_should_gain_speed_and_reach_with_the_level(self):
+        # GIVEN a level-1 and a level-5 saucer firing straight down +X with no
+        # drift contribution isolated, THEN the later slug is both faster and
+        # longer-ranged (issue #3's "shoot farther, hit harder"):
+        first = make_ufo(heading=0.0, level=1).fire_toward(700.0, 300.0,
+                                                           *SCREEN)
+        fifth = make_ufo(heading=0.0, level=5).fire_toward(700.0, 300.0,
+                                                           *SCREEN)
+        assert fifth.vx > first.vx
+        assert fifth.distance_limit > first.distance_limit
+        assert fifth.color != first.color
+
+    def test_hostile_shot_speed_should_be_the_levels_own_number(self):
+        # GIVEN a saucer drifting along +X that fires along +X, THEN the slug
+        # leaves at the shooter's drift PLUS the level's shot speed - the same
+        # "shooter velocity + projectile speed" law the player's cannon uses:
+        for level in (1, 3, 5, 9):
+            saucer = make_ufo(heading=0.0, level=level)
+            shot = saucer.fire_toward(700.0, 300.0, *SCREEN)
+            assert shot.vx - saucer.vx == pytest.approx(
+                ufo_projectile_speed_for_level(level))
+            assert shot.distance_limit == pytest.approx(
+                ufo_projectile_distance_for_level(level))
+
+    def test_hostile_shot_reach_should_stop_at_the_players_own_range(self):
+        # GIVEN the travel budget's ceiling, THEN it is EXACTLY the player's
+        # level-1 range: a saucer may out-range a level-1 cannon slug (500 px)
+        # but never out-range a player standing their ground:
+        assert UFO_PROJECTILE_MAX_DISTANCE == CANNON_PROJECTILE_DISTANCE
+        assert ufo_projectile_distance_for_level(1) == UFO_PROJECTILE_DISTANCE
+        assert ufo_projectile_distance_for_level(999) == (
+            UFO_PROJECTILE_MAX_DISTANCE)
+        assert ufo_projectile_speed_for_level(999) == UFO_PROJECTILE_MAX_SPEED
+
+    def test_hostile_slug_color_should_warn_before_it_hurts(self):
+        # GIVEN the color bands, THEN the slug goes yellow -> orange -> red as
+        # the saucer's level climbs, and stays red forever (the player's only
+        # readable cue that this one shoots further):
+        second_band = 1 + UFO_PROJECTILE_COLOR_LEVEL_BAND
+        assert ufo_projectile_color_for_level(1) == UFO_PROJECTILE_COLORS[0]
+        assert ufo_projectile_color_for_level(second_band) == (
+            UFO_PROJECTILE_COLORS[1])
+        assert ufo_projectile_color_for_level(999) == RED
+        assert make_ufo(level=999).fire_toward(700.0, 300.0,
+                                               *SCREEN).color == RED
+
+    def test_the_drawn_slug_should_not_grow_with_the_level(self):
+        # GIVEN a level-1 and a level-99 slug, THEN both are the spec's 2x2
+        # block: a projectile's hitbox is EIGHT times its drawn size, so
+        # "scaling up the sprite" would have quietly doubled a hostile bullet's
+        # reach (and quadrupled what it can touch). The color is the scaling
+        # knob here, on purpose:
+        assert make_ufo(level=1).fire_toward(700.0, 300.0, *SCREEN).size == (
+            CANNON_PROJECTILE_SIZE)
+        assert make_ufo(level=99).fire_toward(700.0, 300.0, *SCREEN).size == (
+            CANNON_PROJECTILE_SIZE)
+
+    def test_a_level_one_saucer_should_still_be_the_specs_original(self):
+        # GIVEN the level-1 saucer, THEN every number is the one the spec (and
+        # every game played before issue #3) expects: 2 px/frame drift, a 2x2
+        # yellow slug at the player's level-1 speed with half the range:
+        saucer = make_ufo(heading=0.0, level=1)
+        shot = saucer.fire_toward(700.0, 300.0, *SCREEN)
+        assert math.hypot(*saucer.velocity()) == UFO_SPEED
+        assert shot.size == CANNON_PROJECTILE_SIZE
+        assert shot.color == YELLOW
+        assert shot.distance_limit == UFO_PROJECTILE_DISTANCE == 500
+        assert shot.vx - saucer.vx == CANNON_PROJECTILE_SPEED
+
+
+# ------------------------------------------------------------------- armor
+
+class TestUfoArmor:
+    def test_a_hit_short_of_zero_armor_should_leave_it_flying(self):
+        # GIVEN a three-point saucer and a standard hit, THEN it reports "not
+        # dead" and is one point down (the game state keys every death effect
+        # off exactly that answer):
+        saucer = make_ufo(level=9)
+        saucer.armor = 3
+        assert saucer.hit(UFO_DAMAGE_STANDARD) is False
+        assert saucer.armor == 2
+
+    def test_the_hit_that_takes_the_last_point_should_report_the_kill(self):
+        saucer = make_ufo()
+        saucer.armor = 1
+        assert saucer.hit(UFO_DAMAGE_STANDARD) is True
+        assert saucer.armor == 0
+
+    def test_overkill_should_be_allowed_through(self):
+        # GIVEN a one-point saucer under a warhead, THEN the kill is reported
+        # and the armor is left negative rather than clamped: nothing counts on
+        # armor being unsigned, and clamping would throw away the record of a
+        # warhead that over-spent itself:
+        saucer = make_ufo()
+        saucer.armor = 1
+        assert saucer.hit(UFO_DAMAGE_HEAVY) is True
+        assert saucer.armor == 1 - UFO_DAMAGE_HEAVY
+
+    def test_a_toothless_hit_should_do_nothing_at_all(self):
+        # GIVEN zero (or negative, from any arithmetic slip upstream) damage,
+        # THEN the saucer is untouched AND unflashed: a hit that cannot hurt
+        # must not be able to hand the player feedback that a hit landed:
+        for damage in (0, -3):
+            saucer = make_ufo()
+            assert saucer.hit(damage) is False
+            assert saucer.armor == UFO_BASE_HITS
+            assert saucer.hit_flash_frames == 0
+
+    def test_hit_should_assume_the_standard_damage(self):
+        # GIVEN the two-weapon split lives in the game state (it decides what
+        # an attack is worth), THEN the saucer's own default is the light hit:
+        saucer = make_ufo()
+        saucer.armor = 2
+        assert saucer.hit() is False
+        assert saucer.hit() is True
+
+    def test_a_surviving_hit_should_flash_for_the_configured_frames(self):
+        # GIVEN a hit the saucer lived through, THEN the hull flashes, and the
+        # flash runs itself down to zero with no help from the game state:
+        saucer = make_ufo()
+        saucer.armor = 5
+        saucer.hit()
+        assert saucer.hit_flash_frames == UFO_HIT_FLASH_FRAMES
+        for frame in range(1, UFO_HIT_FLASH_FRAMES + 1):
+            saucer.update(*SCREEN)
+            assert saucer.hit_flash_frames == UFO_HIT_FLASH_FRAMES - frame
+
+    def test_rim_lights_should_burn_out_as_armor_does(self):
+        # GIVEN a pristine saucer, THEN all six lights burn, and each point of
+        # armor lost takes lights with it (this is the armor gauge - the game
+        # has no saucer HUD widget):
+        saucer = make_ufo(level=9)          # 5 armor points at this level
+        assert saucer.armor == ufo_armor_for_level(9)
+        assert saucer.lit_light_count == UFO_LIGHT_COUNT
+        previous = saucer.lit_light_count
+        while saucer.armor > 1:
+            saucer.armor -= 1
+            current = saucer.lit_light_count
+            assert current <= previous      # lights only ever go OUT
+            previous = current
+        assert saucer.lit_light_count < UFO_LIGHT_COUNT  # some HAVE gone dark
+
+    def test_a_barely_alive_saucer_should_still_show_one_light(self):
+        # GIVEN a single point of armor left, THEN at least one light still
+        # burns: "no lights" must never be a state a player can mistake for a
+        # kill that did not happen:
+        saucer = make_ufo(level=15)         # the capped 8 points
+        saucer.armor = 1
+        assert saucer.lit_light_count == 1

@@ -96,12 +96,17 @@ calls `state.update()`.
     roll pinned (`1.0` = never drops, `0.0` = always drops).
   * `keep_level_alive` — the field must never be observed empty, or
     `_advance_level()` fires and refills `_asteroids`.
+  * `no_saucer_payout` — mutes the guaranteed 1-3 drop burst a killed saucer
+    pays out (issue #3). Use it on any test that is not about the payout and
+    asserts on `_powerups`, `_fuel_pods` or an exact `sound.played` list.
   * `fake_app`, `fake_asteroid`, `fake_ufo`, `fake_drop`, `fake_craft`,
     `surface` (800x600), `stub_random`, `real_missile`.
 * `tests/fakes.py` — the doubles. `FakeApp` records transitions instead of
   performing them; `FakeUfo` carries a real `apply_push` (mirroring the cap in
   `UFO.apply_push`) so the gravity-well pull branch is genuinely exercised rather
-  than silently `AttributeError`-swallowed.
+  than silently `AttributeError`-swallowed, and a real `hit(armor)` (mirroring
+  `UFO.hit`) so the armor arithmetic in the hit passes is exercised too. Build an
+  armored one with `fake_ufo(x, y, armor=3)`.
 * `tests/pixel_check.py` — `colors_on`, `has_color`, `painted_span`. Pass a small
   surface (120x120) centred on the object, not an 800x600 window, or these
   O(w*h) `get_at` loops get slow. No numpy on purpose.
@@ -165,6 +170,16 @@ number, read `constants/`, never `docs/`.
     pixel probe on black reads `(20, 0, 20)`, not `MAGENTA`.
 11. **A fuel pod's collision radius (12) exceeds its drawn half-width (10)** -
     pods are collected slightly before they look touched.
+12. **A saucer is not a one-hit nuisance any more** (issue #3). The spec says
+    "player weapon of any type collides with UFO: UFO is destroyed"; the code
+    gives a saucer `ufo_armor_for_level(level)` armor points (1 at level 1, +1
+    every 2 levels, capped at `UFO_MAX_HITS`), scales its drift speed and its
+    slug's speed/reach/color by that same birth level, and pays a guaranteed
+    `UFO_DROP_COUNT_RANGE` (1-3) powerup icons and/or fuel pods on the kill. A
+    power-3+ beam or ring and a missile warhead are the heavy hits (2 points);
+    a gravity well's core still ignores armor entirely. Pinned in
+    `test_ufo.py` (the saucer's own math) and `test_game_state_ufos.py` (what
+    each attack is worth, and the payout).
 
 ### Comment/docstring corrections already made
 
@@ -187,6 +202,14 @@ pass without an edit.
   the field. Use `keep_level_alive`.
 * At power 3+, the laser, shield and mine passes **destroy rocks outright**
   (`split_calls == 0`) instead of splitting them.
+* Killing a saucer **spawns drops and one spawn cue each** (`_destroy_ufo` owns
+  the payout), so an exact `sound.played == [SFX_UFO_DESTROYED]` assertion needs
+  the `no_saucer_payout` fixture - unless the test is about the payout, in which
+  case `payout_count(n)` and `icons_only` in `test_game_state_ufos.py` make the
+  dice deterministic.
+* A saucer's armor/speed are **fixed at spawn**: `UFO(..., level=n)` never
+  re-reads `GameState.level`. A test that wants "two points left" should set
+  `saucer.armor` (or `_saucer(..., armor=2)`), not hunt for the right level.
 * A saucer or rock sitting within the well's 60 px radius is **eaten** by the
   crush pass before the collapse-eviction kick can apply. Move targets outward
   when testing eviction.

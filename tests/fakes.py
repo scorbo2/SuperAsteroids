@@ -21,7 +21,11 @@ for the migration plan.
 
 import math
 
-from superasteroids.constants import UFO_MAX_PUSH_SPEED
+from superasteroids.constants import (
+    UFO_BASE_HITS,
+    UFO_DAMAGE_STANDARD,
+    UFO_MAX_PUSH_SPEED,
+)
 
 
 class FakeScreen:
@@ -169,13 +173,18 @@ class FakeUfo:
     saucer is the one moving object in the game with no velocity of its own to
     modify: a gravity well has to shove it, and the state's code path only
     exists. A fake without that method would let the state's UFO-pull branch
-    rot unnoticed.
+    rot unnoticed. ``hit`` mirrors ``UFO.hit`` for the same reason: the hit
+    arbitration passes ask a saucer for its armor and nothing else, so the
+    fake carries the armor and the answer rather than the saucer's level math.
     """
 
-    def __init__(self, x, y, radius=60.0, vx=0.0, vy=0.0, fire_ready=False):
+    def __init__(self, x, y, radius=60.0, vx=0.0, vy=0.0, fire_ready=False,
+                 armor=UFO_BASE_HITS):
         self.x = float(x)
         self.y = float(y)
         self.radius = float(radius)
+        self.armor = armor
+        self.hits_taken: list = []
         # The saucer's own drift, kept separate from any external shove (exactly
         # as the real UFO does).
         self._drift_vx = float(vx)
@@ -188,6 +197,16 @@ class FakeUfo:
         # saucer that should shoot needs a real one (see the fire_ready
         # fixtures in tests/test_game_state_ufos.py).
         self.fire_ready = fire_ready
+
+    def hit(self, damage=UFO_DAMAGE_STANDARD):
+        """Take armor off and report whether THIS hit was the kill (same
+        convention as ``UFO.hit``, overkill included). ``hits_taken`` lets a
+        test see what an attack was WORTH, not just that it landed."""
+        if damage <= 0:
+            return False
+        self.hits_taken.append(damage)
+        self.armor -= damage
+        return self.armor <= 0
 
     def apply_push(self, dvx, dvy):
         self._push_vx += dvx

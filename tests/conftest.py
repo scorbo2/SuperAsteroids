@@ -168,6 +168,20 @@ def game_state(game_state_factory):
 
 
 @pytest.fixture
+def no_saucer_payout(game_state, monkeypatch):
+    """Take the issue #3 payout out of a saucer's death.
+
+    Killing a saucer now pops 1-3 drops and one spawn cue each, which is pure
+    noise for a test that is about something else (which of five targets a mine
+    burst reaps, say) - and noise is what turns a sharp ``== []`` assertion
+    into a mushy ``len(...) >= 1`` one. Tests that ARE about the payout leave
+    this fixture alone and read the drops.
+    """
+    monkeypatch.setattr(game_state, "_spawn_ufo_rewards", lambda _x, _y: None)
+    return game_state
+
+
+@pytest.fixture
 def keep_level_alive(game_state, fake_asteroid):
     """Park one stationary rock so ``update()`` cannot advance the level.
 
