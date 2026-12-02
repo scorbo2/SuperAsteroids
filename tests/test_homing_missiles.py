@@ -52,6 +52,8 @@ from superasteroids.constants import (  # noqa: E402
     PLAYER_MAX_SPEED,
     PLAYER_ROTATION_SPEED,
     PLAYER_SHAPE_HEIGHT,
+    UFO_BASE_HITS,
+    UFO_DAMAGE_STANDARD,
 )
 from superasteroids.sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
 from superasteroids.states.game import GameState  # noqa: E402
@@ -137,14 +139,27 @@ class FakeAsteroid:
 class FakeUfo:
     """x/y/radius plus the vx/vy pair the real UFO exposes as read-only
     properties - a saucer is a lockable target, and a missile driven against
-    one has to be able to read its velocity exactly as it reads a rock's."""
+    one has to be able to read its velocity exactly as it reads a rock's.
 
-    def __init__(self, x, y, radius=60.0, vx=0.0, vy=0.0):
+    ``hit`` mirrors ``UFO.hit`` (the issue #3 armor model): the impact
+    arbitration hands a saucer the damage and only destroys it when the hit
+    report comes back fatal.
+    """
+
+    def __init__(self, x, y, radius=60.0, vx=0.0, vy=0.0,
+                 armor=UFO_BASE_HITS):
         self.x = float(x)
         self.y = float(y)
         self.radius = float(radius)
         self.vx = float(vx)
         self.vy = float(vy)
+        self.armor = armor
+
+    def hit(self, damage=UFO_DAMAGE_STANDARD):
+        if damage <= 0:
+            return False
+        self.armor -= damage
+        return self.armor <= 0
 
 
 class FakePowerup:

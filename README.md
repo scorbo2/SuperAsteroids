@@ -55,7 +55,7 @@ player's install stays a single package:
 
 ```
 pip install -r requirements-dev.txt
-python -m pytest tests -q            # ~875 tests, about 3 seconds
+python -m pytest tests -q            # ~915 tests, about 3 seconds
 python -m pytest -m "not integration" -q   # skip the subprocess boot checks
 ```
 
@@ -127,12 +127,42 @@ Homing missiles have limited fuel. If they run out of fuel, they coast to
 a stop and become dangerous mines - warheads still active, will explode
 on contact with any ship, projectile, or asteroid.
 
+## Enemy saucers (they bite back)
+
+A saucer is not the one-hit nuisance the original arcade game handed you. Each
+one is built for the level it spawns on, so a level-1 saucer is still the
+classic target and a level-9 one is a small siege:
+
+| Level | Hits to kill | Notes |
+| --- | --- | --- |
+| 1 | 1 | spec-era saucer: 2 px/frame drift, yellow slug, half your range |
+| 3-4 | 2 | slugs turn orange and start out-ranging a level-1 cannon shot |
+| 5+ | 3 (up to 8) | red slugs, full-length reach, faster drift |
+
+How to read one at a glance: its six rim lights are the armor gauge (they burn
+out as you chip it), and a hit that failed to kill flashes the whole disc red for
+a moment. Its bullet's color tells you how far that bullet will travel.
+
+What hits hardest: a homing missile warhead, a power-3+ laser beam, and a power-3+
+ramming ring each take two armor points; everything else takes one. A gravity
+well's core takes all of them at once - the core does not negotiate.
+
+Kill one and it pays out: **1-3 powerup icons and/or fuel pods**, spread around
+the wreck. That is the only guaranteed drop in the game, which is the point - if
+you can survive the saucers, a kill should be worth the detour. Watch out for a
+second saucer parked on the wreck, though: saucers steal drops on contact, grace
+period or not, and they will eat your paycheck.
+
+See [docs/ufo_enhancements.md](docs/ufo_enhancements.md) for the numbers, the
+tuning knobs, and the deliberate weirdnesses.
+
 ## "Debug mode" (cheating)
 
 Starting the game with the `--debug` argument enters "debug mode", where
 you can try all the different weapon types easily.
 
 `C`/`L`/`S`/`M`/`G`/`H` spawn Cannon/Laser/Shield/Mines/Wells/Missile icons,
-`F` spawns a fuel pod, `U` spawns an enemy UFO.
+`F` spawns a fuel pod, `U` spawns an enemy UFO (at the current level, armor and
+all - which makes it the quickest way to try the armored saucers).
 
 

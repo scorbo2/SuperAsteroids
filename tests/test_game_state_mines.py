@@ -408,6 +408,7 @@ class TestBurstProjectiles:
                 (2.0 + speed * math.cos(radians), speed * math.sin(radians)))
 
     def test_the_burst_should_reap_everything_it_touches(self, game_state,
+                                                       no_saucer_payout,
                                                        fake_app,
                                                        fake_asteroid,
                                                        fake_ufo, fake_drop,

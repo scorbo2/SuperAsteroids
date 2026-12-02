@@ -162,10 +162,11 @@ class TestProjectileVersusDrops:
 
 class TestProjectileVersusUfo:
     def test_should_destroy_a_saucer_without_scoring_a_hit(
-            self, game_state, fake_app, fake_ufo):
-        # GIVEN a saucer under a shot, THEN it is gone with the usual
-        # destruction cue, but "Hits" stays at zero (the stat counts asteroids
-        # only - spec: Scoring):
+            self, game_state, no_saucer_payout, fake_app, fake_ufo):
+        # GIVEN a level-1 saucer under a shot (the payout is muted: this test
+        # is about the SCORING rule, see tests/test_game_state_ufos.py for the
+        # drops), THEN it is gone with the usual destruction cue, but "Hits"
+        # stays at zero (the stat counts asteroids only - spec: Scoring):
         game_state._ufos = [fake_ufo(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
@@ -173,6 +174,23 @@ class TestProjectileVersusUfo:
         assert game_state._ufos == []
         assert fake_app.sound.played == [SFX_UFO_DESTROYED]
         assert game_state._score.hits == 0
+
+    def test_a_shot_should_only_chip_an_armored_saucer(self, game_state,
+                                                       no_saucer_payout,
+                                                       fake_app, fake_ufo):
+        # GIVEN a saucer with two armor points left under one shot, THEN the
+        # shot is spent, the saucer is STILL IN PLAY with one point gone, and
+        # nothing about its death happened early (issue #3):
+        saucer = fake_ufo(400.0, 300.0, armor=2)
+        game_state._ufos = [saucer]
+        game_state._projectiles = [shot(400.0, 300.0)]
+
+        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 1
+        assert game_state._projectiles == []
+        assert fake_app.sound.played == []
+        assert game_state._particles == []
 
     def test_a_shot_should_be_spent_on_the_saucer(self, game_state, fake_ufo):
         game_state._ufos = [fake_ufo(400.0, 300.0)]

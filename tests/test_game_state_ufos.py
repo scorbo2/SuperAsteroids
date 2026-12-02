@@ -9,16 +9,26 @@ break and hard to notice, so they get explicit tests here:
     a different score rule (a saucer killing a rock is not a player "Hit");
   * a saucer steals a powerup icon or fuel pod on contact - even during the
     drop's grace period, which no other destroyer in the game gets to ignore.
+
+Issue #3 added two more things worth pinning here: a saucer now SOAKS hits (the
+frame decides what each attack is worth against its armor, and a saucer that
+survives stays dangerous), and a saucer that DIES pays out 1-3 drops, which is
+the only guaranteed payout in the game.
 """
 
 import math
 
 import pytest
 
+import superasteroids.states.game as game_module
 from superasteroids.constants import (
     CANNON_PROJECTILE_SPEED,
     HOSTILE_FIRE_MESSAGE,
+    UFO_BASE_HITS,
+    UFO_DROP_COUNT_RANGE,
+    UFO_DROP_SPREAD_RADIUS,
     UFO_FIRE_INTERVAL,
+    UFO_HIT_FLASH_FRAMES,
     UFO_MAX_INTERVAL,
     UFO_MIN_INTERVAL,
     UFO_PARTICLE_COUNT,
@@ -26,9 +36,13 @@ from superasteroids.constants import (
     UFO_SPEED,
     YELLOW,
 )
-from superasteroids.entities.ufo import UFO
+from superasteroids.entities.mine import ShrapnelMine
+from superasteroids.entities.ufo import UFO, ufo_armor_for_level
+from superasteroids.position_utils import torus_distance
 from superasteroids.sound import (
+    SFX_MINE_DETONATE,
     SFX_POWERUP_DESTROYED,
+    SFX_POWERUP_SPAWN,
     SFX_UFO,
     SFX_UFO_DESTROYED,
 )
@@ -37,13 +51,45 @@ from superasteroids.weapons import make_weapon
 WIDTH, HEIGHT = 800, 600
 
 
-def _saucer(x=100.0, y=100.0, heading=0.0, due_to_fire=False):
+def _saucer(x=100.0, y=100.0, heading=0.0, due_to_fire=False, level=1,
+            armor=None):
     """A real saucer (the fake has no fire_toward), optionally with its shot
-    cadence already spent."""
-    ufo = UFO(x=x, y=y, heading=heading)
+    cadence already spent.
+
+    ``level`` is the saucer's BIRTH level (issue #3: armor, drift and shot
+    quality), and ``armor`` then OVERWRITES the armor it came with - the
+    arbitration tests want "two points left", which is a different question
+    from "born on level 3".
+    """
+    ufo = UFO(x=x, y=y, heading=heading, level=level)
     if due_to_fire:
         ufo._fire_timer = 0
+    if armor is not None:
+        ufo.armor = armor
     return ufo
+
+
+@pytest.fixture
+def icons_only(game_state, monkeypatch):
+    """Pin the payout's icon-or-pod coin flip to "icon".
+
+    The game-state factory pins that same roll to 1.0 ("never drops", which for
+    a guaranteed payout reads "always pods"), so a test that wants icons has to
+    say so out loud.
+    """
+    monkeypatch.setattr(game_module.random, "random", lambda: 0.0)
+    return game_state
+
+
+@pytest.fixture
+def payout_count(game_state, monkeypatch):
+    """Force the payout to a chosen count, so a test can talk about THREE drops
+    instead of about whichever count the dice felt like."""
+    def force(count):
+        monkeypatch.setattr(game_module.random, "randint",
+                            lambda _low, _high, _c=count: _c)
+
+    return force
 
 
 # -------------------------------------------------------------- the spawn clock
@@ -266,32 +312,274 @@ class TestSaucerDestruction:
     def test_a_destroyed_saucer_should_burst_into_its_own_debris(self,
                                                                game_state,
                                                                fake_app):
-        # GIVEN a saucer removed from play, THEN it is gone, its one cue plays,
-        # and the spec's 100 light-red particles appear (the biggest explosion in
-        # the game, shared with a mine detonation):
+        # GIVEN a saucer removed from play, THEN it is gone, its ONE death cue
+        # plays ahead of any payout cue, and the spec's 100 light-red particles
+        # appear (the biggest explosion in the game, shared with a mine
+        # detonation):
         ufo = _saucer(300.0, 200.0)
         game_state._ufos = [ufo]
 
         game_state._destroy_ufo(ufo)
         assert game_state._ufos == []
-        assert fake_app.sound.played == [SFX_UFO_DESTROYED]
+        assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
+        assert set(fake_app.sound.played[1:]) == {SFX_POWERUP_SPAWN}
         assert len(game_state._particles) == UFO_PARTICLE_COUNT == 100
 
     def test_two_weapons_killing_the_same_saucer_should_pay_once(self,
                                                                 game_state,
                                                                 fake_app):
         # GIVEN a saucer already destroyed this frame, THEN a second destruction
-        # attempt is silent and adds no debris. Several passes can reach the same
-        # saucer in one frame (a laser sweep plus a rocket), and a double cue
-        # would sound like two kills:
+        # attempt is silent, adds no debris and pays no second payout. Several
+        # passes can reach the same saucer in one frame (a laser sweep plus a
+        # rocket), and a double cue - or a double payout - is a kill the player
+        # was paid for twice:
         ufo = _saucer(300.0, 200.0)
         game_state._ufos = [ufo]
 
         game_state._destroy_ufo(ufo)
+        sounds = list(fake_app.sound.played)
         particles = len(game_state._particles)
+        drops = len(game_state._drops)
         game_state._destroy_ufo(ufo)
-        assert fake_app.sound.played == [SFX_UFO_DESTROYED]
+        assert fake_app.sound.played == sounds
         assert len(game_state._particles) == particles
+        assert len(game_state._drops) == drops
+
+
+# --------------------------------------------------------------------- armor
+
+class TestSaucerArmor:
+    """Issue #3, frame side: what an attack is WORTH against a saucer.
+
+    The armor arithmetic INSIDE the saucer is covered in tests/test_ufo.py. What
+    lives here is the game state's half of the deal: a hit that fails to kill
+    must leave the saucer in play (still shooting, still lethal) and must not
+    fire one death effect early.
+    """
+
+    def test_a_hit_short_of_the_last_point_should_leave_it_flying(self,
+                                                                game_state,
+                                                                no_saucer_payout,
+                                                                fake_app):
+        # GIVEN a saucer with three armor points and one standard hit, THEN it
+        # is still in play, one point down, flashing, and nothing about its
+        # death has happened early:
+        saucer = _saucer(300.0, 200.0, armor=3)
+        game_state._ufos = [saucer]
+
+        game_state._damage_ufo(saucer)
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 2
+        assert saucer.hit_flash_frames == UFO_HIT_FLASH_FRAMES
+        assert fake_app.sound.played == []
+        assert game_state._particles == []
+        assert game_state._drops == []
+
+    def test_the_last_armor_point_should_be_the_one_that_pays(self, game_state,
+                                                              fake_app):
+        # GIVEN a saucer with exactly one point left, THEN the same standard hit
+        # is a kill: removed, cued, exploded:
+        saucer = _saucer(300.0, 200.0, armor=1)
+        game_state._ufos = [saucer]
+
+        game_state._damage_ufo(saucer)
+        assert game_state._ufos == []
+        assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
+        assert len(game_state._particles) == UFO_PARTICLE_COUNT
+        # AND the wreck is not left in the "survived a hit" flash state: the
+        # flash is a live-saucer signal, not a death rattle:
+        assert saucer.hit_flash_frames == 0
+
+    def test_a_rocket_should_buy_two_points_and_die_whatever_it_finds(
+            self, game_state, no_saucer_payout, fake_app, real_missile):
+        # GIVEN a four-point saucer and a homing warhead - the heavy case,
+        # because the same rocket deletes an asteroid outright - THEN the
+        # saucer survives two points down and the missile is spent anyway: that
+        # is the trade the player paid the missile's own fuel for:
+        saucer = _saucer(400.0, 300.0, armor=4)
+        game_state._ufos = [saucer]
+        game_state._missiles = [real_missile(400.0, 300.0)]
+
+        assert game_state._resolve_missile_hits(WIDTH, HEIGHT) is True
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 2
+        assert game_state._missiles == []
+        assert SFX_UFO_DESTROYED not in fake_app.sound.played
+
+    def test_a_mine_should_detonate_on_an_armored_saucer_that_walked_away(
+            self, game_state, no_saucer_payout, fake_app):
+        # GIVEN a five-point saucer touching a live mine, THEN the mine bursts
+        # into its usual 8-shot burst, the saucer keeps flying one point down,
+        # and nobody claims a kill:
+        saucer = _saucer(300.0, 200.0, armor=5)
+        mine = ShrapnelMine(x=300.0, y=200.0, vx=0.0, vy=0.0, power_level=1)
+        mine.grace_frames = 0
+        game_state._ufos = [saucer]
+        game_state._mines = [mine]
+
+        assert game_state._resolve_mine_interactions(WIDTH, HEIGHT) is True
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 4
+        assert len(game_state._mine_projectiles) == 8
+        assert SFX_UFO_DESTROYED not in fake_app.sound.played
+        assert SFX_MINE_DETONATE in fake_app.sound.played
+
+    def test_the_spawn_clock_should_breed_saucers_of_the_current_level(
+            self, game_state):
+        # GIVEN the clock running out on level 7, THEN the saucer it hands over
+        # carries level 7's armor (issue #3): the scaling has to reach the
+        # saucers the GAME spawns, not only the ones a test builds:
+        game_state.level = 7
+        game_state._ufo_timer = 1
+
+        game_state._tick_ufo_timer(WIDTH, HEIGHT)
+        saucer = game_state._ufos[-1]
+        assert saucer.level == 7
+        assert saucer.armor == ufo_armor_for_level(7)
+        assert saucer.armor > UFO_BASE_HITS
+
+    def test_a_level_one_saucer_should_still_die_to_one_hit(self, game_state,
+                                                            fake_app,
+                                                            fake_ufo):
+        # GIVEN the spec's original saucer (level 1, one point of armor), THEN
+        # one standard hit still kills it: issue #3 added difficulty, it did
+        # not nerf the level-1 game anyone is already playing:
+        saucer = fake_ufo(300.0, 200.0)
+        game_state._ufos = [saucer]
+
+        game_state._damage_ufo(saucer)
+        assert game_state._ufos == []
+        assert fake_app.sound.played[0] == SFX_UFO_DESTROYED
+
+
+# -------------------------------------------------------------------- payout
+
+class TestSaucerPayout:
+    """Issue #3: a downed saucer pops 1-3 powerup icons and/or fuel pods.
+
+    This is the game's only GUARANTEED drop (an asteroid's is a level-based
+    chance roll), which is the balance argument for the armor: up to eight hits
+    has to end with something the player can use.
+    """
+
+    def test_every_kill_should_pop_between_one_and_three_drops(self,
+                                                               game_state):
+        # GIVEN the same kill repeated until the dice have shown every count,
+        # THEN the total (icons + pods together) never leaves the configured
+        # range - and it is never zero, which is the entire point:
+        low, high = UFO_DROP_COUNT_RANGE
+        seen = set()
+        for _ in range(30):
+            game_state._powerups = []
+            game_state._fuel_pods = []
+            saucer = _saucer(300.0, 200.0)
+            game_state._ufos = [saucer]
+
+            game_state._destroy_ufo(saucer)
+            count = len(game_state._drops)
+            assert low <= count <= high
+            seen.add(count)
+        assert seen == set(range(low, high + 1))
+
+    def test_the_payout_should_be_all_icons_when_the_flip_lands_there(
+            self, icons_only, payout_count):
+        # GIVEN three slots and the coin flip pinned to "icon", THEN the wreck
+        # is an upgrade bonanza and not one fuel pod:
+        payout_count(3)
+        saucer = _saucer(300.0, 200.0)
+        icons_only._ufos = [saucer]
+
+        icons_only._destroy_ufo(saucer)
+        assert len(icons_only._powerups) == 3
+        assert icons_only._fuel_pods == []
+
+    def test_the_payout_should_be_all_pods_when_the_flip_lands_elsewhere(
+            self, game_state, payout_count):
+        # GIVEN the same three slots with the factory's pinned roll (1.0, i.e.
+        # "not an icon"), THEN the wreck refuels instead:
+        payout_count(3)
+        saucer = _saucer(300.0, 200.0)
+        game_state._ufos = [saucer]
+
+        game_state._destroy_ufo(saucer)
+        assert game_state._powerups == []
+        assert len(game_state._fuel_pods) == 3
+
+    def test_the_payout_should_spread_its_drops_around_the_wreck(self,
+                                                                game_state,
+                                                                payout_count):
+        # GIVEN a three-slot payout on an open field, THEN every drop sits on
+        # the spread ring, at a DIFFERENT point of it: three icons stacked on
+        # one pixel are one pickup, which is what the ring exists to prevent:
+        payout_count(3)
+        saucer = _saucer(300.0, 200.0)
+        game_state._ufos = [saucer]
+
+        game_state._destroy_ufo(saucer)
+        drops = game_state._drops
+        assert len(drops) == 3
+        for drop in drops:
+            assert math.hypot(drop.x - 300.0,
+                              drop.y - 200.0) == pytest.approx(
+                UFO_DROP_SPREAD_RADIUS)
+        for first in drops:
+            for second in drops:
+                if first is not second:
+                    assert (first.x, first.y) != (second.x, second.y)
+
+    def test_the_payout_should_not_leave_the_field(self, game_state,
+                                                  payout_count):
+        # GIVEN a wreck parked in the top-left corner, THEN the ring drops that
+        # would have landed off-screen are wrapped back onto it: a drop the
+        # player can never fly to is not a reward:
+        payout_count(3)
+        saucer = _saucer(5.0, 5.0)
+        game_state._ufos = [saucer]
+
+        game_state._destroy_ufo(saucer)
+        for drop in game_state._drops:
+            assert 0.0 <= drop.x <= WIDTH
+            assert 0.0 <= drop.y <= HEIGHT
+            assert torus_distance(drop.x, drop.y, 5.0, 5.0,
+                                  WIDTH, HEIGHT) == pytest.approx(
+                UFO_DROP_SPREAD_RADIUS)
+
+    def test_every_drop_should_cue_its_own_arrival(self, game_state,
+                                                  payout_count, fake_app):
+        # GIVEN a three-drop payout, THEN the death cue plays once and the spawn
+        # cue plays three times (sfx/README defines that cue per appearance, and
+        # the asteroid event follows the same rule):
+        payout_count(3)
+        saucer = _saucer(300.0, 200.0)
+        game_state._ufos = [saucer]
+
+        game_state._destroy_ufo(saucer)
+        assert fake_app.sound.count(SFX_UFO_DESTROYED) == 1
+        assert fake_app.sound.count(SFX_POWERUP_SPAWN) == 3
+
+    def test_the_payout_should_arrive_grace_protected_like_any_other_drop(
+            self, game_state, payout_count):
+        # GIVEN a fresh payout, THEN every drop is still inside its grace
+        # window: the player who just earned it is entitled to reach it, and a
+        # passing slug must not erase the reward on the spot:
+        payout_count(2)
+        saucer = _saucer(300.0, 200.0)
+        game_state._ufos = [saucer]
+
+        game_state._destroy_ufo(saucer)
+        assert len(game_state._drops) == 2
+        assert all(drop.in_grace for drop in game_state._drops)
+
+    def test_a_saucer_that_survived_should_pay_nothing(self, game_state,
+                                                      fake_app):
+        # GIVEN a hit that did NOT kill, THEN the field gained no drops and no
+        # spawn cues: the payout is bought with the kill, not with the shot:
+        saucer = _saucer(300.0, 200.0, armor=4)
+        game_state._ufos = [saucer]
+
+        game_state._damage_ufo(saucer)
+        assert game_state._drops == []
+        assert fake_app.sound.played == []
 
 
 # ------------------------------------------------------------- drop theft

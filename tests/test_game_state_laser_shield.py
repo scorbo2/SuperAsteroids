@@ -42,6 +42,12 @@ def shield(game_state):
     return _make(game_state, "Shield")
 
 
+@pytest.fixture
+def laser_power3(game_state):
+    """The same beam as ``laser``, at the power that bypasses split rules."""
+    return _make(game_state, "Laser", power=3)
+
+
 def _make(game_state, weapon_name, power=1, aim=0.0, x=400.0, y=300.0):
     """Fit the weapon to the craft and point the craft at the problem."""
     weapon = _weapon(weapon_name, power)
@@ -153,18 +159,46 @@ class TestLaserBeam:
         game_state._resolve_laser_hits(WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
-    def test_should_destroy_a_saucer_at_any_power_level(self, game_state,
-                                                       laser, fake_app,
-                                                       fake_ufo):
-        # GIVEN the spec's "instantly destroyed at any power level", THEN the
-        # saucer is gone, nothing scored, and the beam was spent by it:
+    def test_should_kill_an_unarmored_saucer_at_any_power_level(
+            self, game_state, no_saucer_payout, laser, fake_app, fake_ufo):
+        # GIVEN the spec's saucer (one hit of armor) in the beam, THEN it is
+        # gone, nothing scored, and the beam was spent by it:
         game_state._ufos = [fake_ufo(430.0, 300.0)]
 
         game_state._resolve_laser_hits(WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert game_state._score.hits == 0
-        assert SFX_UFO_DESTROYED in fake_app.sound.played
+        assert fake_app.sound.played == [SFX_UFO_DESTROYED]
         assert laser.firing is False
+
+    def test_a_power_one_beam_should_only_chip_an_armored_saucer(
+            self, game_state, no_saucer_payout, laser, fake_app, fake_ufo):
+        # GIVEN a saucer with two armor points (issue #3) in a power-1 beam,
+        # THEN it survives a full point of armor down AND the beam is still
+        # spent by the hit: the beam's "one impact ends it" law does not care
+        # whether that impact was a kill:
+        saucer = fake_ufo(430.0, 300.0, armor=2)
+        game_state._ufos = [saucer]
+
+        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 1
+        assert fake_app.sound.played == []
+        assert laser.firing is False
+
+    def test_a_power_three_beam_should_take_two_armor_points(
+            self, game_state, no_saucer_payout, laser_power3, fake_ufo):
+        # GIVEN a three-point saucer and the beam that already bypasses an
+        # asteroid's split rules, THEN the same attack is the heavy case here
+        # too and leaves exactly one point standing:
+        saucer = fake_ufo(430.0, 300.0, armor=3)
+        game_state._ufos = [saucer]
+
+        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        assert game_state._ufos == [saucer]
+        # Armor 3 minus the heavy 2 leaves ONE point; a standard hit would
+        # have left two. That difference is the whole test.
+        assert saucer.armor == 1
 
     def test_should_detonate_a_mine_on_contact(self, game_state, laser):
         # GIVEN a mine in the beam's path, THEN it bursts into its 8-shot
@@ -376,8 +410,8 @@ class TestShieldRam:
                           game_state._craft.vy) == pytest.approx(
             12.0 / SHIELD_BOUNCE_DIVISORS[0])
 
-    def test_should_pop_a_saucer_at_any_power_level(self, game_state, shield,
-                                                   fake_app, fake_ufo):
+    def test_should_pop_an_unarmored_saucer_at_any_power_level(
+            self, game_state, no_saucer_payout, shield, fake_app, fake_ufo):
         # GIVEN a saucer touching the ring, THEN it dies (spec: saucers touch
         # the ring at ANY power level) and nothing scored:
         game_state._ufos = [fake_ufo(400.0 + SHIELD_RADII[0] + 60.0, 300.0,
@@ -396,6 +430,36 @@ class TestShieldRam:
         assert math.hypot(game_state._craft.vx,
                           game_state._craft.vy) == pytest.approx(
             PLAYER_MAX_SPEED)
+
+    def test_a_power_one_ring_should_chip_and_still_bounce_an_armored_saucer(
+            self, game_state, no_saucer_payout, shield, fake_app, fake_ufo):
+        # GIVEN a two-point saucer on the ring, THEN the ram takes one point,
+        # the saucer LIVES, and the craft is still thrown off it (issue #3):
+        # the ring never claims a bounce it did not survive:
+        saucer = fake_ufo(400.0 + SHIELD_RADII[0] + 60.0, 300.0, radius=60.0,
+                         armor=2)
+        game_state._ufos = [saucer]
+
+        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 1
+        assert fake_app.sound.played == []
+        assert math.hypot(game_state._craft.vx,
+                          game_state._craft.vy) > 0.0
+
+    def test_a_power_three_ring_should_take_two_armor_points(
+            self, game_state, no_saucer_payout, fake_ufo):
+        # GIVEN the ring that already bypasses an asteroid's split rules (the
+        # 40 px power-3 ring), THEN one ram is two armor points off:
+        ring = _make(game_state, "Shield", power=3)
+        saucer = fake_ufo(400.0 + SHIELD_RADII[2] + 60.0, 300.0, radius=60.0,
+                         armor=4)
+        game_state._ufos = [saucer]
+
+        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        assert game_state._ufos == [saucer]
+        assert saucer.armor == 2
+        assert ring.firing is True  # the ring keeps ramming until it drains
 
     def test_should_shred_out_of_grace_drops_inside_the_ring(
             self, game_state, shield, fake_app, fake_drop):

@@ -8,6 +8,12 @@ advances), straight drift with periodic deflection, their 120-frame firing
 cadence aimed at the craft, powerup stealing, and the full UFO collision
 matrix.
 
+Issue #3 (saucers): the game state hands every spawn the CURRENT level, which
+fixes a saucer's armor, drift speed and shot quality for its whole life (see
+entities/ufo.py). Hit arbitration now DAMAGES saucers instead of deleting them
+(_damage_ufo), and a downed one pays out 1-3 powerup icons and/or fuel pods
+spread around the wreck (_spawn_ufo_rewards).
+
 Stage 7 (sound): every gameplay event plays its SFX from sfx/ (weapon
 activations, rams, asteroid split/destruction, powerup spawn/collect/
 destroy, UFO kills), and the continuous loops - the thruster loop while
@@ -128,12 +134,14 @@ Frame order in the playing phase (matters for edge cases):
      ambient infall particles that make an invisible field legible
   3. spawn timers (powerup, then UFO), then weapon charge drain/recharge
   4. player weapons vs. the world (projectiles, laser beam, shield ram) -
-     this is also where UFOs get destroyed by player weapons, where
-     powerup icons and fuel pods are destroyed out of grace, and where
-     player projectiles/laser/shield detonate mines on contact, and where a
-     cannon shot or the beam SHOTS DOWN one of the player's own missiles
+     this is also where saucers take armor damage from player weapons (and a
+     kill there pays out the saucer's drops), where powerup icons and fuel
+     pods are destroyed out of grace, and where player projectiles/laser/
+     shield detonate mines on contact, and where a cannon shot or the beam
+     SHOTS DOWN one of the player's own missiles
   5. homing missiles vs. the world (asteroid destroyed outright and scored,
-     UFO destroyed, out-of-grace drop destroyed, own shield absorbs the
+     saucer takes heavy armor damage and the rocket dies either way,
+     out-of-grace drop destroyed, own shield absorbs the
      hit, craft -> game over "FRIENDLY FIRE!" once its launch grace spent)
   6. mine interactions: contact detonations (UFO, craft, projectile,
      missile, asteroid), proximity activation (150px, latching), fuse
@@ -206,6 +214,11 @@ from superasteroids.constants import (
     PLAYER_RADIUS,
     POWERUP_DROP_CHANCES,
     POWERUP_INTERVAL,
+    UFO_DAMAGE_HEAVY,
+    UFO_DAMAGE_STANDARD,
+    UFO_DROP_COUNT_RANGE,
+    UFO_DROP_POWERUP_CHANCE,
+    UFO_DROP_SPREAD_RADIUS,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
     UFO_MAX_INTERVAL,
@@ -503,11 +516,13 @@ class GameState(GameModeState):
 
     def _spawn_debug_ufo(self) -> None:
         # Spec: 'U' spawns an enemy UFO "if not already at UFO cap" -
-        # the normal 200px spawn clearance applies to cheat spawns too.
+        # the normal 200px spawn clearance applies to cheat spawns too, and
+        # so does the level scaling: a cheat saucer is as tough as the level
+        # it appeared on, which is the only honest way to playtest issue #3.
         if len(self._ufos) < UFO_MAX_ACTIVE:
             width, height = self.app.screen.get_size()
             self._ufos.append(spawn_ufo(
-                width, height, (self._craft.x, self._craft.y)))
+                width, height, (self._craft.x, self._craft.y), self.level))
 
     def _spawn_debug_powerup(self, weapon_name: str) -> None:
         width, height = self.app.screen.get_size()
@@ -685,8 +700,10 @@ class GameState(GameModeState):
         self._ufo_timer = random.randint(UFO_MIN_INTERVAL, UFO_MAX_INTERVAL)
         if len(self._ufos) >= UFO_MAX_ACTIVE:
             return  # at cap: reset only, no spawn (spec)
+        # The saucer's armor, drift and shot quality are all fixed by the
+        # level it is born on (issue #3) - see entities/ufo.py.
         self._ufos.append(spawn_ufo(
-            width, height, (self._craft.x, self._craft.y)))
+            width, height, (self._craft.x, self._craft.y), self.level))
 
     def _sync_sound_loops(self, craft_thrusting: bool) -> None:
         """Reconcile the continuous SFX with the simulation (spec: Sound):
@@ -727,8 +744,8 @@ class GameState(GameModeState):
 
     def _resolve_projectile_hits(self, width: int, height: int) -> bool:
         """Projectiles vs. asteroids (impact events), powerup icons
-        (out-of-grace destruction), enemy UFOs (any player weapon kills
-        one), the player's OWN homing missiles (shot down, at any power
+        (out-of-grace destruction), enemy saucers (one armor point per shot),
+        the player's OWN homing missiles (shot down, at any power
         level), and its own craft (friendly fire, grace-gated). Returns
         False if Game Over was triggered."""
         live = list(self._asteroids)
@@ -772,10 +789,11 @@ class GameState(GameModeState):
                 None,
             )
             if ufo is not None:
-                # Any player weapon destroys a UFO (spec: Enemy UFOs). No
-                # "Hit" is recorded - the stat counts asteroids only - and
-                # the destruction explosion is a Stage 8 effect.
-                self._destroy_ufo(ufo)
+                # Any player weapon HITS a saucer, and one armor point is what
+                # a cannon shot is worth (issue #3). No "Hit" is recorded - the
+                # stat counts asteroids only - and the destruction explosion is
+                # a Stage 8 effect.
+                self._damage_ufo(ufo)
                 continue
             mine = next(
                 (m for m in self._mines
@@ -881,10 +899,14 @@ class GameState(GameModeState):
                 None,
             )
             if ufo is not None:
-                # Instantly destroyed at ANY power level (spec: Laser).
-                # Like the other targets: the beam is spent by the hit,
+                # The beam no longer deletes a saucer outright (issue #3): it
+                # takes armor. A power-3+ beam is the heavy case for exactly
+                # the reason it bypasses an asteroid's split rules. Like every
+                # other target the beam is SPENT by the hit, kill or no kill,
                 # and no "Hit" is recorded (asteroids only).
-                self._destroy_ufo(ufo)
+                self._damage_ufo(
+                    ufo, UFO_DAMAGE_HEAVY if weapon.destroys_on_hit()
+                    else UFO_DAMAGE_STANDARD)
                 weapon.deactivate_after_hit()
                 return
             missile = next(
@@ -903,10 +925,11 @@ class GameState(GameModeState):
                 return
 
     def _resolve_shield_hits(self, width: int, height: int) -> None:
-        """The ring rams asteroids and UFOs (destroy + bounce) and shreds
-        out-of-grace powerup icons and fuel pods. Unlike the laser, it
-        stays ACTIVE after impacts until its charge runs out (spec:
-        Ramming Shield / Fuel)."""
+        """The ring rams asteroids (destroy + bounce) and saucers (armor
+        damage + bounce) and shreds out-of-grace powerup icons and fuel pods.
+        Unlike the laser, it stays ACTIVE after impacts until its charge runs
+        out (spec: Ramming Shield / Fuel) - which is also what lets a raised
+        ring grind an armored saucer down over several frames."""
         weapon = self._weapon
         if not isinstance(weapon, RammingShield) or not weapon.firing:
             return
@@ -977,15 +1000,25 @@ class GameState(GameModeState):
 
     def _shield_rams_ufo(self, weapon: RammingShield,
                           width: int, height: int) -> None:
-        """First UFO touching the ring: destroyed instantly at ANY power
-        level (spec: Ramming Shield / Enemy UFOs). The bounce formula is
-        the same as for asteroids, with the saucer's UFO_RADIUS bounding
-        circle in place of the rock's."""
+        """First saucer touching the ring: takes armor damage (issue #3 - the
+        spec's "instantly destroyed at ANY power level" is only true of a
+        level-1 saucer now) and the craft bounces off either way. The bounce
+        formula is the same as for asteroids, with the saucer's UFO_RADIUS
+        bounding circle in place of the rock's. A ring held open stays in
+        contact, so it keeps landing rams until the saucer is out of armor."""
         for ufo in self._ufos:
             dx = shortest_delta(self._craft.x - ufo.x, width)
             dy = shortest_delta(self._craft.y - ufo.y, height)
             if math.hypot(dx, dy) <= weapon.shield_radius + ufo.radius:
-                self._destroy_ufo(ufo)
+                # The ring grinds a saucer down one ram at a time (issue #3);
+                # power 3+ hits twice as hard, same rule as the beam. The
+                # BOUNCE happens whether or not the saucer dies - the player
+                # is still inside its bounding circle, and a ring that let
+                # one live saucer keep touching the hull would be a lie about
+                # what the shield protects.
+                self._damage_ufo(
+                    ufo, UFO_DAMAGE_HEAVY if weapon.destroys_on_hit()
+                    else UFO_DAMAGE_STANDARD)
                 self._craft.bounce(
                     dx, dy, ufo.radius / weapon.bounce_divisor)
                 return
@@ -1065,8 +1098,9 @@ class GameState(GameModeState):
         rules entirely: a warhead does not mulch an asteroid, it deletes it
         (which also means a missile can clear a field no cannon can be
         bothered with). Arbitration order: asteroid (destroy outright, the
-        one impact kind that scores a "Hit"), UFO (destroy, NO "Hit" - the
-        stat counts asteroids only), out-of-grace drop (destroy, no "Hit"),
+        one impact kind that scores a "Hit"), saucer (heavy armor damage, the
+        rocket spent either way, NO "Hit" - the stat counts asteroids only),
+        out-of-grace drop (destroy, no "Hit"),
         the player's own raised shield (the missile dies, the ring does not),
         then the craft - gated by the 30-frame launch grace and, at power 5,
         by the owner's immunity.
@@ -1105,8 +1139,12 @@ class GameState(GameModeState):
                 None,
             )
             if ufo is not None:
-                # Same usual destruction cue as any other UFO kill; no Hit.
-                self._destroy_ufo(ufo)
+                # A warhead is the heavy case: it deletes asteroids outright,
+                # so it takes UFO_DAMAGE_HEAVY off a saucer's armor (issue #3).
+                # A tough saucer survives the rocket and the missile is spent
+                # on it - the mutual trade the player paid the fuel for. No
+                # "Hit" either way (the stat counts asteroids only).
+                self._damage_ufo(ufo, UFO_DAMAGE_HEAVY)
                 self._destroy_missile(missile)
                 continue
             drop = next(
@@ -1215,7 +1253,8 @@ class GameState(GameModeState):
 
         Side effects on the contacted object:
           - Asteroid: no effect (the rock continues)
-          - UFO: destroyed (same cue as any other destruction)
+          - UFO: takes one armor point (a kill pays the usual destruction cue;
+            a survivor just flashes), whatever the mine's burst does next
           - Craft: game over (or bounce if the shield is raised)
           - Projectile (any type): consumed
           - Homing missile: consumed along with the mine (spec: Homing
@@ -1233,7 +1272,9 @@ class GameState(GameModeState):
                         if mine.touching(u.x, u.y, u.radius,
                                          width, height)), None)
             if ufo is not None:
-                self._destroy_ufo(ufo)
+                # A mine blast is worth one armor point; the mine detonates
+                # whether or not the saucer walks away from it.
+                self._damage_ufo(ufo)
                 self._mine_projectiles.extend(self._detonate_mine(mine))
                 continue
             # Craft (the ONLY object immune to contact during grace)
@@ -1359,9 +1400,9 @@ class GameState(GameModeState):
         """Mine burst projectiles vs. the world (spec: Shrapnel Mines).
         Returns False iff the craft died to a friendly-fire burst shot.
 
-        Arbitration order: asteroid (score), powerup (destroy), UFO
-        (destroy), other mine (detonate), homing missile (shot down, and the
-        shrapnel is spent on it), shield (absorb), craft
+        Arbitration order: asteroid (score), powerup (destroy), saucer
+        (one armor point), other mine (detonate), homing missile (shot down,
+        and the shrapnel is spent on it), shield (absorb), craft
         (game over). A detonated mine's new burst projectiles accumulate
         in ``new_bursts`` and are appended after the pass (they have not
         yet moved, and extending ``self._mine_projectiles`` mid-iteration
@@ -1407,7 +1448,8 @@ class GameState(GameModeState):
                 None,
             )
             if ufo is not None:
-                self._destroy_ufo(ufo)
+                # Shrapnel chips armor like any other slug; the shot is spent.
+                self._damage_ufo(ufo)
                 continue
             mine = next(
                 (m for m in self._mines
@@ -1594,6 +1636,11 @@ class GameState(GameModeState):
                         impact_point=(well.x, well.y)))
             for ufo in list(self._ufos):
                 if well.touching(ufo.x, ufo.y, ufo.radius, width, height):
+                    # NOT damage: the core consumes anything that reaches it,
+                    # armor and all. Issue #3's armor is a WEAPON-damage model,
+                    # so this stays the one destruction path that calls
+                    # _destroy_ufo directly (everything else goes through
+                    # _damage_ufo).
                     self._destroy_ufo(ufo)
             for mine in list(self._mines):
                 if well.touching(mine.x, mine.y, mine.radius, width, height):
@@ -1740,18 +1787,69 @@ class GameState(GameModeState):
         self._asteroids = live + replacements
         return True
 
+    def _damage_ufo(self, ufo, damage: int = UFO_DAMAGE_STANDARD) -> None:
+        """Apply weapon damage to a saucer's armor (issue #3).
+
+        The saucer answers for its own armor (entities/ufo.py); this is where
+        the frame decides whether that answer was a kill, because the
+        explosion, the cue and the payout belong to the world, not to the
+        victim. Every hostile hit in the game comes through here EXCEPT a
+        gravity well's crush, which consumes the saucer outright.
+        """
+        if ufo.hit(damage):
+            self._destroy_ufo(ufo)
+
     def _destroy_ufo(self, ufo) -> None:
-        """Remove a UFO from play regardless of the cause. The ValueError
-        guard matters: several player weapons (or the shield) can target
-        the same UFO in one frame - the destruction SFX and the 100-particle
-        light red explosion each fire exactly once, on the removal that
-        actually happens."""
+        """Remove a UFO from play regardless of the cause (a depleted armor
+        bar, or a gravity well's core). The ValueError guard matters: several
+        player weapons (or the shield) can target the same UFO in one frame -
+        the destruction SFX, the 100-particle light red explosion and the
+        payout each fire exactly once, on the removal that actually happens.
+        """
         try:
             self._ufos.remove(ufo)
-            self.app.sound.play(SFX_UFO_DESTROYED)
-            self._particles.extend(spawn_ufo_explosion(ufo.x, ufo.y))
         except ValueError:
-            pass  # already shredded by another hit this frame
+            return  # already shredded by another hit this frame
+        self.app.sound.play(SFX_UFO_DESTROYED)
+        self._particles.extend(spawn_ufo_explosion(ufo.x, ufo.y))
+        self._spawn_ufo_rewards(ufo.x, ufo.y)
+
+    def _spawn_ufo_rewards(self, x: float, y: float) -> None:
+        """A downed saucer pops UFO_DROP_COUNT_RANGE drops (issue #3), each
+        slot independently a powerup icon or a fuel pod.
+
+        These are a GUARANTEED payout, not one of the asteroid event's
+        level-based chance rolls: a saucer that now takes up to eight hits has
+        to pay for the trouble, and a player who finally kills one should find
+        the field richer, not merely relieved.
+
+        The drops go on a ring around the wreck (see UFO_DROP_SPREAD_RADIUS)
+        rather than all on its center, and every one of them is born with the
+        normal POWERUP_GRACE - which does NOT protect it from another saucer
+        parked on the wreck, since the steal pass ignores grace by design.
+        Parking a hostile on a fresh kill is therefore a real (and
+        self-inflicted) way to lose the payout.
+        """
+        width, height = self.app.screen.get_size()
+        count = random.randint(*UFO_DROP_COUNT_RANGE)
+        # One random bearing for the whole burst, then evenly spaced: three
+        # drops thrown at independent random angles could land on top of each
+        # other, which is the stacking this ring exists to avoid.
+        first_bearing = random.uniform(0.0, 2.0 * math.pi)
+        for index in range(count):
+            bearing = first_bearing + index * (2.0 * math.pi / count)
+            drop_x, drop_y = wrap_around(
+                x + math.cos(bearing) * UFO_DROP_SPREAD_RADIUS,
+                y + math.sin(bearing) * UFO_DROP_SPREAD_RADIUS,
+                0.0, width, height)
+            if random.random() < UFO_DROP_POWERUP_CHANCE:
+                self._powerups.append(spawn_drop_powerup(drop_x, drop_y))
+            else:
+                self._fuel_pods.append(spawn_fuel_pod(drop_x, drop_y))
+            # sfx/README defines the spawn cue per appearance, and the
+            # asteroid event plays it per drop - same rule here, so a triple
+            # payout really does sound like one.
+            self.app.sound.play(SFX_POWERUP_SPAWN)
 
     def _resolve_ufo_drop_steals(self, width: int, height: int) -> None:
         """A UFO "steals" a powerup icon or fuel pod on contact: the drop
