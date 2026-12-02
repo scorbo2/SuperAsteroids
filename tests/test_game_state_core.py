@@ -28,13 +28,14 @@ from superasteroids.constants import (
     POWERUP_INTERVAL,
     UFO_MAX_ACTIVE,
 )
+import superasteroids.states.game as game_module
+from superasteroids.hud import build_hud_data
 from superasteroids.sound import SFX_POWERUP_SPAWN, SFX_THRUSTERS, SFX_UFO
 from superasteroids.states.game import GameState
 from superasteroids.weapons import WEAPON_TYPES
 from weapon_setup import equip
 from superasteroids.states.passes import drops
-from superasteroids.states.passes import enemy_fire
-from superasteroids.states.passes import drops
+from hud_setup import hud_data
 
 
 def keydown(key):
@@ -161,7 +162,7 @@ class TestGameTime:
         # GIVEN two minutes of active play, THEN the HUD line is built from
         # whole seconds at the game's frame rate:
         game_state._game_time_frames = 120
-        assert game_state._hud_data().game_time_seconds == 2
+        assert hud_data(game_state).game_time_seconds == 2
 
     def test_pause_hygiene_should_drop_every_held_key(self, game_state):
         # GIVEN keys and space held, WHEN the app freezes the game, THEN they
@@ -512,7 +513,7 @@ class TestHudData:
         equip(game_state, "Cannon", power_level=2)
         laser = equip(game_state, "Laser", power_level=4)
         laser.charge = laser.CHARGE_MAX * 0.4
-        rows = {row.name: row for row in game_state._hud_data().weapon_slots}
+        rows = {row.name: row for row in hud_data(game_state).weapon_slots}
         assert rows["Cannon"].charge_fraction is None
         assert rows["Cannon"].charged is False
         assert rows["Laser"].charged is True
@@ -524,7 +525,7 @@ class TestHudData:
         # weapon type in the game, exactly one of them equipped and active
         # (issue #2: the panel shows the whole arsenal, so a pickup can never
         # make rows appear or disappear):
-        rows = game_state._hud_data().weapon_slots
+        rows = hud_data(game_state).weapon_slots
         assert [row.name for row in rows] == list(WEAPON_TYPES)
         assert [row.hotkey for row in rows] == list(range(1, len(rows) + 1))
         assert [row.equipped for row in rows] == [True] + [False] * (len(rows) - 1)
@@ -535,7 +536,7 @@ class TestHudData:
         # GIVEN a half-empty tank, THEN the HUD reports the FRACTION (the HUD
         # owns the scaling; the tank itself only deals in whole units):
         game_state._craft.fuel = FUEL_MAX / 2
-        assert game_state._hud_data().fuel_fraction == pytest.approx(0.5)
+        assert hud_data(game_state).fuel_fraction == pytest.approx(0.5)
 
     def test_the_hud_should_mirror_the_equipped_weapon_and_power(
             self, game_state):
@@ -543,7 +544,7 @@ class TestHudData:
         # (the same strings the powerup icon carries, so the HUD and the icons
         # can never drift apart), and it is the row the HUD marks active:
         equip(game_state, "Shield", power_level=3)
-        row = self._row(game_state._hud_data(), "Shield")
+        row = self._row(hud_data(game_state), "Shield")
         assert row.equipped is True
         assert row.is_active is True
         assert row.power_level == 3
@@ -558,20 +559,49 @@ class TestHudData:
         equip(game_state, "Laser", power_level=1)
         equip(game_state, "Shield", power_level=1)
         game_state._arsenal.select(0)
-        rows = {row.name: row for row in game_state._hud_data().weapon_slots}
+        rows = {row.name: row for row in hud_data(game_state).weapon_slots}
         assert rows["Cannon"].is_active is True
         assert rows["Laser"].is_active is False
         assert rows["Laser"].equipped is True
         assert [row.is_active for row in rows.values()].count(True) == 1
+
+    def test_draw_should_hand_the_hud_its_world_and_the_two_mode_values(
+            self, game_state, fake_app, surface, monkeypatch):
+        # GIVEN a run two seconds in with the sound switched off, and the HUD's
+        # two collaborators in the kernel replaced by a recorder (what the
+        # panel looks like is test_hud.py's business - this pins the wiring):
+        game_state._game_time_frames = 120
+        fake_app.sound_on = False
+        seen = {}
+
+        def record(field, sound_on, game_time_frames):
+            seen.update(field=field, sound_on=sound_on,
+                        game_time_frames=game_time_frames)
+            return build_hud_data(field, sound_on=sound_on,
+                                  game_time_frames=game_time_frames)
+
+        monkeypatch.setattr(game_module, "build_hud_data", record)
+        monkeypatch.setattr(game_module, "draw_game_hud",
+                            lambda screen, data: None)
+
+        # WHEN a frame is drawn, THEN the kernel hands the HUD its own world
+        # plus exactly the two values that world does not carry: the app's
+        # global sound switch and the mode's own play clock (spec: Heads-up
+        # display - the "Sound:" line is one switch for every mode, and
+        # "Game time:" counts active play only):
+        game_state.draw(surface)
+        assert seen["field"] is game_state._field
+        assert seen["sound_on"] is False
+        assert seen["game_time_frames"] == 120
 
     def test_the_hud_should_report_the_sound_switch(self, game_state,
                                                    fake_app):
         # GIVEN the app's global sound switch, THEN the HUD's "Sound:" line
         # reads it from the app (one switch for every mode - spec):
         fake_app.sound_on = False
-        assert game_state._hud_data().sound_on is False
+        assert hud_data(game_state).sound_on is False
         fake_app.sound_on = True
-        assert game_state._hud_data().sound_on is True
+        assert hud_data(game_state).sound_on is True
 
 
 # ---------------------------------------------------------------- fuel use

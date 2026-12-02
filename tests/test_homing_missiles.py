@@ -61,6 +61,7 @@ from superasteroids.sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
 from superasteroids.states.game import GameState  # noqa: E402
 from superasteroids.weapons import HomingMissiles  # noqa: E402
 from weapon_setup import equip
+from hud_setup import hud_data  # noqa: E402
 from superasteroids.states.passes import player_weapons  # noqa: E402
 from superasteroids.states.passes import missiles  # noqa: E402
 from superasteroids.states.passes import drops  # noqa: E402
@@ -1376,7 +1377,7 @@ class GameStateMissileTest(unittest.TestCase):
         # and color, is marked active, and reports no charge fraction (a missile
         # weapon has no charge bar) - while a type the craft never collected is
         # still on show, unequipped (issue #2):
-        rows = {row.name: row for row in self.state._hud_data().weapon_slots}
+        rows = {row.name: row for row in hud_data(self.state).weapon_slots}
         missile_row = rows[MISSILE_WEAPON_NAME]
         self.assertTrue(missile_row.equipped)
         self.assertTrue(missile_row.is_active)

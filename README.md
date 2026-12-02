@@ -25,41 +25,14 @@ python -m superasteroids
 Flags: `--test` (boot the title screen, exit after 250 ms with code 0), `--debug`
 (cheat hotkeys), `--nosound` (start muted; `F2` toggles sound at any time).
 
-## Layout
-
-All game code lives under the single `superasteroids/` import root, so no
-generic module name (`sound`, `score`, `hud`, ...) is ever imported from the
-bare top level:
-
-```
-.
-├── superasteroids/         # the one import root
-│   ├── __main__.py         # entry hook for `python -m superasteroids`
-│   ├── cli.py              # argument parsing
-│   ├── app.py              # window, game loop, state stack
-│   ├── assets/sfx/         # bundled .wav files, addressed via resources.py
-│   ├── effects/            # starfield, particles
-│   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
-│   ├── states/             # title, playing, paused, game over - plus
-│   │                       # field.py (the world a game simulates),
-│   │                       # passes/ (per-weapon collision passes) and
-│   │                       # debug.py (the --debug cheat spawns)
-│   ├── weapons/            # the six weapon types, the arsenal (slots),
-│   │                       # and hotkeys.py (which digit draws which slot)
-│   ├── constants/          # tunables, one module per domain; the package
-│   │                       # __init__ re-exports all of them
-│   ├── font_manager.py     # cached pygame fonts
-│   ├── resources.py        # asset paths, relative to the package
-│   └── hud.py score.py sound.py position_utils.py
-└── tests/                  # hermetic pytest suite (see tests/README.md)
-```
+## Tests
 
 Run the tests with pytest. Dev requirements are separate from the game's, so a
 player's install stays a single package:
 
 ```
 pip install -r requirements-dev.txt
-python -m pytest tests -q            # ~970 tests, about 3 seconds
+python -m pytest tests -q            # 1,000+ tests, about 3 seconds
 python -m pytest -m "not integration" -q   # skip the subprocess boot checks
 ```
 
@@ -72,8 +45,15 @@ places where the code and the `docs/` spec disagree (pinned by tests, not
 quietly "fixed").
 
 Note that `superasteroids` is not yet an installable distribution (there is no
-`pyproject.toml`), so `python -m superasteroids` must be run from this project's
-root, or `PYTHONPATH` must point at it.
+`pyproject.toml`), so `python -m superasteroids` and `python -m pytest` must be
+run from this project's root, or `PYTHONPATH` must point at it.
+
+## Working on the code?
+
+[AGENTS.md](AGENTS.md) has the source layout, the rules the test suite enforces
+(where the world lives, what a collision pass may and may not do, why the frame
+order stays in one function), and a "where to look first" table. Human or robot,
+you will want it before touching `superasteroids/states/`.
 
 ## Weapons (six, and you keep them all)
 

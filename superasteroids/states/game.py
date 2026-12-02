@@ -94,9 +94,7 @@ from superasteroids.effects.particles import spawn_thruster_puffs
 from superasteroids.font_manager import render_text
 from superasteroids.constants import (
     BLACK,
-    FPS,
     FUEL_LEVEL_END_BONUS,
-    FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_MAX_POWER_REGEN_POWER,
     HEADING_FONT_SIZE,
@@ -110,7 +108,7 @@ from superasteroids.constants import (
     UFO_MAX_INTERVAL,
     WHITE,
 )
-from superasteroids.hud import HudData, WeaponSlotStatus, draw_game_hud
+from superasteroids.hud import build_hud_data, draw_game_hud
 from superasteroids.sound import (
     SFX_CANNON_BY_LEVEL,
     SFX_GRAVITY_WELL_ACTIVATED,
@@ -131,9 +129,10 @@ from superasteroids.states.field import GameField
 from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
                                           gravity_wells, mines, missiles,
                                           player_weapons)
-from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
-                     HomingMissiles, Laser, RammingShield, ShrapnelMines,
-                     WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
+from superasteroids.weapons import (Cannon, DEFAULT_WEAPON_NAME, GravityWells,
+                                    HomingMissiles, Laser, RammingShield,
+                                    ShrapnelMines, WeaponArsenal, WEAPON_TYPES,
+                                    weapon_slot_for_key)
 
 
 class _WorldView:
@@ -633,47 +632,12 @@ class GameState(GameModeState):
             # is not firing, and a shield that is not drawn is not real).
             self._arsenal.active.draw(screen, self._craft)
             self._craft.draw(screen)
-        draw_game_hud(screen, self._hud_data())
+        draw_game_hud(screen, build_hud_data(
+            self._field,
+            sound_on=self.app.sound_on,
+            game_time_frames=self._game_time_frames))
         if self._phase == self.PHASE_INTRO:
             self._draw_level_intro(screen)
-
-    def _hud_data(self) -> HudData:
-        return HudData(
-            level=self.level,
-            shots_fired=self._score.shots_fired,
-            hits=self._score.hits,
-            hit_rate_text=self._score.hit_rate_text(),
-            nickname=self._score.nickname,
-            weapon_slots=self._hud_weapon_slots(),
-            sound_on=self.app.sound_on,
-            game_time_seconds=self._game_time_frames // FPS,
-            # The HUD owns the /FUEL_MAX scaling (spec: Fuel); the tank
-            # itself only ever deals in integer units.
-            fuel_fraction=self._craft.fuel / FUEL_MAX,
-        )
-
-    def _hud_weapon_slots(self) -> tuple:
-        """One HUD row per arsenal slot, in hotkey order (issue #2).
-
-        Every slot is reported, earned or not: the panel must not grow, shrink,
-        or reorder itself as powerups land, and a player who has not found a
-        gravity well yet benefits from seeing that one exists.
-        """
-        rows = []
-        for slot, weapon_name in enumerate(self._arsenal.names):
-            weapon = self._arsenal.slot(slot)
-            rows.append(WeaponSlotStatus(
-                hotkey=slot + 1,
-                name=weapon_name,
-                equipped=weapon is not None,
-                is_active=slot == self._arsenal.active_index,
-                power_level=None if weapon is None else weapon.power(),
-                label_color=None if weapon is None else weapon.LABEL_COLOR,
-                charged=self._arsenal.slot_is_charged(slot),
-                charge_fraction=(weapon.charge / weapon.CHARGE_MAX
-                                 if isinstance(weapon, ChargedWeapon) else None),
-            ))
-        return tuple(rows)
 
     def _draw_level_intro(self, screen: pygame.Surface) -> None:
         # Full opacity during the hold, then a linear per-frame fade

@@ -65,7 +65,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `constants/`                                  | `test_constants.py` |
 | `cli.py`                                      | `test_cli.py` |
 | `app.py`                                      | `test_app.py` |
-| `hud.py`                                      | `test_hud.py` |
+| `hud.py` (drawing + `build_hud_data`)         | `test_hud.py`, plus `test_game_state_core.py`'s `TestHudData` for the data builder |
 | `score.py`                                    | `test_score.py` |
 | `sound.py` + `assets/sfx/`                    | `test_sound_manager.py`, `test_assets.py` |
 | `entities/asteroid.py`                        | `test_asteroid.py` |
@@ -179,6 +179,10 @@ deleted or named in the registry with a reason and a test that calls it.
   is idempotent on purpose: arming a weapon the arsenal already owns never hands
   a test an accidental extra power level (that is what `acquire`, the icon
   pickup, is for - tests about the pickup call it directly).
+* `tests/hud_setup.py` — `hud_data(state)` builds the frame's `HudData` the way
+  `draw()` does: the world off `state._field`, plus the two values that are not
+  the world (`app.sound_on`, the mode's play clock). Nine HUD assertions across
+  two files read better with that spelled once.
 * `tests/fakes.py` — the doubles. `FakeApp` records transitions instead of
   performing them; `FakeUfo` carries a real `apply_push` (mirroring the cap in
   `UFO.apply_push`) so the gravity-well pull branch is genuinely exercised rather
@@ -191,10 +195,14 @@ deleted or named in the registry with a reason and a test that calls it.
 
 ## House rules
 
-* **White-box is fine here.** Tests call `GameState._resolve_*`, `_weapon`,
-  `_asteroids` and friends directly. The frame order *is* the specification
-  (which pass runs first decides who survives), and a black-box test could not
-  express "the mine contact pass runs before the proximity pass".
+* **White-box is fine here.** Tests call a collision pass directly with
+  `state._field`, and read or replace `state._asteroids`, `state._craft`,
+  `state._arsenal` and friends. The frame order *is* the specification (which
+  pass runs first decides who survives), and a black-box test could not express
+  "the mine contact pass runs before the proximity pass". What tests do NOT get
+  any more are kernel forwarding seams: there is no `state._damage_ufo(...)`,
+  only `state._field.damage_ufo(...)` - the verb is where the rule lives, and
+  `test_kernel_seams.py` keeps it that way.
 * **Pin real behaviour, not the prose.** `docs/SuperAsteroids2.md` is the
   original brief and the code has moved past it in places. Where they disagree,
   the test asserts what the code does and the comment says the spec disagrees.

@@ -17,6 +17,12 @@ Because the table's row count is the WEAPON COUNT, the panel's height is
 derived from its own content rather than being a constant: a seventh weapon
 adds a row, and the "hide the HUD when it does not fit" rule keeps measuring
 the panel the layout actually built.
+
+`build_hud_data(field, sound_on=..., game_time_frames=...)` is the panel's
+front door for data: it reads the level, score, arsenal and fuel tank straight
+off the `GameField`, so no mode has to translate its own world into HUD words.
+Only the two values that are not the world - the app's sound switch and the
+mode's own play clock - are passed in by the caller.
 """
 
 from dataclasses import dataclass
@@ -25,10 +31,13 @@ from typing import Optional
 import pygame
 
 from superasteroids.font_manager import get_font
+from superasteroids.weapons.base import ChargedWeapon
 from superasteroids.constants import (
     CYAN,
+    FPS,
     FUEL_BAR_BG,
     FUEL_BAR_FG,
+    FUEL_MAX,
     GREEN,
     HUD_ACTIVE_WEAPON_BORDER_COLOR,
     HUD_ACTIVE_WEAPON_BORDER_WIDTH,
@@ -96,6 +105,56 @@ class HudData:
     game_time_seconds: int
     weapon_slots: tuple = ()
     fuel_fraction: float = 1.0
+
+
+def build_hud_data(field, sound_on: bool, game_time_frames: int) -> HudData:
+    """One frame's HUD values, read from the world rather than from a mode.
+
+    The field carries everything the panel reports about the GAME - level,
+    score, arsenal, fuel tank - so the HUD asks it directly and Game Mode
+    holds no HUD-shaped code of its own. The two arguments that are NOT the
+    world have to come from the caller, and they are exactly the two that are
+    not the world: the app's global sound switch, and how long this run has
+    been in play (a mode clock, which the field deliberately does not own).
+
+    Scaling lives here, never in the entities: the tank deals in whole fuel
+    units and the HUD line wants a 0..1 fraction (spec: Fuel).
+    """
+    return HudData(
+        level=field.level,
+        shots_fired=field.score.shots_fired,
+        hits=field.score.hits,
+        hit_rate_text=field.score.hit_rate_text(),
+        nickname=field.score.nickname,
+        weapon_slots=_weapon_slots(field.arsenal),
+        sound_on=sound_on,
+        game_time_seconds=game_time_frames // FPS,
+        fuel_fraction=field.craft.fuel / FUEL_MAX,
+    )
+
+
+def _weapon_slots(arsenal) -> tuple:
+    """One row per arsenal slot, in hotkey order (issue #2).
+
+    Every slot is reported, earned or not: the panel must not grow, shrink or
+    reorder itself as powerups land, and a player who has not found a gravity
+    well yet benefits from seeing that one exists.
+    """
+    rows = []
+    for slot, weapon_name in enumerate(arsenal.names):
+        weapon = arsenal.slot(slot)
+        rows.append(WeaponSlotStatus(
+            hotkey=slot + 1,
+            name=weapon_name,
+            equipped=weapon is not None,
+            is_active=slot == arsenal.active_index,
+            power_level=None if weapon is None else weapon.power(),
+            label_color=None if weapon is None else weapon.LABEL_COLOR,
+            charged=arsenal.slot_is_charged(slot),
+            charge_fraction=(weapon.charge / weapon.CHARGE_MAX
+                             if isinstance(weapon, ChargedWeapon) else None),
+        ))
+    return tuple(rows)
 
 
 def _format_game_time(seconds: int) -> str:
