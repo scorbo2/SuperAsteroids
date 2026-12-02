@@ -1,0 +1,19 @@
+# Development / test dependencies.
+#
+#     python -m venv .venv            (if you have not already)
+#     source .venv/bin/activate
+#     pip install -r requirements.txt -r requirements-dev.txt
+#     python -m pytest
+#
+# The runtime dependency list (requirements.txt) is deliberately NOT pulled in
+# here: the game itself only needs pygame-ce, and CI should be able to install
+# this file to lint/typecheck without a graphics stack.
+-r requirements.txt
+
+# Test runner. >=7 for the `pythonpath` ini option in pytest.ini (it is what
+# lets `pytest` find the `superasteroids` package without an install step).
+pytest>=7.0
+
+# Coverage. Optional to use, but pinned here so `pytest --cov` works out of the
+# box on a fresh checkout instead of failing with "unrecognized arguments".
+pytest-cov>=4.0

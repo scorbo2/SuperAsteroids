@@ -979,8 +979,8 @@ class GameState(GameModeState):
                           width: int, height: int) -> None:
         """First UFO touching the ring: destroyed instantly at ANY power
         level (spec: Ramming Shield / Enemy UFOs). The bounce formula is
-        the same as for asteroids, with the UFO's 30 px bounding radius in
-        place of the rock's."""
+        the same as for asteroids, with the saucer's UFO_RADIUS bounding
+        circle in place of the rock's."""
         for ufo in self._ufos:
             dx = shortest_delta(self._craft.x - ufo.x, width)
             dy = shortest_delta(self._craft.y - ufo.y, height)

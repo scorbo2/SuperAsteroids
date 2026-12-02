@@ -52,8 +52,13 @@ LASER_RECHARGE = (1, 2, 2, 2, 2)       # charge units/frame once released
 LASER_SAMPLE_STEP = 2                  # px per collision sample (spec suggestion)
 
 # ------------------------------------------------------------- shield
-# Level 4: radius 50 px (+10 from L3), drain 2 units/frame (-1 from L3).
-# Level 5: radius 60 px (+10 from L4), turns orange; other stats unchanged.
+# One value per power level (index = power_level - 1). The ring grows modestly
+# (35, 35, 40, 50 px) and then jumps 50 px in one step at level 5, where it is
+# also drawn 10 px thick and turns orange (RammingShield.shield_color; levels
+# 1-4 are red). Drain eases from 5 to 2 units/frame, recharge steps from 1 to 3
+# at level 2 and stays there. The big level-5 ring is the weapon's "walk
+# through the asteroid field" reward, and it is what the bounce divisors below
+# were rebalanced around.
 SHIELD_RADII = (35, 35, 40, 50, 100)    # px around the craft
 SHIELD_BORDER_WIDTHS = (1, 2, 4, 5, 10) # px
 SHIELD_DRAIN = (5, 3, 3, 2, 2)         # charge units/frame while the key is held

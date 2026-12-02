@@ -9,7 +9,12 @@ Per the spec (Weapons -> Cannon):
     UFO projectiles reuse this class);
   - has a CANNON_SELF_GRACE frame window during which it can trigger every
     impact EXCEPT the one with its own craft (self-immunity only, spec);
-  - impacts use the projectile's EXACT square shape, not a bounding circle.
+  - impacts are a circle-vs-BOX test (``position_utils``), never a bounding
+    circle drawn around the shot. The box is NOT the drawn square: it is
+    ``octo_size``, 8x the drawn size on each half-axis, so a shot connects
+    well before its sprite visually overlaps what it hits. That reach is part
+    of how the cannon ended up tuned; the sprite stays the small
+    CANNON_PROJECTILE_SIZE square. See ``octo_size`` below.
 """
 
 import math
@@ -50,6 +55,17 @@ class CannonProjectile:
 
     @property
     def octo_size(self) -> float:
+        """Collision half-extent on each axis: ``size * 8``, NOT ``size / 2``.
+
+        The hitbox is much larger than the sprite - a 2 px block registers a
+        hit out to 17 px from its centre - which is part of the cannon's
+        current balance, not an oversight to "fix" back to the drawn square.
+        The name is a fossil from an octagon-approximation experiment that no
+        longer exists anywhere in the code.
+
+        Use ``half_size`` for anything visual and this for anything that
+        decides whether something exploded.
+        """
         return self.size * 8
 
     @property

@@ -13,8 +13,12 @@ level 1 (a fresh GameState builds a fresh tracker).
 
 import random
 
-# Hit-rate nickname (spec: "Scoring the game"). The rate-0 slot is the fixed
-# "New recruit" default; the rest are re-rolled membership lists.
+# Hit-rate nickname (spec: "Scoring the game"). A displayed rate of EXACTLY
+# 0.0% is the fixed "New recruit" slot - including "fired 60 shots, hit
+# nothing", which reads 0.0% too. _tier_for() gates on rate <= 0.0, so the
+# bottom row below is effectively 0.1%-9.9% and "No-hit wonder" requires at
+# least one hit to earn. The rows are re-rolled membership lists, one pick per
+# tier crossing.
 NEW_RECRUIT = "New recruit"
 NICKNAME_TIERS = (
     # (low, high, choices) - low inclusive, high exclusive, top tier inclusive
@@ -75,7 +79,11 @@ class ScoreTracker:
         """Tier index for a displayed hit rate: -1 = "New recruit" (0%),
         0..3 = the NICKNAME_TIERS entries. Boundaries follow the spec's
         "between X% and Y%" bands with the low end inclusive (10.0% is
-        an "Amateur"-band rate, 80.0% is "Ace!"-band, 100.0% tops out)."""
+        an "Amateur"-band rate, 80.0% is "Ace!"-band, 100.0% tops out).
+
+        The <= 0.0 gate ahead of the loop is the one deviation from the band
+        table: a flat 0.0% is a New recruit at any number of shots, so tier 0's
+        0.0 low end is never reached from above."""
         if rate <= 0.0:
             return -1
         for index, (_low, high, _choices) in enumerate(NICKNAME_TIERS):

@@ -28,7 +28,13 @@ def wrap_around(x: float, y: float, radius: float,
 
 def shortest_delta(delta: float, extent: float) -> float:
     """Signed SHORTEST offset from one point to another ``delta`` units apart
-    along a wrapping axis of size ``extent`` (result in [-extent/2, extent/2)).
+    along a wrapping axis of size ``extent``.
+
+    The band is (-extent/2, +extent/2]: an exact tie (the two points are
+    precisely half an axis apart) resolves to the POSITIVE side, so -extent/2
+    folds to +extent/2 and is never returned as -extent/2. Callers measure
+    magnitudes, so the sign of a perfect tie is inert - but it is the
+    behaviour, and the tests pin it.
 
     Collision detection must respect screen wrap (spec), so every cross-object
     distance is measured through this fold first.
@@ -57,11 +63,14 @@ def wrapped_circle_hits_box(cx: float, cy: float, radius: float,
                             width: int, height: int) -> bool:
     """Wrap-aware circle vs. axis-aligned box test.
 
-    Projectiles keep their EXACT shape for collision (spec: "Cannon
-    projectiles: use the exact shape and size"), so a 2x2 block is a
-    half-size-1 box, tested the classic way - distance from the circle
-    center to the nearest box point (the clamped delta vector), with each
-    axis folded across the wrap first.
+    The classic test: distance from the circle center to the nearest box point
+    (the clamped delta vector), with each axis folded across the wrap first.
+
+    The half-extents are entirely the CALLER's business - this function takes
+    the box it is handed and never assumes it matches a sprite. Worth knowing
+    before reading a call site: ``CannonProjectile.hits_circle`` passes
+    ``octo_size`` (8x the drawn square), so a hit here does not mean the
+    pictures touched.
     """
     dx = shortest_delta(box_x - cx, width)
     dy = shortest_delta(box_y - cy, height)

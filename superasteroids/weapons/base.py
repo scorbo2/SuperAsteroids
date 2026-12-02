@@ -27,7 +27,10 @@ from superasteroids.constants import (
 
 class Weapon:
     NAME = "Weapon"
-    LABEL_COLOR = None  # set by subclasses (spec: Cannon yellow, Laser blue, Shield red)
+    # The HUD label colour AND the drifting powerup icon's colour - the drop
+    # table in constants/powerups.py is asserted to agree with these (six
+    # weapons: yellow, light blue, red, brown, magenta, dodger blue).
+    LABEL_COLOR = None  # set by every subclass; the base class draws nothing
 
     def __init__(self, power_level: int = 1):
         self.power_level = power_level
@@ -41,7 +44,13 @@ class Weapon:
         return self.power() - 1
 
     def boost(self) -> None:
-        """A same-type powerup pickup: power +1, capped at 3 (spec)."""
+        """A same-type powerup pickup: power +1, capped at MAX_WEAPON_POWER.
+
+        Five levels, not the three the original spec described - every weapon
+        table in constants/ is five rows wide, and the extra rows are where the
+        big balance changes live (unlimited cannon salvos, 100 px shields,
+        two-rocket missile salvos, unlimited mines and wells).
+        """
         self.power_level = max(1, min(MAX_WEAPON_POWER, self.power_level + 1))
 
     def reset_active(self) -> None:

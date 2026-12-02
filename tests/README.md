@@ -1,0 +1,221 @@
+# Test suite
+
+Hermetic pytest suite for SuperAsteroids. No window opens, no speaker makes a
+sound, no test sleeps, and the whole thing runs in about three seconds.
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt      # pulls in requirements.txt too
+python -m pytest tests -q                # the whole suite
+python -m pytest -m "not integration" -q # skip the subprocess boot checks
+python -m pytest tests/test_laser_weapon.py -k seam -q
+python -m pytest --cov=superasteroids --cov-report=term-missing
+```
+
+`pytest.ini` pins `testpaths = tests`, puts the project root on `pythonpath`
+(the package is deliberately not installable yet), and enables
+`--strict-markers`. The only custom marker is `integration`.
+
+`python -m unittest discover -s tests` still passes, but it is not a way to run
+this suite: `unittest` only collects `TestCase` subclasses, so it silently runs
+the 89 legacy tests and ignores every pytest-style file - and it does not force
+the dummy SDL drivers.
+
+## The hermetic contract
+
+`tests/conftest.py` sets, **at import time and by assignment (not
+`setdefault`)**, before anything imports pygame:
+
+```python
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+os.environ["SDL_AUDIODRIVER"] = "dummy"
+```
+
+Assignment rather than `setdefault` is the point: a developer who exports a real
+driver into their shell does not want the suite quietly painting on their
+desktop. If you ever need to see the game while debugging a draw test, run the
+game itself (`python -m superasteroids --debug`), not the test.
+
+Consequences worth knowing:
+
+* `pygame.display.set_mode()` works and returns a real surface, so draw tests
+  paint into real surfaces and assert on pixels. Only `tests/test_app.py` stubs
+  `set_mode`/`flip`, because there the question is *which* mode the app asked
+  for, not what it looked like.
+* `pygame.mixer.init()` succeeds against the dummy driver, so `SoundManager`
+  really loads the 25 shipped WAVs. Tests that care about *decisions* use
+  `fakes.FakeSound`, which records a list of names (`played`, not `played_set`:
+  how **many** times one event made noise is load-bearing here).
+* Full-screen requests fail under the dummy driver. `tests/test_app.py` pins the
+  fallback (warn on stderr, stay windowed) instead of skipping it.
+* Nothing reads the wall clock or `time.monotonic()` in a test. Frame counts are
+  the unit of time; `--test` mode's 250 ms deadline is only exercised in the
+  subprocess boot check.
+* Randomness: use the `stub_random` fixture (patches a named module's `random`)
+  or the `game_state_factory`'s `drop_roll=` argument. Never seed global random.
+
+## Layout
+
+Each test file mirrors one source module (or one cross-cutting rule), so
+"what covers this file?" is answerable by name alone.
+
+| Source                                        | Tests |
+| --------------------------------------------- | ----- |
+| `position_utils.py`                           | `test_position_utils.py` |
+| `constants/`                                  | `test_constants.py` |
+| `cli.py`                                      | `test_cli.py` |
+| `app.py`                                      | `test_app.py` |
+| `hud.py`                                      | `test_hud.py` |
+| `score.py`                                    | `test_score.py` |
+| `sound.py` + `assets/sfx/`                    | `test_sound_manager.py`, `test_assets.py` |
+| `entities/asteroid.py`                        | `test_asteroid.py` |
+| `entities/player.py`                          | `test_player_craft.py` |
+| `entities/ufo.py`                             | `test_ufo.py` |
+| `entities/projectile.py`                      | `test_projectile.py` |
+| `entities/mine.py`                            | `test_mine.py` |
+| `entities/gravity_well.py`                    | `test_gravity_well.py` |
+| `entities/missile.py` (+ its targeting pass)  | `test_homing_missiles.py` |
+| `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
+| `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
+| `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
+| `effects/`                                    | `test_effects.py` |
+| boot as a process                             | `test_smoke_boot.py` (`integration`) |
+
+`states/game.py` is the one large module, so it is split by subsystem rather
+than by line count. Everything in those files goes through the same
+`game_state_factory` fixture, which builds a real `GameState` with `pygame.init`
+costs avoided, an empty-or-seeded field, and a clock that only moves when a test
+calls `state.update()`.
+
+## Shared helpers
+
+* `tests/conftest.py` — fixtures only. The important ones:
+  * `pygame_headless` (autouse) — asserts the dummy drivers are live.
+  * `game_state_factory(phase=..., drop_roll=..., clear_field=...)` — a
+    `GameState` with the level-start intro skipped or kept, and the powerup drop
+    roll pinned (`1.0` = never drops, `0.0` = always drops).
+  * `keep_level_alive` — the field must never be observed empty, or
+    `_advance_level()` fires and refills `_asteroids`.
+  * `fake_app`, `fake_asteroid`, `fake_ufo`, `fake_drop`, `fake_craft`,
+    `surface` (800x600), `stub_random`, `real_missile`.
+* `tests/fakes.py` — the doubles. `FakeApp` records transitions instead of
+  performing them; `FakeUfo` carries a real `apply_push` (mirroring the cap in
+  `UFO.apply_push`) so the gravity-well pull branch is genuinely exercised rather
+  than silently `AttributeError`-swallowed.
+* `tests/pixel_check.py` — `colors_on`, `has_color`, `painted_span`. Pass a small
+  surface (120x120) centred on the object, not an 800x600 window, or these
+  O(w*h) `get_at` loops get slow. No numpy on purpose.
+
+## House rules
+
+* **White-box is fine here.** Tests call `GameState._resolve_*`, `_weapon`,
+  `_asteroids` and friends directly. The frame order *is* the specification
+  (which pass runs first decides who survives), and a black-box test could not
+  express "the mine contact pass runs before the proximity pass".
+* **Pin real behaviour, not the prose.** `docs/SuperAsteroids2.md` is the
+  original brief and the code has moved past it in places. Where they disagree,
+  the test asserts what the code does and the comment says the spec disagrees.
+  The list below is that set. None of them is claimed to be a bug; they are
+  reported, not silently "fixed" by a test.
+* **Assertion style.** Bare `assert` with a message for the non-obvious case.
+  Test names read as sentences because the suite is `pytest`, not `unittest`.
+* **Copy the fixture, don't re-derive the constants.** Tables (`LASER_LENGTHS`,
+  `MINE_LEVEL_SPECS`, ...) are asserted once, in the file that owns them, and
+  otherwise referenced by name.
+
+## Where the code and the original spec disagree
+
+**The code is the source of truth.** `docs/SuperAsteroids2.md` is the original
+brief; the weapons were powered up and the saucer redesigned long afterwards, by
+hand, in `constants/`. Nothing on this list is a bug to revert - and the code
+comments now describe the implementation instead of reciting the spec, so a
+stale docstring is no longer a thing to trip over. If you need a gameplay
+number, read `constants/`, never `docs/`.
+
+1. **Cannon shots have a hitbox 8x their sprite.** `CannonProjectile.octo_size`
+   is `size * 8` and is what `hits_circle` passes to `wrapped_circle_hits_box`
+   as each half-extent, so a 2x2 yellow block reaches 17 px out from its centre
+   (and a 40 px rock is destroyed from 56 px away, centre to centre).
+   Deliberate current balance, documented on the property; pinned in
+   `test_projectile.py` so it cannot creep or be "restored" silently. The name
+   is a fossil from an octagon experiment that no longer exists.
+2. **Asteroids stop splitting at 20 px** (`ASTEROID_MIN_RADIUS_FOR_SPLIT`), not
+   the spec's 15. A 40 px rock therefore takes 40 → 26.67 → 17.78 → destroyed:
+   three hits, not four.
+3. **The saucer is a 60x18 silver disc with a cyan dome and six rim lights, and
+   a 60 px collision circle** (`UFO_RADIUS`), versus the spec's small red oval
+   with a 30 px circle. The hit zone extends a full disc width past the painted
+   top and bottom.
+4. **Five power levels, not three** (`MAX_WEAPON_POWER`), and the level 4-5 rows
+   are where the big jumps live: unlimited cannon salvos, 100 px shields,
+   two-rocket missile salvos, unlimited mines and wells.
+5. **`SHIELD_RADII` is `(35, 35, 40, 50, 100)`** - level 5 triples the level-4
+   growth in one step, draws 10 px thick, and turns orange.
+6. **Mine and gravity-well caps differ** despite the docs treating them alike:
+   mines `(1, 3, 5, None, None)`, wells `(1, 2, 3, None, None)`. And the missile
+   weapon has **no in-flight cap at all** - it gates on a reload countdown
+   `(90, 30, 30, 15, 15)` instead.
+7. **Gravity wells have no strength ramp.** The enhancement doc describes a
+   build-up; the code pulls at full strength from the first frame.
+8. **A 0.0% hit rate lands in the "-1 / New recruit" slot** in `ScoreTracker`
+   even with a hundred shots fired, so the bottom nickname tier starts at 0.1%.
+9. **`shortest_delta`'s band is `(-extent/2, +extent/2]`**: an exact half-axis
+   tie resolves to the positive side.
+10. **The well's field is drawn translucent** (fill alpha 20, rim 70), so a
+    pixel probe on black reads `(20, 0, 20)`, not `MAGENTA`.
+11. **A fuel pod's collision radius (12) exceeds its drawn half-width (10)** -
+    pods are collected slightly before they look touched.
+
+### Comment/docstring corrections already made
+
+Cannon hitbox (`entities/projectile.py`), box-test half-extents
+(`position_utils.wrapped_circle_hits_box`), `shortest_delta`'s band
+(`position_utils`), saucer size/shape/collision (`entities/ufo.py`,
+`constants/ufo.py`, `states/game.py`, `weapons/shield.py`), shield level-5 radius
+(`constants/weapons.py`), power cap (`weapons/base.boost`), HUD label palette
+(`weapons/base.LABEL_COLOR`), and the 0.0% nickname slot (`score.py`). Each was
+verified comment-and-docstring-only by diffing the pre-change AST against the
+post-change one with docstrings removed: identical dumps, and 875 tests still
+pass without an edit.
+
+## Gotchas for whoever writes the next test
+
+* `GameState._asteroids` is **rebound**, not mutated, by the impact passes. To
+  assert on the objects you created, hand the state a copy
+  (`state._asteroids = list(both)`) or read the state's list afterwards.
+* An empty `_asteroids` at the end of a frame **advances the level** and refills
+  the field. Use `keep_level_alive`.
+* At power 3+, the laser, shield and mine passes **destroy rocks outright**
+  (`split_calls == 0`) instead of splitting them.
+* A saucer or rock sitting within the well's 60 px radius is **eaten** by the
+  crush pass before the collapse-eviction kick can apply. Move targets outward
+  when testing eviction.
+* `_collapse_gravity_well`'s eviction kick applies even to a power-5 caster who
+  is otherwise immune to their own well.
+* Bounces are clamped to `PLAYER_MAX_SPEED`, and the bounce direction is
+  `shortest_delta(craft - obstacle)`.
+* `wrap_around` keeps a sprite's *centre* inside `[-r, w+r)`, so a wrapped object
+  legitimately hangs off-screen.
+* `SoundManager._ensure_mixer` only calls `pygame.mixer.init()` when
+  `pygame.mixer.get_init()` is falsy — patch **both** when testing the loader.
+* Test methods inside a class still need `self`. (`pytest` will happily report
+  the resulting failure as a missing attribute on the *test object*.)
+
+## Follow-ups
+
+* `tests/test_homing_missiles.py` predates this suite: it is `unittest`-style and
+  carries eight of its own doubles (lines 67-170: `FakeScreen`, `FakeStarfield`,
+  `FakeSound`, `FakeApp`, `FakeAsteroid`, `FakeUfo`, `FakePowerup`, `FakeCraft`)
+  plus its own pixel helpers. It passes and is not touched. Migrating it means
+  deleting those local doubles in favour of `fakes.py` + `pixel_check.py`, then
+  folding its `GameStateMissileTest` cases into a `test_game_state_missiles.py`
+  so the `states/game.py` mapping above stays complete.
+* The title, pause and game-over modes have their **hotkeys** covered
+  (`test_app.py::TestModeHotkeys`) but not their **layout**: heading placement,
+  the control-instruction lines, and the green special-message line on Game Over
+  are only checked by eye. A draw test per mode, painted into a small surface and
+  probed with `pixel_check`, would close that.
+* `ParticleEffect` in the spec's class list does not exist; the code has
+  `Particle`, `ExplosionParticle` and `ThrusterPuff`. If the docs are ever
+  regenerated from the code, `test_smoke_boot.py` will fail on that name first —
+  which is the intended canary.

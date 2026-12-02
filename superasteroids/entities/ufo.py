@@ -1,7 +1,17 @@
 """Enemy UFO: a drifting hostile that fires at the player's craft.
 
-Per the spec (Enemy UFOs):
-  - horizontal oval (60x35 px) with a white outline and light red fill;
+The docs/ spec's "Enemy UFOs" section describes an earlier, smaller red oval;
+the constants in constants/ufo.py are the current truth.
+
+Look:
+  - a flat 60x18 metallic silver-gray disc (UFO_OVAL_WIDTH/HEIGHT) with a 2 px
+    white outline, a 30x20 cyan-blue dome set on it, and six colored lights
+    evenly spaced around the rim (UFO_LIGHT_COLORS by index, so they are
+    static rather than animated);
+  - the COLLISION shape is a single circle of UFO_RADIUS (60 px), deliberately
+    larger than the painted disc - see constants/ufo.py.
+
+Behaviour:
   - straight-line drift at 2 px/frame in a random heading; every
     UFO_DIRECTION_CHANGE_INTERVAL frames the heading deflects by up to
     30 degrees, random left or right; screen wrap on all edges;
@@ -62,7 +72,9 @@ class UFO:
         # Degrees, same convention as the craft and asteroids
         # (0 = +X axis, positive toward +Y in screen coordinates).
         self.heading = heading
-        # The spec's collision rule: a 30px bounding circle, oval ignored.
+        # Collision is a single circle of UFO_RADIUS for EVERY check; the
+        # dome, disc and lights are decoration. The circle is bigger than the
+        # disc's half-height on purpose (see constants/ufo.py).
         self.radius = UFO_RADIUS
         # First deflection and first shot on a full interval after spawn.
         self._turn_timer = UFO_DIRECTION_CHANGE_INTERVAL
@@ -184,8 +196,10 @@ class UFO:
 
 def player_hits_ufo(craft: PlayerCraft, ufo: UFO,
                     width: int, height: int) -> bool:
-    """Wrap-aware circle-circle test: the craft's 20 px bounding circle vs.
-    the UFO's 30 px bounding circle (spec: Collision detection)."""
+    """Wrap-aware circle-circle test: the craft's PLAYER_RADIUS circle vs.
+    the saucer's UFO_RADIUS circle (see constants/player.py and
+    constants/ufo.py for the current numbers; neither matches the 20/30 px
+    pair the original spec named)."""
     return (torus_distance(craft.x, craft.y, ufo.x, ufo.y, width, height)
             <= PLAYER_RADIUS + ufo.radius)
 

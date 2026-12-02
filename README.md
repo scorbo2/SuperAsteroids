@@ -47,14 +47,25 @@ bare top level:
 │   ├── font_manager.py     # cached pygame fonts
 │   ├── resources.py        # asset paths, relative to the package
 │   └── hud.py score.py sound.py position_utils.py
-└── tests/                  # unit tests
+└── tests/                  # hermetic pytest suite (see tests/README.md)
 ```
 
-Run the tests from the project root:
+Run the tests with pytest. Dev requirements are separate from the game's, so a
+player's install stays a single package:
 
 ```
-python -m unittest discover -s tests -v
+pip install -r requirements-dev.txt
+python -m pytest tests -q            # ~875 tests, about 3 seconds
+python -m pytest -m "not integration" -q   # skip the subprocess boot checks
 ```
+
+The suite is hermetic: `tests/conftest.py` forces `SDL_VIDEODRIVER=dummy` and
+`SDL_AUDIODRIVER=dummy` before pygame is imported, so no window ever opens and
+the mixer talks to a stub device. Nothing in it opens a window, grabs audio,
+reads the clock, or needs a display - CI can run it headless as-is. See
+[tests/README.md](tests/README.md) for the fixtures, the doubles, and the list of
+places where the code and the `docs/` spec disagree (pinned by tests, not
+quietly "fixed").
 
 Note that `superasteroids` is not yet an installable distribution (there is no
 `pyproject.toml`), so `python -m superasteroids` must be run from this project's
