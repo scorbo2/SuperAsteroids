@@ -244,6 +244,29 @@ class HomingMissilesWeaponTest(unittest.TestCase):
         self.assertTrue(weapon.on_press(self.craft, missiles))
         self.assertEqual(2, len(missiles))
 
+    def test_holsteredUpdate_withReloadInFlight_shouldKeepCountingWhileSetDown(
+            self):
+        # GIVEN a power-1 weapon that has just fired and is then put out of the
+        # craft's hand (issue #2) - the arsenal ticks holstered_update(), never
+        # update(), for a weapon that is not in hand
+        weapon = HomingMissiles(power_level=1)
+        weapon.on_press(self.craft, [])
+        self.assertTrue(weapon.reloading)
+
+        # WHEN 89 holster ticks pass, THEN the cadence is still running but the
+        # counter fell every one of those frames (a frozen timer would bill the
+        # player for the frames spent holding a different weapon, and a reset
+        # one would be worse):
+        for _ in range(89):
+            weapon.holstered_update()
+        self.assertTrue(weapon.reloading)
+
+        # WHEN the 90th frame lands, THEN the launcher is free again and the
+        # next press counts:
+        weapon.holstered_update()
+        self.assertFalse(weapon.reloading)
+        self.assertTrue(weapon.on_press(self.craft, []))
+
     def test_on_press_atPower3_shouldLaunchTwoRocketsSideBySideOnAS30FrameCadence(
             self):
         # GIVEN a power-3 weapon and a craft facing +X

@@ -190,7 +190,9 @@ number, read `constants/`, never `docs/`.
     immunity, own-well immunity, own-missile pass-through, the passive fuel
     trickle) still read the weapon **in hand**, not "any slot at level 5".
     A weapon that goes out of hand is holstered: effect ends, charge kept, and it
-    recharges while holstered. See `docs/weapon_switching.md`. Pinned in
+    recharges while holstered - and the missile weapon's launch reload keeps
+    counting while set down (its cadence is a launcher cooldown, not a
+    key-holding state). See `docs/weapon_switching.md`. Pinned in
     `test_weapon_arsenal.py` (the model) and the switching section of
     `test_game_state_weapons.py` (hotkeys, per-frame ticks, the level sweep).
 13. **The HUD has no fixed height any more** (issue #2). The spec's panel is

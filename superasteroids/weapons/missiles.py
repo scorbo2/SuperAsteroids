@@ -14,7 +14,9 @@ Per the power-level table (MISSILE_LEVEL_SPECS in constants/missiles.py):
     number of missiles may be in flight at once, but two launches can never
     be closer together than the table's reload. A press inside the window is
     BLOCKED - not a successful activation - so the owning state records no
-    shot and plays no launch cue;
+    shot and plays no launch cue. The reload counts frames of active play
+    whether or not this weapon is the one in hand (issue #2), so a detour
+    through another slot never costs the player the wait;
   - a launch of two counts as exactly ONE shot for scoring and plays the
     launch cue exactly ONCE, which is the same contract the cannon's fan
     already honors (more than one projectile in a single "shot");
@@ -89,6 +91,23 @@ class HomingMissiles(Weapon):
         intro suspends it exactly like every other timer)."""
         if self.reloading:
             self._frames_until_reloaded -= 1
+
+    def holstered_update(self) -> None:
+        """Out of the craft's hand, the launch cadence keeps counting
+        (issue #2).
+
+        The reload is a cooldown on the LAUNCHER, and nothing about a rocket
+        that is already flying cares which weapon is holding the space bar -
+        so the counter must not be gated on being the drawn weapon. Left to
+        the base class no-op it would FREEZE on a swap, which charges the
+        player for the detour: draw the missiles, launch, glance at the
+        cannon for 30 frames, draw the missiles again, and still owe all 90
+        frames of reload. Ticking it here costs nothing the weapon does not
+        already do in ``update`` - there is no charge to drain and no effect
+        to hold - and it is the same rule the charged weapons follow when
+        they recharge out of hand.
+        """
+        self.update(space_held=False)
 
     def _salvo(self, craft) -> list:
         """The rocket(s) for one press, all seeded with the craft's position,

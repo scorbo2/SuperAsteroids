@@ -96,7 +96,13 @@ goes out of hand is **holstered**:
   trick.
 * `Weapon.holstered_update()` runs every frame for the weapons that are NOT in
   hand: they stay un-firing and recharge at their own rate. Switching back to a
-  weapon should never land on the dead meter you left it on.
+  weapon should never land on the dead meter you left it on. The same rule
+  covers the missile weapon's launch **reload**: `HomingMissiles` ticks its
+  cadence from `holstered_update()` too, because the cooldown belongs to the
+  launcher and a rocket already in flight cannot tell which weapon is holding
+  the bar. Any weapon that grows per-frame state of its own (a cooldown, a
+  spin-up, a magazine) must tick it in `holstered_update()` as well as in
+  `update()` - `WeaponArsenal.update` only ever calls one of the two.
 * The weapon in hand is the only one whose `update()` runs, and the only one
   `on_press` is ever asked. A hotkey is not a space-bar press, so **switching
   never fires**: the new weapon needs its own press.

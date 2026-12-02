@@ -17,6 +17,7 @@ where the point of the test is that the numbering did NOT move.
 
 import pytest
 
+from fakes import FakeCraft
 from superasteroids.constants import MAX_WEAPON_POWER
 from superasteroids.weapons import (
     DEFAULT_WEAPON_NAME,
@@ -291,6 +292,31 @@ class TestHolsterAndRecharge:
         arsenal.update(space_held=True)
         assert laser.firing is False
         assert laser._spent is False
+
+    def test_a_holstered_missile_weapon_should_keep_counting_its_reload(self):
+        # GIVEN a missile weapon that has just launched and has then been set
+        # down for a while (the reload is a cooldown on the LAUNCHER, and the
+        # rockets already in flight do not care which weapon holds the bar),
+        # THEN its cadence keeps advancing the whole time it is out of hand:
+        # swapping away for a look must never freeze the timer and bill the
+        # player for the detour when they come back:
+        arsenal = _arsenal()
+        missiles = arsenal.acquire("Homing missiles")
+        missiles.on_press(FakeCraft(), [])
+        assert missiles.reloading is True
+        frames_until_ready = missiles.reload_frames
+        arsenal.select(WEAPON_TYPES.index("Cannon"))
+
+        for _ in range(frames_until_ready - 1):
+            arsenal.update(space_held=False)
+        assert missiles.reloading is True
+
+        # THEN the last frame of the window arrives on schedule, and the
+        # weapon is immediately fireable once it is back in hand:
+        arsenal.update(space_held=False)
+        assert missiles.reloading is False
+        arsenal.select(WEAPON_TYPES.index("Homing missiles"))
+        assert missiles.on_press(FakeCraft(), []) is True
 
     def test_an_uncharged_weapon_should_ignore_the_holster_hooks(self):
         # GIVEN a holstered cannon (no charge state at all), THEN both holster
