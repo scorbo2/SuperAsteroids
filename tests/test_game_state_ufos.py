@@ -49,6 +49,7 @@ from superasteroids.sound import (
 )
 from superasteroids.weapons import make_weapon
 from weapon_setup import equip
+from superasteroids.states.passes import missiles
 
 WIDTH, HEIGHT = 800, 600
 
@@ -401,7 +402,7 @@ class TestSaucerArmor:
         game_state._ufos = [saucer]
         game_state._missiles = [real_missile(400.0, 300.0)]
 
-        assert game_state._resolve_missile_hits(WIDTH, HEIGHT) is True
+        assert missiles.resolve_hits(game_state._field, WIDTH, HEIGHT) is True
         assert game_state._ufos == [saucer]
         assert saucer.armor == 2
         assert game_state._missiles == []

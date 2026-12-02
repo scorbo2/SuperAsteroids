@@ -132,7 +132,7 @@ payout), the questions every pass keeps asking the weapon in hand ("is the
 ring up?", "is the caster holding a level-5 well?"), and the two requests that
 belong to the app rather than the world (play a cue, end the run). The
 passing itself is moving out to ``states/passes/``, one module per weapon -
-``passes/player_weapons.py``, ``passes/mines.py`` and
+``passes/player_weapons.py``, ``passes/missiles.py``, ``passes/mines.py`` and
 ``passes/gravity_wells.py`` so far - each pass a plain function of the field
 and the screen size that answers with a verdict: False means "the craft died,
 stop the frame". What stays here is what
@@ -206,7 +206,6 @@ from superasteroids.font_manager import render_text
 from superasteroids.constants import (
     BLACK,
     FPS,
-    FRIENDLY_FIRE_MESSAGE,
     FUEL_LEVEL_END_BONUS,
     FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
@@ -220,7 +219,6 @@ from superasteroids.constants import (
     LEVEL_INTRO_HOLD,
     PLAYER_RADIUS,
     POWERUP_INTERVAL,
-    UFO_DAMAGE_HEAVY,
     UFO_DAMAGE_STANDARD,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
@@ -248,7 +246,7 @@ from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
 from superasteroids.states.passes import (gravity_wells, mines,
-                                      player_weapons)
+                                      missiles, player_weapons)
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
@@ -668,7 +666,7 @@ class GameState(GameModeState):
             return  # friendly fire already took us to Game Over
         player_weapons.resolve_laser_hits(self._field, width, height)
         player_weapons.resolve_shield_hits(self._field, width, height)
-        if not self._resolve_missile_hits(width, height):
+        if not missiles.resolve_hits(self._field, width, height):
             return  # a missile caught its own ship; Game Over already ran
         if not mines.resolve_interactions(self._field, width, height):
             return  # mine friendly fire already took us to Game Over
@@ -791,91 +789,6 @@ class GameState(GameModeState):
             return False
         return (any(target is asteroid for asteroid in self._asteroids)
                 or any(target is ufo for ufo in self._ufos))
-
-    def _resolve_missile_hits(self, width: int, height: int) -> bool:
-        """Homing missiles vs. the world (spec: Homing Missiles). Returns
-        False iff a missile caught its own craft (GameOver already triggered).
-
-        A missile takes whatever it hits with it, and rocks skip the split
-        rules entirely: a warhead does not mulch an asteroid, it deletes it
-        (which also means a missile can clear a field no cannon can be
-        bothered with). Arbitration order: asteroid (destroy outright, the
-        one impact kind that scores a "Hit"), saucer (heavy armor damage, the
-        rocket spent either way, NO "Hit" - the stat counts asteroids only),
-        out-of-grace drop (destroy, no "Hit"),
-        the player's own raised shield (the missile dies, the ring does not),
-        then the craft - gated by the 30-frame launch grace and, at power 5,
-        by the owner's immunity.
-
-        Mines and gravity-well cores also shoot missiles down; they are
-        arbitrated in their own passes below, which is also where a missile
-        that hits a mine hands over the resulting burst.
-
-        Fuel state changes NOTHING here: a spent, coasting missile is exactly
-        as armed as a burning one - its warhead is live until impact, and a
-        fuel pod it clips is destroyed rather than consumed (spec: Homing
-        Missile Enhancements - Fuel limit). So there is deliberately no
-        fuel check in this pass: gating an impact on a dry tank would be a
-        live missile's warhead quietly going on strike.
-        """
-        shield = self._field.raised_shield()
-        owner_immune = self._field.craft_is_immune_to_own_missiles()
-        for missile in list(self._missiles):
-            asteroid = next(
-                (a for a in self._asteroids
-                 if missile.touching(a.x, a.y, a.radius, width, height)),
-                None,
-            )
-            if asteroid is not None:
-                # Debris bursts from the missile's own position: the contact.
-                self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._field.apply_asteroid_impact(
-                    asteroid, score=True, destroy_outright=True,
-                    impact_point=(missile.x, missile.y)))
-                self._field.destroy_missile(missile)
-                continue
-            ufo = next(
-                (u for u in self._ufos
-                 if missile.touching(u.x, u.y, u.radius, width, height)),
-                None,
-            )
-            if ufo is not None:
-                # A warhead is the heavy case: it deletes asteroids outright,
-                # so it takes UFO_DAMAGE_HEAVY off a saucer's armor (issue #3).
-                # A tough saucer survives the rocket and the missile is spent
-                # on it - the mutual trade the player paid the fuel for. No
-                # "Hit" either way (the stat counts asteroids only).
-                self._field.damage_ufo(ufo, UFO_DAMAGE_HEAVY)
-                self._field.destroy_missile(missile)
-                continue
-            drop = next(
-                (p for p in self._field.drops
-                 if not p.in_grace
-                 and missile.touching(p.x, p.y, p.radius, width, height)),
-                None,
-            )
-            if drop is not None:
-                # Out of grace only: a fresh icon is still immortal, and the
-                # missile flies on through it looking for a real target.
-                self._field.destroy_drop(drop)
-                self._field.destroy_missile(missile)
-                continue
-            if (shield
-                    and missile.touching(self._craft.x, self._craft.y,
-                                         shield.shield_radius,
-                                         width, height)):
-                # The player's own ring shoots it down at any power level.
-                # Nothing bounces: a rocket arrives, it does not ram, and the
-                # shield is the one thing in this pass that is never consumed.
-                self._field.destroy_missile(missile)
-                continue
-            if (not missile.in_grace
-                    and not owner_immune
-                    and missile.touching(self._craft.x, self._craft.y,
-                                         PLAYER_RADIUS, width, height)):
-                self._field.game_over(FRIENDLY_FIRE_MESSAGE)
-                return False
-        return True
 
     # ---------------------------------------------------------------- enemy fire
 

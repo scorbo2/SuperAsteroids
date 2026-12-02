@@ -62,6 +62,7 @@ from superasteroids.states.game import GameState  # noqa: E402
 from superasteroids.weapons import HomingMissiles  # noqa: E402
 from weapon_setup import equip
 from superasteroids.states.passes import player_weapons  # noqa: E402
+from superasteroids.states.passes import missiles  # noqa: E402
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -924,8 +925,8 @@ class GameStateMissileTest(unittest.TestCase):
         # WHEN impacts resolve, THEN the rock is gone with NO split children
         # and no split() call at all, the missile is gone, and exactly one
         # "Hit" was recorded:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._asteroids)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(0, rock.split_calls)
@@ -940,8 +941,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN both are gone, no hit was counted (the
         # stat counts asteroids only), and the usual UFO cue played:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._ufos)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(0, self.state._score.hits)
@@ -955,8 +956,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the icon and the missile are both gone
         # and nothing scored:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._powerups)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(0, self.state._score.hits)
@@ -969,8 +970,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the icon survives and so does the
         # missile: grace is immunity, not an invitation to score:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual(1, len(self.state._powerups))
         self.assertEqual([missile], self.state._missiles)
 
@@ -982,8 +983,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN neither engages the other (spec: they
         # pass through each other):
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([first, second], self.state._missiles)
 
     # -------------------------------------------------------- friendly fire
@@ -995,8 +996,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the frame aborts on the plain "FRIENDLY
         # FIRE!" message:
-        self.assertFalse(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertFalse(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual(FRIENDLY_FIRE_MESSAGE, self.app.game_over_message)
 
     def test_resolve_missile_hits_withinLaunchGrace_shouldNotTouchTheCraft(
@@ -1005,8 +1006,8 @@ class GameStateMissileTest(unittest.TestCase):
         self._missile_at(self.craft_x, self.craft_y)
 
         # WHEN impacts resolve, THEN the game continues:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual("NOT CALLED", self.app.game_over_message)
 
     def test_resolve_missile_hits_atPower5_shouldPassThroughTheCraftHarmlessly(
@@ -1018,8 +1019,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the owner is immune: no game over, and
         # the rocket lives to hunt:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual("NOT CALLED", self.app.game_over_message)
         self.assertEqual(1, len(self.state._missiles))
 
@@ -1029,8 +1030,8 @@ class GameStateMissileTest(unittest.TestCase):
         self._missile_at(self.craft_x, self.craft_y, grace_frames=0)
 
         # WHEN impacts resolve, THEN it is still friendly fire:
-        self.assertFalse(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertFalse(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
 
     def test_resolve_missile_hits_withShieldRaised_shouldShootRocketDownWithNoBounce(
             self):
@@ -1042,8 +1043,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the missile is destroyed, the ship took
         # no bounce, and nothing died:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._missiles)
         self.assertEqual((0.0, 0.0),
                          (self.state._craft.vx, self.state._craft.vy))
@@ -1244,8 +1245,8 @@ class GameStateMissileTest(unittest.TestCase):
         # WHEN impacts resolve, THEN the usual rules apply unchanged: the
         # rock is destroyed outright (no split), the missile goes with it,
         # and the "Hit" scores:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._asteroids)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(0, rock.split_calls)
@@ -1261,8 +1262,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN it is still an immediate FRIENDLY
         # FIRE! game over:
-        self.assertFalse(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertFalse(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual(FRIENDLY_FIRE_MESSAGE, self.app.game_over_message)
 
     def test_resolve_missile_hits_withFuelExhaustedMissileAtPower5_shouldPassThroughTheCraft(
@@ -1276,8 +1277,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN impacts resolve, THEN the spent rocket passes through the
         # ship harmlessly and stays in play:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual("NOT CALLED", self.app.game_over_message)
         self.assertEqual([missile], self.state._missiles)
 
@@ -1291,8 +1292,8 @@ class GameStateMissileTest(unittest.TestCase):
         # WHEN impacts resolve, THEN the spec's "the missile does not
         # refuel from the fuel pod" holds: the usual collision rules apply -
         # pod destroyed, missile detonated with it, no second chance:
-        self.assertTrue(self.state._resolve_missile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(missiles.resolve_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._fuel_pods)
         self.assertEqual([], self.state._missiles)
 

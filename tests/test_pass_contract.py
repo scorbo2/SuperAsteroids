@@ -10,7 +10,10 @@ where only a player would notice.
 
 So this file reads the package's source instead of playing the game. It is the
 same shape as `test_constants.py`, which audits the constants facade for the
-same class of invisible failure, and it costs milliseconds.
+same class of invisible failure, and it costs milliseconds. It checks four
+things: a pass's signature and declared verdict, that nothing in the package
+touches the kernel or the app, that only the frame order imports a pass, and
+that every pass is actually called by that frame order.
 
 Two layers of detection, in a deliberate order. A module-level import of the
 kernel from a pass is the loudest failure available: the kernel imports the
@@ -58,6 +61,56 @@ def pass_names():
     """Submodule names of the passes package (`__init__` excluded)."""
     found = pkgutil.iter_modules(passes_package.__path__)
     return sorted(module.name for module in found)
+
+
+def pass_modules():
+    """The passes submodules, loaded, in name order."""
+    return [importlib.import_module(f"{PASS_PACKAGE}.{name}")
+            for name in pass_names()]
+
+
+def short_name(module):
+    """A pass module's name as the frame order spells it (`mines`, ...)."""
+    return module.__name__.rsplit(".", 1)[-1]
+
+
+def pass_module_aliases(tree):
+    """The names the kernel uses for the pass modules (`mines`, ...)."""
+    aliases = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == PASS_PACKAGE:
+            aliases.update(alias.asname or alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == PASS_PACKAGE or alias.name.startswith(
+                        PASS_PACKAGE + "."):
+                    aliases.add(alias.asname or alias.name.rsplit(".", 1)[-1])
+    return aliases
+
+
+def frame_order_calls():
+    """The `module.pass_name(...)` calls inside `GameState.update`.
+
+    Read from the kernel's AST, never through an import (this package must not
+    know the game state, and a guard that imports it would model the very
+    coupling it audits) and never as plain text, because a commented-out pass
+    call is exactly the unwired pass this check exists to find.
+    """
+    path = PASSES_DIR.parent / "game.py"
+    tree = ast.parse(path.read_text())
+    aliases = pass_module_aliases(tree)
+    state = next(node for node in ast.walk(tree)
+                 if isinstance(node, ast.ClassDef)
+                 and node.name == "GameState")
+    update = next(node for node in state.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == "update")
+    return {f"{node.func.value.id}.{node.func.attr}"
+            for node in ast.walk(update)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in aliases}
 
 
 def package_files():
@@ -164,10 +217,10 @@ class PassSignatureTests(unittest.TestCase):
         module became a junk drawer - and the frame order cannot be calling it
         either way.
         """
-        for name in pass_names():
-            module = importlib.import_module(f"{PASS_PACKAGE}.{name}")
-            self.assertTrue(passes_of(module),
-                            f"states/passes/{name}.py declares no public pass")
+        for module in pass_modules():
+            self.assertTrue(
+                passes_of(module),
+                f"{module.__name__} declares no public pass")
 
     def test_every_pass_takes_the_field_then_the_live_screen_size(self):
         """Exactly `(field, width, height)`: positional, and never defaulted.
@@ -177,38 +230,38 @@ class PassSignatureTests(unittest.TestCase):
         parameter for one convenient caller, has stopped being one line of the
         frame order.
         """
-        for name in pass_names():
-            module = importlib.import_module(f"{PASS_PACKAGE}.{name}")
+        for module in pass_modules():
+            short = short_name(module)
             for func in passes_of(module):
                 parameters = list(inspect.signature(func).parameters.values())
                 self.assertEqual(
                     [p.name for p in parameters],
                     ["field", "width", "height"],
-                    f"{name}.{func.__name__} must be (field, width, height)")
+                    f"{short}.{func.__name__} must be (field, width, height)")
                 self.assertTrue(
                     all(p.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
                         for p in parameters),
-                    f"{name}.{func.__name__} must take plain positional "
+                    f"{short}.{func.__name__} must take plain positional "
                     f"arguments, not keyword-only or *args")
                 self.assertTrue(
                     all(p.default is inspect.Parameter.empty
                         for p in parameters),
-                    f"{name}.{func.__name__} must not default the screen "
+                    f"{short}.{func.__name__} must not default the screen "
                     f"size: every wrap check needs the LIVE window")
 
     def test_every_pass_declares_its_verdict(self):
         """The return annotation is `bool` or `None`, and never missing."""
-        for name in pass_names():
-            module = importlib.import_module(f"{PASS_PACKAGE}.{name}")
+        for module in pass_modules():
+            short = short_name(module)
             for func in passes_of(module):
                 verdict = inspect.signature(func).return_annotation
                 self.assertIsNot(
                     verdict, inspect.Parameter.empty,
-                    f"{name}.{func.__name__} must annotate its verdict, or "
+                    f"{short}.{func.__name__} must annotate its verdict, or "
                     f"its caller cannot know if the frame may continue")
                 self.assertIn(
                     verdict, VERDICTS,
-                    f"{name}.{func.__name__} annotates {verdict!r}; a pass "
+                    f"{short}.{func.__name__} annotates {verdict!r}; a pass "
                     f"answers bool or None")
 
 
@@ -238,6 +291,27 @@ class PassIsolationTests(unittest.TestCase):
                 lines,
                 f"states/passes/{name}.py touches `.app` at line(s) {lines}; "
                 f"use field.play(...) or field.game_over(...) instead")
+
+    def test_every_public_pass_is_called_by_the_frame_order(self):
+        """A pass the frame never runs is a rule that is not in the game.
+
+        This is the signature failure mode of a refactor by extraction: the
+        module is written, its tests are green, its signature is impeccable -
+        and `GameState.update` still runs the old code, or nothing at all.
+        Checked
+        with the module name attached, because two modules may legitimately own
+        a pass called `resolve_projectile_hits` and the frame order has to name
+        each one for what it is.
+        """
+        called = frame_order_calls()
+        unwired = [f"{short_name(module)}.{func.__name__}"
+                   for module in pass_modules()
+                   for func in passes_of(module)
+                   if f"{short_name(module)}.{func.__name__}" not in called]
+        self.assertFalse(
+            unwired,
+            f"pass(es) the frame order never calls: {unwired}; a pass that is "
+            f"not wired into GameState.update is dead code with good tests")
 
     def test_only_the_frame_order_imports_the_passes(self):
         """Passes are called from one place, in the declared order.

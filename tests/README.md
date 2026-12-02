@@ -85,7 +85,8 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
-| `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass |
+| `states/passes/missiles.py`                   | no file of its own yet: `resolve_hits` is driven directly by `test_homing_missiles.py` (and one saucer rule in `test_game_state_ufos.py`) |
+| `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass, and that every pass is wired into the frame order |
 | `states/game.py`'s verb seams                 | `test_kernel_seams.py` - architecture guard: the seam registry, its callers, and its slow extinction |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
@@ -103,15 +104,15 @@ mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
-(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). So have three
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). So have four
 collision modules: `states/passes/player_weapons.py` holds
 `resolve_projectile_hits`, `resolve_laser_hits` and `resolve_shield_hits` (the
 three sub-passes of frame step 4, all three named in `update()`),
-`states/passes/mines.py` holds `resolve_interactions` and
-`resolve_projectile_hits`, `states/passes/gravity_wells.py` holds `apply_pull`
-and `resolve_contacts`. A pass is now just a function of the field and the
-screen size that answers with a verdict - `False` means "the craft died, stop
-the frame". Passes take the field and never the game state, so a pass
+`states/passes/missiles.py` holds `resolve_hits`, `states/passes/mines.py`
+holds `resolve_interactions` and `resolve_projectile_hits`, and
+`states/passes/gravity_wells.py` holds `apply_pull` and `resolve_contacts`. A
+pass is now just a function of the field and the screen size that answers with
+a verdict - `False` means "the craft died, stop the frame". Passes take the field and never the game state, so a pass
 cannot reach past the kernel into the phase machine - and
 `test_pass_contract.py` enforces that rather than trusting the next reader to
 enjoy the prose. `test_kernel_seams.py` guards the other half of the same
