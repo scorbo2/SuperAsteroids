@@ -14,7 +14,7 @@ import math
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     FUEL_CONSUMPTION_PER_FRAME,
     FUEL_MAX,
     LIGHT_GRAY,

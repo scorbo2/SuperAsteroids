@@ -11,7 +11,7 @@ import pygame
 
 from superasteroids.entities import spawn_title_screen_asteroids
 from superasteroids.font_manager import blit_centered, draw_centered_lines, render_text
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     BLACK,
     BODY_FONT_SIZE,
     GAME_TITLE,

@@ -27,7 +27,7 @@ import math
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     MAX_WEAPON_POWER,
     MINE_ACTIVATION_RADIUS,
     MINE_CROSSHAIR_ACTIVE,

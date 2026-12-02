@@ -18,7 +18,7 @@ state machine shared by the Laser and Ramming Shield:
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     MAX_WEAPON_POWER,
     WEAPON_CHARGE_MAX,
     WEAPON_MIN_ACTIVATE_CHARGE,

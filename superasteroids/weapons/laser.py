@@ -10,7 +10,7 @@ import math
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     LASER_DRAIN,
     LASER_LENGTHS,
     LASER_RECHARGE,

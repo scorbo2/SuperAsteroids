@@ -14,7 +14,7 @@ import random
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     STAR_BRIGHTNESS_RATE,
     STAR_COUNT_RANGE,
     STAR_MAX_BRIGHTNESS,

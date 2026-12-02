@@ -9,7 +9,7 @@ and the hints (spec: Game Over Mode).
 import pygame
 
 from superasteroids.font_manager import blit_centered, draw_centered_lines, render_text
-from superasteroids.game_constants import BLACK, BODY_FONT_SIZE, GREEN, HEADING_FONT_SIZE, RED, WHITE
+from superasteroids.constants import BLACK, BODY_FONT_SIZE, GREEN, HEADING_FONT_SIZE, RED, WHITE
 from superasteroids.states.base import GameModeState
 
 

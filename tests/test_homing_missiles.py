@@ -30,7 +30,7 @@ from superasteroids.entities.missile import (  # noqa: E402
     HomingMissile, lead_point, rank_targets_by_distance)
 from superasteroids.entities.powerup import Powerup  # noqa: E402
 from superasteroids.entities.projectile import CannonProjectile  # noqa: E402
-from superasteroids.game_constants import (  # noqa: E402
+from superasteroids.constants import (  # noqa: E402
     DODGER_BLUE,
     FRIENDLY_FIRE_MESSAGE,
     FUEL_CONSUMPTION_PER_FRAME,

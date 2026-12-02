@@ -62,7 +62,7 @@ SFX_GRAVITY_WELL_ACTIVATED = "gravity_well_activated"
 SFX_GRAVITY_WELL_COLLAPSED = "gravity_well_collapsed"
 # The sixth weapon's launch cue. One cue per LAUNCH, not per rocket: a
 # power-3+ salvo of two missiles is one press, one shot, one sound (and a
-# missile being shot down has no cue at all - see game_constants).
+# missile being shot down has no cue at all - see constants/missiles.py).
 SFX_MISSILE_LAUNCH = "missile_launch"
 SFX_UFO = "ufo"
 SFX_UFO_DESTROYED = "ufo_destroyed"

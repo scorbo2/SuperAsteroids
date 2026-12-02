@@ -1,7 +1,7 @@
 """SuperAsteroids: a derivative of the classic Asteroids arcade game.
 
 This package is the single import root for all game code. Everything is
-imported as ``superasteroids.<module>`` (e.g. ``superasteroids.game_constants``)
+imported as ``superasteroids.<module>`` (e.g. ``superasteroids.constants``)
 so no generic module name such as ``sound``, ``score`` or ``hud`` ever lands in
 the global import namespace.
 

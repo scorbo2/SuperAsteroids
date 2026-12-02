@@ -5,7 +5,7 @@ four put a projectile, a beam, a ring, or a bomb between the craft and the
 world, while this one rewrites the local geography and lets the world come
 to it.
 
-Per the power-level table (game_constants -> GRAVITY_WELL_LEVEL_SPECS):
+Per the power-level table (GRAVITY_WELL_LEVEL_SPECS in constants/gravity_wells.py):
   - each PRESS deploys exactly ONE well a fixed distance BEHIND the craft's
     tail (holding the bar does nothing - the owning state only fires on
     KEYDOWN, same as the mine weapon). The aft anchor is deliberate: like a
@@ -28,7 +28,7 @@ the live-well list instead (see GameState._press_target_list).
 import math
 
 from superasteroids.entities.gravity_well import GravityWell
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     GRAVITY_WELL_LABEL_COLOR,
     GRAVITY_WELL_LAUNCH_DISTANCE,
     GRAVITY_WELL_LEVEL_SPECS,

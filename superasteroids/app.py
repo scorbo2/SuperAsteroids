@@ -19,7 +19,7 @@ from typing import Optional
 import pygame
 
 from superasteroids.effects.starfield import Starfield
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     FPS,
     FRIENDLY_FIRE_MESSAGE,
     GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
@@ -52,7 +52,7 @@ class SuperAsteroidsApp:
         self.debug_mode = debug_mode
         # Mixer config made explicit, pre_init BEFORE pygame.init(). The
         # values match pygame's defaults and the shipped WAV format (see
-        # game_constants for the rationale).
+        # constants/audio.py for the rationale).
         pygame.mixer.pre_init(SFX_SAMPLE_RATE, SFX_SAMPLE_SIZE,
                               SFX_MIXER_CHANNELS, SFX_MIXER_BUFFER)
         pygame.init()

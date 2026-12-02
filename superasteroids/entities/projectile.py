@@ -16,7 +16,7 @@ import math
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     CANNON_PROJECTILE_DISTANCE,
     CANNON_PROJECTILE_SIZE,
     CANNON_SELF_GRACE,

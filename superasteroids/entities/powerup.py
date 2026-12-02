@@ -16,7 +16,7 @@ import random
 import pygame
 
 from superasteroids.font_manager import render_text
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     PLAYER_RADIUS,
     POWERUP_COLORS,
     POWERUP_GRACE,

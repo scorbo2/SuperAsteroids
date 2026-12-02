@@ -13,7 +13,7 @@ Per the spec (Weapons -> Cannon):
 import math
 
 from superasteroids.entities.projectile import CannonProjectile
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     CANNON_LEVEL_SPECS,
     PLAYER_SHAPE_HEIGHT,
     YELLOW,

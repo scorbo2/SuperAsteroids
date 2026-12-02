@@ -5,7 +5,7 @@ trigger. The other five put a projectile, a beam, a ring, a bomb, or a
 singularity between the craft and the world and then stop caring; a missile
 chooses its own target and steers.
 
-Per the power-level table (game_constants -> MISSILE_LEVEL_SPECS):
+Per the power-level table (MISSILE_LEVEL_SPECS in constants/missiles.py):
   - each PRESS launches one rocket (two from power 3) from the craft's tip
     along the craft's heading, seeded with the craft's velocity and heading
     (holding the bar does nothing - the owning state only fires on KEYDOWN,
@@ -36,7 +36,7 @@ against.
 import math
 
 from superasteroids.entities.missile import HomingMissile
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     MISSILE_LEVEL_SPECS,
     MISSILE_LABEL_COLOR,
     MISSILE_SALVO_LATERAL_OFFSET,

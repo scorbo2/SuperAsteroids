@@ -12,7 +12,7 @@ from typing import Optional
 import pygame
 
 from superasteroids.font_manager import get_font
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     CYAN,
     DARK_GRAY,
     FUEL_BAR_BG,

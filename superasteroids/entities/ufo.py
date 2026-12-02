@@ -24,7 +24,7 @@ import pygame
 
 from superasteroids.entities.player import PlayerCraft
 from superasteroids.entities.projectile import CannonProjectile
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     CANNON_PROJECTILE_SIZE,
     CANNON_PROJECTILE_SPEED,
     CRAFT_SPAWN_SAFE_DISTANCE,

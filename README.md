@@ -42,7 +42,8 @@ bare top level:
 │   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
 │   ├── states/             # title, playing, paused, game over
 │   ├── weapons/            # the six weapon types
-│   ├── game_constants.py   # tunables (currently one large module)
+│   ├── constants/          # tunables, one module per domain; the package
+│   │                       # __init__ re-exports all of them
 │   ├── font_manager.py     # cached pygame fonts
 │   ├── resources.py        # asset paths, relative to the package
 │   └── hud.py score.py sound.py position_utils.py

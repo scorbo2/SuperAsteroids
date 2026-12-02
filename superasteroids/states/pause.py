@@ -11,7 +11,7 @@ game and returns to Title Screen Mode.
 import pygame
 
 from superasteroids.font_manager import blit_centered, draw_centered_lines, render_text
-from superasteroids.game_constants import BLACK, BODY_FONT_SIZE, HEADING_FONT_SIZE, WHITE
+from superasteroids.constants import BLACK, BODY_FONT_SIZE, HEADING_FONT_SIZE, WHITE
 from superasteroids.states.base import GameModeState
 
 

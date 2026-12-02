@@ -19,7 +19,7 @@ live-mine list here instead (see Weapon.on_press).
 import math
 
 from superasteroids.entities.mine import ShrapnelMine
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     BROWN,
     MINE_BACK_LAUNCH_SPEED,
     MINE_LEVEL_SPECS,

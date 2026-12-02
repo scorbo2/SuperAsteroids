@@ -29,7 +29,7 @@ __all__ = [
 
 # Powerup icons carry a weapon TYPE by name; this table turns that name
 # back into a weapon instance. The NAMES are the single source of truth
-# (POWERUP_TYPES in game_constants uses the same strings).
+# (POWERUP_TYPES in constants/powerups.py uses the same strings).
 _WEAPONS = {
     Cannon.NAME: Cannon,
     Laser.NAME: Laser,

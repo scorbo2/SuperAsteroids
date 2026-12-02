@@ -15,7 +15,7 @@ from typing import Optional
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     ASTEROID_LARGEST_RADIUS,
     ASTEROID_MAX_FILL,
     ASTEROID_MAX_SPEED,

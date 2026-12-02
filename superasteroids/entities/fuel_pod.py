@@ -22,7 +22,7 @@ import random
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     FUEL_POD_BORDER_WIDTH,
     FUEL_POD_CORNER_RADIUS,
     FUEL_POD_GREEN_MAX,

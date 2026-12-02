@@ -1,6 +1,6 @@
 """Homing missile: a self-steering rocket that hunts the nearest hazard.
 
-The sixth weapon's world object (game_constants -> "homing missiles" carries
+The sixth weapon's world object (constants/missiles.py carries
 the rationale and every tunable). What the ENTITY owns:
 
   - its flight law: a rotation toward its lock at the craft's rotation rate,
@@ -51,7 +51,7 @@ import math
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     FUEL_CONSUMPTION_PER_FRAME,
     MISSILE_BODY_COLOR,
     MISSILE_FUEL_MAX,
@@ -157,7 +157,7 @@ class HomingMissile:
         # Screen-angle degrees (0 = +X, positive toward +Y), the convention
         # the craft, the asteroids, and the UFOs all share.
         self.angle = float(angle) % 360.0
-        # Bounding circle for EVERY collision check (see game_constants).
+        # Bounding circle for EVERY collision check (see constants/missiles.py).
         self.radius = MISSILE_RADIUS
         # The asteroid or UFO this missile is hunting; None until the game
         # state's targeting pass assigns one (and again whenever it dies).

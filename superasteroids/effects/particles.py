@@ -18,7 +18,7 @@ from typing import Dict
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     GRAVITY_WELL_COLLAPSE_PARTICLE_COUNT,
     GRAVITY_WELL_COLLAPSE_SPEED_RANGE,
     GRAVITY_WELL_INFALL_PARTICLES,
@@ -189,7 +189,7 @@ def _radial_particle(x: float, y: float, angle_rad: float, speed: float,
 
 
 def spawn_gravity_well_infall(well) -> list:
-    """One puff of the well's ambient infall (game_constants:
+    """One puff of the well's ambient infall (constants/gravity_wells.py:
     GRAVITY_WELL_INFALL_INTERVAL): a few specks starting on the rim of the
     pull field and falling straight into the core. Purely cosmetic - they
     have no collision role, and the straight-inward motion is what makes an

@@ -175,7 +175,7 @@ from superasteroids.effects.particles import (spawn_destruction_explosion,
                                spawn_mine_detonation, spawn_split_explosion,
                                spawn_thruster_puffs, spawn_ufo_explosion)
 from superasteroids.font_manager import render_text
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     ASTEROID_MIN_RADIUS_FOR_SPLIT,
     BLACK,
     CRAFT_SPAWN_SAFE_DISTANCE,
@@ -1487,7 +1487,7 @@ class GameState(GameModeState):
                 # "Homing missiles are not immune to gravity well pull!" -
                 # and they clamp at the CRAFT's top speed rather than the
                 # pulled-hazard ceiling, because a rocket's own flight law is
-                # the ship's (game_constants: homing missiles).
+                # the ship's (constants/missiles.py).
                 self._well_pulls(well, missile, missile.radius,
                                  PLAYER_MAX_SPEED, width, height)
             if well.infall_due:

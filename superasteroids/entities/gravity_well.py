@@ -1,6 +1,6 @@
 """Gravity well: a world-anchored singularity that drags hazards into a core.
 
-The fifth weapon's world object (game_constants -> "gravity wells" carries the
+The fifth weapon's world object (constants/gravity_wells.py carries the
 rationale and every tunable). What the ENTITY owns:
 
   - its geometry: the invisible pull radius and the lethal crush core;
@@ -29,7 +29,7 @@ from typing import Dict
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     BLACK,
     GRAVITY_WELL_COLLAPSE_KICK,
     GRAVITY_WELL_CORE_OUTLINE_WIDTH,
@@ -149,7 +149,8 @@ class GravityWell:
                           height: int) -> tuple:
         """(dvx, dvy) as applied to the PLAYER's craft: the well's strength
         scaled down by GRAVITY_WELL_CRAFT_PULL_FACTOR, but never below
-        GRAVITY_WELL_MIN_CRAFT_PULL (see game_constants: under the craft's
+        GRAVITY_WELL_MIN_CRAFT_PULL (see constants/gravity_wells.py: under the
+        craft's
         stall threshold a pull is not weak, it is nonexistent).
         """
         scale = GRAVITY_WELL_CRAFT_PULL_FACTOR

@@ -13,7 +13,7 @@ collision itself is resolved by the game state, which owns the bounce).
 
 import pygame
 
-from superasteroids.game_constants import (
+from superasteroids.constants import (
     SHIELD_BORDER_WIDTHS,
     SHIELD_BOUNCE_DIVISORS,
     SHIELD_DRAIN,
