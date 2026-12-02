@@ -1,2 +1,89 @@
 # SuperAsteroids
-An updated clone of a classic arcade game
+
+A clone of the classic "Asteroids" arcade game, but with some cool improvements and new features.
+
+Moved here from the [https://github.com/scorbo2/ai-playground](ai-playground) as it's getting quite large.
+
+Work in progress.
+
+## Quick start
+
+The game's only dependency is `pygame-ce`. If you don't already have that installed, you can set up a venv very easily. On Linux, it looks like this:
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Then, you can launch the game:
+
+```
+python main.py
+```
+
+## Weapons (six, not four)
+
+There are six weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
+
+| Weapon | Icon | What it does |
+| --- | --- | --- |
+| Cannon | white **C** on yellow | press-based square shots, in-flight caps, 20-degree fan from level 2 |
+| Laser | white **L** on light blue | a charged beam that stops at the first thing it touches |
+| Ramming shield | white **S** on red | a charged ring that destroys and bounces, and blocks enemy shots |
+| Shrapnel mines | white **M** on brown | one proximity-fused mine per press, 8-way shrapnel burst |
+| Gravity wells | white **G** on magenta | plants a singularity that drags the field into it |
+| Homing missiles | white **H** on dodger blue | fire-and-forget rockets that hunt the nearest rock or saucer and detonate on it |
+
+### Cannon
+
+Simple projectile weapon. At higher levels, fires three shots at once
+in an arc pattern. Higher power levels make your projectiles larger
+and travel faster.
+
+### Laser
+
+Cuts through almost anything. At higher power levels, the beam is longer
+and can destroy even large asteroids with a single contact.
+
+Note: the laser deactivates automatically on the first contact with any
+target. You have to reactivate it manually!
+
+### Ramming sheild
+
+Hold space to activate the shield, and then fly directly into any enemy
+to damage or destroy it! At higher power levels, the shield grows larger
+and holds its charge better. Keep an eye on the charge level in the HUD!
+If it falls too low, the shield will lower until it recharges!
+
+### Shrapnel mines
+
+Your best friend and your worst enemy. Press space to drop one behind
+your ship, but watch out! Anything that comes too near the mine will
+activate its detonator, sending shrapnel everywhere! At power level 5,
+you gain immunity to your own mines.
+
+### Gravity wells
+
+Press space to plant a mini black hole 200ps behind your ship. It will
+attract and crush any ship or asteroid that falls within its grasp - even
+your own ship! A gravity well is both a slingshot and a hazard in one
+keypress.
+
+### Homing missiles
+
+Pressing space launches a rocket. It leaves from your ship carrying your
+velocity, locks onto the nearest asteroid or UFO and steers towards it.
+Homing missiles have limited fuel. If they run out of fuel, they coast to
+a stop and become dangerous mines - warheads still active, will explode
+on contact with any ship, projectile, or asteroid.
+
+## "Debug mode" (cheating)
+
+Starting the game with the `--debug` argument enters "debug mode", where
+you can try all the different weapon types easily.
+
+`C`/`L`/`S`/`M`/`G`/`H` spawn Cannon/Laser/Shield/Mines/Wells/Missile icons,
+`F` spawns a fuel pod, `U` spawns an enemy UFO.
+
+
