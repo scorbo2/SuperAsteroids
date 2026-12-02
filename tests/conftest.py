@@ -177,7 +177,10 @@ def no_saucer_payout(game_state, monkeypatch):
     into a mushy ``len(...) >= 1`` one. Tests that ARE about the payout leave
     this fixture alone and read the drops.
     """
-    monkeypatch.setattr(game_state, "_spawn_ufo_rewards", lambda _x, _y: None)
+    # The payout is a world event now (``states/field.py`` owns the verb that
+    # pays it), so the seam to mute is on the field, not on the game state.
+    monkeypatch.setattr(game_state._field, "spawn_ufo_rewards",
+                        lambda _x, _y: None)
     return game_state
 
 

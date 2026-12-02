@@ -40,7 +40,8 @@ bare top level:
 │   ├── assets/sfx/         # bundled .wav files, addressed via resources.py
 │   ├── effects/            # starfield, particles
 │   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
-│   ├── states/             # title, playing, paused, game over
+│   ├── states/             # title, playing, paused, game over - and
+│   │                       # field.py, the world a game simulates
 │   ├── weapons/            # the six weapon types, plus the arsenal (slots)
 │   ├── constants/          # tunables, one module per domain; the package
 │   │                       # __init__ re-exports all of them

@@ -79,14 +79,29 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
 | `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
+| `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, via the seams |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
 
-`states/game.py` is the one large module, so it is split by subsystem rather
+`states/game.py` is still the largest module, so it is split by subsystem rather
 than by line count. Everything in those files goes through the same
 `game_state_factory` fixture, which builds a real `GameState` with `pygame.init`
 costs avoided, an empty-or-seeded field, and a clock that only moves when a test
 calls `state.update()`.
+
+The world itself lives in `states/field.py` (`GameField`): the eleven object
+lists, the craft, its arsenal, its score, the seven verbs every collision pass
+shares (asteroid impacts, saucer damage and destruction, missile shoot-downs,
+mine detonations, drop destruction, the saucer payout) and the level sweep.
+`GameState` still owns the frame order, the level flow, the input and the HUD.
+For tests this is mostly invisible: `state._asteroids` and friends are
+read/write views onto `state._field.asteroids` (so `WORLD_LISTS`, appends and
+`state._mines = [...]` all still behave exactly as they always did), and
+`state._destroy_ufo`, `state._detonate_mine`, `state._apply_asteroid_impact`,
+`state._damage_ufo`, `state._destroy_drop` and `state._powerup_drop_chance` are
+one-line seams onto the field's verbs. Prefer the field's own name
+(`state._field.destroy_ufo(...)`) in new tests: the seams are there so the
+existing suite did not have to move, and each retires when its file does.
 
 ## Shared helpers
 
@@ -99,7 +114,9 @@ calls `state.update()`.
     `_advance_level()` fires and refills `_asteroids`.
   * `no_saucer_payout` — mutes the guaranteed 1-3 drop burst a killed saucer
     pays out (issue #3). Use it on any test that is not about the payout and
-    asserts on `_powerups`, `_fuel_pods` or an exact `sound.played` list.
+    asserts on `_powerups`, `_fuel_pods` or an exact `sound.played` list. It
+    patches `state._field.spawn_ufo_rewards` — the payout is a world event, so
+    the seam is on the field, not on the game state.
   * `fake_app`, `fake_asteroid`, `fake_ufo`, `fake_drop`, `fake_craft`,
     `surface` (800x600), `stub_random`, `real_missile`.
 * `tests/weapon_setup.py` — `equip(state, weapon_name, power_level=1)` puts a
@@ -235,8 +252,9 @@ pass without an edit.
   the field. Use `keep_level_alive`.
 * At power 3+, the laser, shield and mine passes **destroy rocks outright**
   (`split_calls == 0`) instead of splitting them.
-* Killing a saucer **spawns drops and one spawn cue each** (`_destroy_ufo` owns
-  the payout), so an exact `sound.played == [SFX_UFO_DESTROYED]` assertion needs
+* Killing a saucer **spawns drops and one spawn cue each**
+  (`GameField.destroy_ufo` owns the payout), so an exact
+  `sound.played == [SFX_UFO_DESTROYED]` assertion needs
   the `no_saucer_payout` fixture - unless the test is about the payout, in which
   case `payout_count(n)` and `icons_only` in `test_game_state_ufos.py` make the
   dice deterministic.

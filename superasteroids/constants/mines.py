@@ -54,4 +54,10 @@ MINE_LEVEL_SPECS = (
     # Level 5: no cap, same burst as L4, player is immune to own mine projectiles.
     (None, CANNON_PROJECTILE_SIZE_L4, CANNON_PROJECTILE_SPEED_L4, CYAN),
 )
+# Power level at which the player becomes immune to their OWN mines' burst
+# shots. Named (rather than the bare 5 the collision pass used to compare
+# against) so it reads beside GRAVITY_WELL_SELF_IMMUNE_POWER and
+# MISSILE_SELF_IMMUNE_POWER - the three power-5 perks of the six weapons, and
+# all three keyed on the weapon IN HAND.
+MINE_SELF_IMMUNE_POWER = 5
 MINE_FRIENDLY_FIRE_MESSAGE = "FRIENDLY FIRE - WATCH THOSE MINES!"

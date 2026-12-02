@@ -174,6 +174,7 @@ from superasteroids.constants.mines import (
     MINE_LEVEL_SPECS,
     MINE_OUTLINE_WIDTH,
     MINE_RADIUS,
+    MINE_SELF_IMMUNE_POWER,
 )
 from superasteroids.constants.gravity_wells import (
     GRAVITY_WELL_COLLAPSE_KICK,
@@ -227,6 +228,7 @@ from superasteroids.constants.fuel import (
     FUEL_LEVEL_END_BONUS,
     FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
+    FUEL_MAX_POWER_REGEN_POWER,
     FUEL_POD_BORDER_WIDTH,
     FUEL_POD_CORNER_RADIUS,
     FUEL_POD_DROP_CHANCE,
@@ -347,6 +349,7 @@ __all__ = [
     "FUEL_LEVEL_END_BONUS",
     "FUEL_MAX",
     "FUEL_MAX_POWER_REGEN_PER_FRAME",
+    "FUEL_MAX_POWER_REGEN_POWER",
     "FUEL_POD_BORDER_WIDTH",
     "FUEL_POD_CORNER_RADIUS",
     "FUEL_POD_DROP_CHANCE",
@@ -434,6 +437,7 @@ __all__ = [
     "MINE_LEVEL_SPECS",
     "MINE_OUTLINE_WIDTH",
     "MINE_RADIUS",
+    "MINE_SELF_IMMUNE_POWER",
     "MIN_WINDOW_HEIGHT",
     "MIN_WINDOW_WIDTH",
     "MISSILE_BODY_COLOR",

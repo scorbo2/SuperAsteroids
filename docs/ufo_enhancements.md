@@ -60,7 +60,8 @@ shot, never a player standing their ground.
 `UFO.hit(damage)` is the single door damage comes through. It decrements armor
 and answers `True` if *this* hit was the kill; the game state owns the answer,
 because the explosion, the cue and the payout belong to the world rather than to
-the victim. All hit arbitration passes go through `GameState._damage_ufo`.
+the victim. All hit arbitration passes go through `GameField.damage_ufo` in
+`states/field.py`; `GameState._damage_ufo` is a seam onto it.
 
 | Attack | Armor points | Why |
 | --- | --- | --- |
@@ -109,7 +110,7 @@ legible at a glance.
 
 ## The payout
 
-`GameState._destroy_ufo` calls `_spawn_ufo_rewards`, which pops
+`GameField.destroy_ufo` calls `spawn_ufo_rewards`, which pops
 `UFO_DROP_COUNT_RANGE` (1-3) drops, each slot independently an upgrade icon
 (`UFO_DROP_POWERUP_CHANCE`) or a fuel pod. This is the only **guaranteed** drop in
 the game: an asteroid's drop is a level-based chance roll, a saucer's is a
@@ -125,7 +126,7 @@ Details:
 - Every drop arrives with the usual `POWERUP_GRACE`.
 - One `powerup_spawn` cue per drop, one `ufo_destroyed` cue per kill - and one
   payout per kill, even when three passes reach the same saucer in one frame
-  (the `ValueError` guard in `_destroy_ufo` pays the winner only).
+  (the `ValueError` guard in `destroy_ufo` pays the winner only).
 - **Gotcha:** the ring is smaller than `UFO_RADIUS`, and the drop-theft pass
   ignores grace by design. A second saucer parked on the wreck can therefore
   swallow the entire payout on the same frame. Parking a hostile on a fresh kill
@@ -140,7 +141,7 @@ Details:
 | --- | --- |
 | Numbers (armor curve, ceilings, damage, payout) | `superasteroids/constants/ufo.py` |
 | Level scaling, `UFO.hit`, armor tell in the sprite | `superasteroids/entities/ufo.py` |
-| What each attack is worth, the payout spawn | `superasteroids/states/game.py` (`_damage_ufo`, `_destroy_ufo`, `_spawn_ufo_rewards`) |
+| What each attack is worth, the payout spawn | `superasteroids/states/field.py` (`damage_ufo`, `destroy_ufo`, `spawn_ufo_rewards`); the attacks themselves are arbitrated in `states/game.py` |
 | The saucer's own math | `tests/test_ufo.py` |
 | Frame-side arbitration and the payout | `tests/test_game_state_ufos.py` (see the `no_saucer_payout`, `icons_only` and `payout_count` fixtures) |
 

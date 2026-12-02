@@ -19,8 +19,8 @@ and the shield that blocks hostile fire.
 Issue #3 (saucers): the game state hands every spawn the CURRENT level, which
 fixes a saucer's armor, drift speed and shot quality for its whole life (see
 entities/ufo.py). Hit arbitration now DAMAGES saucers instead of deleting them
-(_damage_ufo), and a downed one pays out 1-3 powerup icons and/or fuel pods
-spread around the wreck (_spawn_ufo_rewards).
+(GameField.damage_ufo), and a downed one pays out 1-3 powerup icons and/or
+fuel pods spread around the wreck (GameField.spawn_ufo_rewards).
 
 Stage 7 (sound): every gameplay event plays its SFX from sfx/ (weapon
 activations, rams, asteroid split/destruction, powerup spawn/collect/
@@ -124,6 +124,17 @@ holds LEVEL_INTRO_HOLD frames, then fades over LEVEL_INTRO_FADE frames.
 During it - and while paused - the field is drawn frozen, the craft is
 hidden, no controls work, and no timers (spawn or game time) advance.
 
+What lives where (the kernel split): the eleven object lists, the craft, its
+arsenal and the score are owned by ``states/field.py`` (``GameField``), together
+with the verbs every collision pass shares (asteroid impacts, saucer damage,
+missile shoot-downs, mine detonations, drop destruction, the saucer payout) and
+the questions every pass keeps asking the weapon in hand ("is the ring up?", "is
+the caster holding a level-5 well?"). What stays here is what is genuinely a
+game MODE: the phase machine, the level flow, the input, the HUD, and the
+literal frame order below - which stays in exactly one place on purpose,
+because which pass runs first decides who survives, and that is gameplay rather
+than plumbing.
+
 Frame order in the playing phase (matters for edge cases):
   1. movement: craft (emits thruster exhaust while it ACTUALLY thrusts -
      an empty fuel tank makes no exhaust), asteroids, player projectiles,
@@ -182,19 +193,15 @@ from typing import Optional
 
 import pygame
 
-from superasteroids.entities import (CannonProjectile, PlayerCraft, player_hits_asteroid,
+from superasteroids.entities import (PlayerCraft, player_hits_asteroid,
                       player_hits_ufo, rank_targets_by_distance,
                       spawn_fuel_pod, spawn_level_asteroids, spawn_ufo)
-from superasteroids.entities.powerup import (Powerup, spawn_drop_powerup,
-                              spawn_timer_powerup)
-from superasteroids.effects.particles import (spawn_destruction_explosion,
-                               spawn_gravity_well_collapse,
+from superasteroids.entities.powerup import Powerup, spawn_timer_powerup
+from superasteroids.effects.particles import (spawn_gravity_well_collapse,
                                spawn_gravity_well_infall,
-                               spawn_mine_detonation, spawn_split_explosion,
-                               spawn_thruster_puffs, spawn_ufo_explosion)
+                               spawn_thruster_puffs)
 from superasteroids.font_manager import render_text
 from superasteroids.constants import (
-    ASTEROID_MIN_RADIUS_FOR_SPLIT,
     BLACK,
     CRAFT_SPAWN_SAFE_DISTANCE,
     DEBUG_SPAWN_ATTEMPTS,
@@ -203,11 +210,10 @@ from superasteroids.constants import (
     FUEL_LEVEL_END_BONUS,
     FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
-    FUEL_POD_DROP_CHANCE,
+    FUEL_MAX_POWER_REGEN_POWER,
     FUEL_POD_PICKUP,
     GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
     GRAVITY_WELL_MAX_PULLED_SPEED,
-    GRAVITY_WELL_SELF_IMMUNE_POWER,
     HEADING_FONT_SIZE,
     HOSTILE_FIRE_MESSAGE,
     LASER_SAMPLE_STEP,
@@ -215,20 +221,12 @@ from superasteroids.constants import (
     LEVEL_ASTEROID_COUNT_INCREMENT,
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
-    MINE_BURST_ANGLES,
-    MINE_BURST_PROJECTILE_DISTANCE,
     MINE_FRIENDLY_FIRE_MESSAGE,
-    MINE_LEVEL_SPECS,
-    MISSILE_SELF_IMMUNE_POWER,
     PLAYER_MAX_SPEED,
     PLAYER_RADIUS,
-    POWERUP_DROP_CHANCES,
     POWERUP_INTERVAL,
     UFO_DAMAGE_HEAVY,
     UFO_DAMAGE_STANDARD,
-    UFO_DROP_COUNT_RANGE,
-    UFO_DROP_POWERUP_CHANCE,
-    UFO_DROP_SPREAD_RADIUS,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
     UFO_MAX_INTERVAL,
@@ -236,28 +234,23 @@ from superasteroids.constants import (
 )
 from superasteroids.hud import HudData, WeaponSlotStatus, draw_game_hud
 from superasteroids.position_utils import shortest_delta, torus_distance, wrap_around
-from superasteroids.score import ScoreTracker
 from superasteroids.sound import (
-    SFX_ASTEROID_DESTROYED,
-    SFX_ASTEROID_SPLIT,
     SFX_CANNON_BY_LEVEL,
     SFX_GRAVITY_WELL_ACTIVATED,
     SFX_GRAVITY_WELL_COLLAPSED,
     SFX_LASER_BY_LEVEL,
     SFX_MINE_ACTIVATED,
-    SFX_MINE_DETONATE,
     SFX_MINE_PULSE,
     SFX_MISSILE_LAUNCH,
     SFX_POWERUP_COLLECTED,
-    SFX_POWERUP_DESTROYED,
     SFX_POWERUP_SPAWN,
     SFX_SHIELD_ACTIVATED,
     SFX_SHIELD_RAM,
     SFX_THRUSTERS,
     SFX_UFO,
-    SFX_UFO_DESTROYED,
 )
 from superasteroids.states.base import GameModeState
+from superasteroids.states.field import GameField
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES)
@@ -330,6 +323,35 @@ def _claim_nearest_free(ranked: list, claimed: set):
     return None
 
 
+class _WorldView:
+    """One name of the game state's world, stored on its ``GameField``.
+
+    ``GameField`` (``states/field.py``) owns the eleven object lists, the
+    craft, the arsenal, the score and the level - the shared world the verb
+    docstrings talk about. Those same names stay readable AND writable on the
+    state for two reasons that are both load-bearing: the collision passes that
+    used to own them are still in this file (they leave one module at a time),
+    and the suite is deliberately white-box - ``tests/conftest.py`` resets the
+    world by ASSIGNING fresh lists to these very names, and hundreds of
+    assertions read them back. A read-only view would break both, so the seam
+    writes as well as reads while the field stays the one owner of the data.
+
+    Every pass that moves to the field takes its share of these names with it,
+    and each seam retires with the test file that last leaned on it.
+    """
+
+    def __init__(self, field_name: str):
+        self._field_name = field_name
+
+    def __get__(self, state, owner=None):
+        if state is None:
+            return self  # read on the class itself: hand back the descriptor
+        return getattr(state._field, self._field_name)
+
+    def __set__(self, state, value) -> None:
+        setattr(state._field, self._field_name, value)
+
+
 class GameState(GameModeState):
 
     LEVEL_1 = 1
@@ -338,44 +360,25 @@ class GameState(GameModeState):
 
     def __init__(self, app):
         super().__init__(app)
-        self.level = self.LEVEL_1
         # Asteroids to spawn for the CURRENT level. Level 1 is fixed at 5;
         # each advancement rolls +1 or +2 (the spec's random growth).
         self._asteroid_count = LEVEL_1_ASTEROID_COUNT
-        self._score = ScoreTracker()
         # A brand-new game always starts with the default weapon at power 1
         # (spec: Powerups) - and owns nothing else. Weapon and power DO carry
         # over level advances, and since issue #2 an earned weapon is never
         # lost again: the arsenal keeps one slot per weapon type, and this is
         # the only arsenal a fresh game builds.
-        self._arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
-        self._projectiles: list = []
-        # Enemy shots live in a SEPARATE list: their collision rules
-        # (no score, no enemy friendly-fire, shield-blocked) differ from
-        # the player's, and two passes keep both rule sets flat.
-        self._ufo_projectiles: list = []
-        self._mines: list = []
-        self._mine_projectiles: list = []
-        # Homing missiles (the sixth weapon) ride their own list too: they
-        # are neither projectiles (no travel budget, no grace-based firing
-        # rules) nor mines (no fuse), and every pass that can shoot one down
-        # needs to see them all.
-        self._missiles: list = []
-        # Gravity wells (the fifth weapon) ride their own list, exactly like
-        # mines: the press-time cap is over live WELLS, and the objects they
-        # shove are everybody else's.
-        self._wells: list = []
-        self._powerups: list = []
-        # Fuel pods (spec: Fuel): they share the powerup icons' drift,
-        # grace, and collision matrix, so they ride in a parallel list and
-        # the collision passes below iterate both (see ``_drops``).
-        self._fuel_pods: list = []
-        self._ufos: list = []
-        # Cosmetic-only particles (explosion debris, thruster puffs). They
-        # have no collision role, so they are a simple last-in list and get
-        # swept at the same point as every other transient object
-        # (spec: Game Mode - level advancement).
-        self._particles: list = []
+        width, height = app.screen.get_size()
+        arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
+        # Everything the simulation moves, draws and destroys - the object
+        # lists, the craft, its arsenal, its score and the level - lives in ONE
+        # world object (``states/field.py``) instead of in fourteen attributes
+        # on this class. Built before anything below: the level field spawns into
+        # it, and the spawn-safe-distance rule reads the craft out of it.
+        self._field = GameField(app=app,
+                                craft=PlayerCraft(width // 2, height // 2),
+                                arsenal=arsenal,
+                                level=self.LEVEL_1)
         # The 30-second powerup counter runs ONLY in the playing phase and
         # deliberately survives level advances; a fresh game starts it at
         # full value (spec: Timers / Powerups). The 3-minute UFO counter
@@ -390,11 +393,61 @@ class GameState(GameModeState):
         # pygame's key state across focus changes; see Stage 3 notes).
         self._held_keys: set = set()
         self._space_held = False
-        width, height = app.screen.get_size()
         self._phase = self.PHASE_INTRO
         self._intro_frame = 0
-        self._craft = PlayerCraft(width // 2, height // 2)
         self._asteroids = self._spawn_level_field(width, height)
+
+    # ------------------------------------------------------- world (GameField)
+    # This state's name for each part of the world it drives. Reads AND writes
+    # land on ``self._field``; ``_WorldView`` explains why the seam exists.
+    _asteroids = _WorldView("asteroids")
+    _projectiles = _WorldView("projectiles")
+    _ufo_projectiles = _WorldView("ufo_projectiles")
+    _mines = _WorldView("mines")
+    _mine_projectiles = _WorldView("mine_projectiles")
+    _missiles = _WorldView("missiles")
+    _wells = _WorldView("wells")
+    _powerups = _WorldView("powerups")
+    _fuel_pods = _WorldView("fuel_pods")
+    _ufos = _WorldView("ufos")
+    _particles = _WorldView("particles")
+    _craft = _WorldView("craft")
+    _arsenal = _WorldView("arsenal")
+    level = _WorldView("level")
+    # ``score`` reads through but does not write through: the tracker is
+    # re-tallied only by the verbs that count an action (see GameField.score),
+    # so ``state._score = ...`` raises instead of quietly rewinding the game.
+    _score = _WorldView("score")
+
+    # ------------------------------------------------------ kernel verb seams
+    # The verbs themselves are ``GameField``'s now (that is where their rules
+    # and their idempotence guards live). These thin seams exist for the
+    # suite's white-box surface (tests/README.md, "House rules"); everything in
+    # the pipeline below calls ``self._field.<verb>`` instead.
+    def _apply_asteroid_impact(self, asteroid, score: bool,
+                               destroy_outright: bool,
+                               impact_point: tuple) -> list:
+        return self._field.apply_asteroid_impact(
+            asteroid, score, destroy_outright, impact_point)
+
+    def _powerup_drop_chance(self) -> float:
+        return self._field.powerup_drop_chance()
+
+    def _damage_ufo(self, ufo, damage: int = UFO_DAMAGE_STANDARD) -> None:
+        self._field.damage_ufo(ufo, damage)
+
+    def _destroy_ufo(self, ufo) -> None:
+        self._field.destroy_ufo(ufo)
+
+    def _detonate_mine(self, mine) -> list:
+        return self._field.detonate_mine(mine)
+
+    def _destroy_drop(self, drop) -> None:
+        self._field.destroy_drop(drop)
+
+    @property
+    def _drops(self) -> list:
+        return self._field.drops
 
     # ------------------------------------------------------------ level flow
 
@@ -426,19 +479,12 @@ class GameState(GameModeState):
         # whatever the tank already has, clamped at FUEL_MAX. (reset() does
         # NOT refill the tank - the fuel has to carry over between levels.)
         self._craft.add_fuel(FUEL_LEVEL_END_BONUS)
-        self._projectiles = []
-        self._ufo_projectiles = []
-        self._mines = []
-        self._mine_projectiles = []
-        self._missiles = []
-        self._wells = []
-        self._powerups = []
-        self._fuel_pods = []
-        self._ufos = []
-        # Cosmetic debris of the level just left behind dies with it
-        # (spec: "all explosion particles, powerup icons, thruster exhaust
-        # circles, projectiles, and enemy UFOs are removed").
-        self._particles = []
+        # Every object in play leaves with the level, cosmetic debris included -
+        # the world knows its own list of lists (spec: "all explosion
+        # particles, powerup icons, thruster exhaust circles, projectiles, and
+        # enemy UFOs are removed"), so the sweep is the field's, not a copy of
+        # it here that the next weapon would have to remember to grow.
+        self._field.clear_objects()
         # Re-arming a still-held space bar would require a fresh press on
         # re-activation anyway, so the hold state is cleared as well.
         self._space_held = False
@@ -648,7 +694,7 @@ class GameState(GameModeState):
             # resulting one-frame offset is deliberate and unperceptible.
             # Purely cosmetic: no collision, no wrap.
             self._particles.extend(spawn_thruster_puffs(self._craft))
-        elif self._arsenal.active.power() >= 5:
+        elif self._field.hand_at_power(FUEL_MAX_POWER_REGEN_POWER):
             # Max-power perk of the weapon IN HAND: passive fuel regen when
             # not thrusting. Still keyed on the drawn weapon rather than on
             # "any slot somewhere in the arsenal at level 5" (issue #2) - a
@@ -828,12 +874,12 @@ class GameState(GameModeState):
                 # by player weapons are what "Hits" count. Debris bursts
                 # from the projectile's position: the actual contact point.
                 live.remove(asteroid)
-                replacements.extend(self._apply_asteroid_impact(
+                replacements.extend(self._field.apply_asteroid_impact(
                     asteroid, score=True, destroy_outright=False,
                     impact_point=(projectile.x, projectile.y)))
                 continue
             drop = next(
-                (p for p in self._drops
+                (p for p in self._field.drops
                  if not p.in_grace
                  and projectile.hits_circle(p.x, p.y, p.radius,
                                             width, height)),
@@ -843,7 +889,7 @@ class GameState(GameModeState):
                 # The projectile consumes the icon or fuel pod (spec:
                 # Cannon / Fuel - pods share the icon's rules). No shot or
                 # hit is recorded - an impact, not an activation.
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
                 continue
             ufo = next(
                 (u for u in self._ufos
@@ -856,7 +902,7 @@ class GameState(GameModeState):
                 # a cannon shot is worth (issue #3). No "Hit" is recorded - the
                 # stat counts asteroids only - and the destruction explosion is
                 # a Stage 8 effect.
-                self._damage_ufo(ufo)
+                self._field.damage_ufo(ufo)
                 continue
             mine = next(
                 (m for m in self._mines
@@ -869,7 +915,7 @@ class GameState(GameModeState):
                 # (spec: Shrapnel Mines - contact set). The projectile is
                 # consumed; the burst shots land in the mine projectile
                 # list for the next resolution pass.
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             missile = next(
                 (m for m in self._missiles
@@ -882,7 +928,7 @@ class GameState(GameModeState):
                 # a cannon shot at ANY power level kills one and is spent on
                 # it. This is the whole reason a player who wants their
                 # missiles put back in the box switches weapons first.
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 continue
             if (projectile.can_hit_player
                     and projectile.hits_circle(self._craft.x, self._craft.y,
@@ -900,8 +946,8 @@ class GameState(GameModeState):
         wraps each sample point, and acts on the FIRST object it touches -
         it does not pass through asteroids. Any successful impact deactivates
         the beam for this activation (spec: Laser)."""
-        weapon = self._arsenal.active
-        if not isinstance(weapon, Laser) or not weapon.firing:
+        weapon = self._field.firing_effect(Laser)
+        if weapon is None:
             return
         x, y, dir_x, dir_y = weapon.beam_geometry(self._craft)
         travelled = 0.0
@@ -922,14 +968,14 @@ class GameState(GameModeState):
                 # (sx, sy) is the sample that touched the rock - the beam's
                 # true contact point.
                 self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._apply_asteroid_impact(
+                self._asteroids.extend(self._field.apply_asteroid_impact(
                     asteroid, score=True,
                     destroy_outright=weapon.destroys_on_hit(),
                     impact_point=(sx, sy)))
                 weapon.deactivate_after_hit()
                 return
             drop = next(
-                (p for p in self._drops
+                (p for p in self._field.drops
                  if not p.in_grace
                  and torus_distance(sx, sy, p.x, p.y, width, height)
                  <= p.radius),
@@ -939,7 +985,7 @@ class GameState(GameModeState):
                 # A fuel pod is a game object to the beam, just like an
                 # icon: destroyed, and the beam is spent by the hit
                 # (spec: Laser / Fuel).
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
                 weapon.deactivate_after_hit()
                 return
             mine = next(
@@ -952,7 +998,7 @@ class GameState(GameModeState):
                 # The laser detonates mines on contact (spec: Shrapnel
                 # Mines). The beam is spent by the hit, like every other
                 # target.
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 weapon.deactivate_after_hit()
                 return
             ufo = next(
@@ -967,7 +1013,7 @@ class GameState(GameModeState):
                 # the reason it bypasses an asteroid's split rules. Like every
                 # other target the beam is SPENT by the hit, kill or no kill,
                 # and no "Hit" is recorded (asteroids only).
-                self._damage_ufo(
+                self._field.damage_ufo(
                     ufo, UFO_DAMAGE_HEAVY if weapon.destroys_on_hit()
                     else UFO_DAMAGE_STANDARD)
                 weapon.deactivate_after_hit()
@@ -983,7 +1029,7 @@ class GameState(GameModeState):
                 # deactivated by the hit (spec: Homing Missiles). Last in the
                 # sampling order on purpose: a friendly rocket should never
                 # steal an impact from a rock, a hostile, or a live mine.
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 weapon.deactivate_after_hit()
                 return
 
@@ -993,44 +1039,44 @@ class GameState(GameModeState):
         Unlike the laser, it stays ACTIVE after impacts until its charge runs
         out (spec: Ramming Shield / Fuel) - which is also what lets a raised
         ring grind an armored saucer down over several frames."""
-        weapon = self._arsenal.active
-        if not isinstance(weapon, RammingShield) or not weapon.firing:
+        shield = self._field.raised_shield()
+        if shield is None:
             return
         # At most one ram per frame: each bounce DISCARDS the craft's
         # current velocity, so a second simultaneous impact would only
         # throw the first bounce away. Asteroids keep first dibs, then
         # mines, then UFOs; the rest queue for next frame.
-        if not self._shield_rams_asteroid(weapon, width, height):
-            if not self._shield_rams_mine(weapon, width, height):
-                self._shield_rams_ufo(weapon, width, height)
+        if not self._shield_rams_asteroid(shield, width, height):
+            if not self._shield_rams_mine(shield, width, height):
+                self._shield_rams_ufo(shield, width, height)
         # Icons/pods touching the ring outside their grace period are
-        # destroyed - through _destroy_drop so they get the same
+        # destroyed - through the field's destroy_drop so they get the same
         # destruction cue as every other destroy path (spec: "by any
         # means"). In-grace drops are untouched: the craft may still
         # collect them in _collect_drops() while the shield is raised.
         self._powerups = self._survive_shield_ring(
-            weapon, self._powerups, width, height)
+            shield, self._powerups, width, height)
         self._fuel_pods = self._survive_shield_ring(
-            weapon, self._fuel_pods, width, height)
+            shield, self._fuel_pods, width, height)
 
-    def _survive_shield_ring(self, weapon: RammingShield, drops: list,
+    def _survive_shield_ring(self, shield: RammingShield, drops: list,
                              width: int, height: int) -> list:
         """The drops (powerup icons and/or fuel pods) the raised ring did
         NOT shred this frame. An explicit loop rather than a comprehension
-        filter: _destroy_drop mutates the list backing each drop, which
+        filter: GameField.destroy_drop mutates the list backing each drop, which
         the loop must not race."""
         survivors = []
         for drop in drops:
             if (not drop.in_grace
                     and drop.overlaps_circle(
-                        self._craft.x, self._craft.y, weapon.shield_radius,
+                        self._craft.x, self._craft.y, shield.shield_radius,
                         width, height)):
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
             else:
                 survivors.append(drop)
         return survivors
 
-    def _shield_rams_asteroid(self, weapon: RammingShield,
+    def _shield_rams_asteroid(self, shield: RammingShield,
                               width: int, height: int) -> bool:
         """First asteroid touching the ring: impact event + bounce.
         Returns True if a ram happened (so no Ufo can ram the same frame)."""
@@ -1040,28 +1086,28 @@ class GameState(GameModeState):
             dx = shortest_delta(self._craft.x - asteroid.x, width)
             dy = shortest_delta(self._craft.y - asteroid.y, height)
             length = math.hypot(dx, dy)
-            if length <= weapon.shield_radius + asteroid.radius:
+            if length <= shield.shield_radius + asteroid.radius:
                 # Where the ring actually touches the rock: the debris
                 # bursts from the contact, not from the rock's center.
                 if length > 1e-9:
-                    impact = (self._craft.x - dx / length * weapon.shield_radius,
-                              self._craft.y - dy / length * weapon.shield_radius)
+                    impact = (self._craft.x - dx / length * shield.shield_radius,
+                              self._craft.y - dy / length * shield.shield_radius)
                 else:
                     impact = (self._craft.x, self._craft.y)  # coincident centers
                 self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._apply_asteroid_impact(
+                self._asteroids.extend(self._field.apply_asteroid_impact(
                     asteroid, score=True,
-                    destroy_outright=weapon.destroys_on_hit(),
+                    destroy_outright=shield.destroys_on_hit(),
                     impact_point=impact))
                 self._craft.bounce(
-                    dx, dy, asteroid.radius / weapon.bounce_divisor)
+                    dx, dy, asteroid.radius / shield.bounce_divisor)
                 # sfx/README.md: shield_ram is the asteroid-ram cue (a UFO
                 # ram has its own ufo_destroyed cue and no ram cue).
                 self.app.sound.play(SFX_SHIELD_RAM)
                 return True
         return False
 
-    def _shield_rams_ufo(self, weapon: RammingShield,
+    def _shield_rams_ufo(self, shield: RammingShield,
                           width: int, height: int) -> None:
         """First saucer touching the ring: takes armor damage (issue #3 - the
         spec's "instantly destroyed at ANY power level" is only true of a
@@ -1072,34 +1118,34 @@ class GameState(GameModeState):
         for ufo in self._ufos:
             dx = shortest_delta(self._craft.x - ufo.x, width)
             dy = shortest_delta(self._craft.y - ufo.y, height)
-            if math.hypot(dx, dy) <= weapon.shield_radius + ufo.radius:
+            if math.hypot(dx, dy) <= shield.shield_radius + ufo.radius:
                 # The ring grinds a saucer down one ram at a time (issue #3);
                 # power 3+ hits twice as hard, same rule as the beam. The
                 # BOUNCE happens whether or not the saucer dies - the player
                 # is still inside its bounding circle, and a ring that let
                 # one live saucer keep touching the hull would be a lie about
                 # what the shield protects.
-                self._damage_ufo(
-                    ufo, UFO_DAMAGE_HEAVY if weapon.destroys_on_hit()
+                self._field.damage_ufo(
+                    ufo, UFO_DAMAGE_HEAVY if shield.destroys_on_hit()
                     else UFO_DAMAGE_STANDARD)
                 self._craft.bounce(
-                    dx, dy, ufo.radius / weapon.bounce_divisor)
+                    dx, dy, ufo.radius / shield.bounce_divisor)
                 return
 
-    def _shield_rams_mine(self, weapon: RammingShield,
+    def _shield_rams_mine(self, shield: RammingShield,
                           width: int, height: int) -> bool:
         """First mine touching the ring: detonated + bounce. Returns True
         if a ram happened (so no UFO can ram the same frame). The mine's
         own 12 px radius feeds the bounce formula. The detonation cue
-        (SFX_MINE_DETONATE) plays from _detonate_mine; no separate ram cue
+        (SFX_MINE_DETONATE) plays from GameField.detonate_mine; no separate ram cue
         is used (same pattern as the UFO ram)."""
         for mine in list(self._mines):
             dx = shortest_delta(self._craft.x - mine.x, width)
             dy = shortest_delta(self._craft.y - mine.y, height)
-            if math.hypot(dx, dy) <= weapon.shield_radius + mine.radius:
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+            if math.hypot(dx, dy) <= shield.shield_radius + mine.radius:
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 self._craft.bounce(
-                    dx, dy, mine.radius / weapon.bounce_divisor)
+                    dx, dy, mine.radius / shield.bounce_divisor)
                 return True
         return False
 
@@ -1179,10 +1225,8 @@ class GameState(GameModeState):
         fuel check in this pass: gating an impact on a dry tank would be a
         live missile's warhead quietly going on strike.
         """
-        weapon = self._arsenal.active
-        shield_up = (isinstance(weapon, RammingShield)
-                     and weapon.firing)
-        owner_immune = self._craft_is_immune_to_own_missiles()
+        shield = self._field.raised_shield()
+        owner_immune = self._field.craft_is_immune_to_own_missiles()
         for missile in list(self._missiles):
             asteroid = next(
                 (a for a in self._asteroids
@@ -1192,10 +1236,10 @@ class GameState(GameModeState):
             if asteroid is not None:
                 # Debris bursts from the missile's own position: the contact.
                 self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._apply_asteroid_impact(
+                self._asteroids.extend(self._field.apply_asteroid_impact(
                     asteroid, score=True, destroy_outright=True,
                     impact_point=(missile.x, missile.y)))
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 continue
             ufo = next(
                 (u for u in self._ufos
@@ -1208,11 +1252,11 @@ class GameState(GameModeState):
                 # A tough saucer survives the rocket and the missile is spent
                 # on it - the mutual trade the player paid the fuel for. No
                 # "Hit" either way (the stat counts asteroids only).
-                self._damage_ufo(ufo, UFO_DAMAGE_HEAVY)
-                self._destroy_missile(missile)
+                self._field.damage_ufo(ufo, UFO_DAMAGE_HEAVY)
+                self._field.destroy_missile(missile)
                 continue
             drop = next(
-                (p for p in self._drops
+                (p for p in self._field.drops
                  if not p.in_grace
                  and missile.touching(p.x, p.y, p.radius, width, height)),
                 None,
@@ -1220,17 +1264,17 @@ class GameState(GameModeState):
             if drop is not None:
                 # Out of grace only: a fresh icon is still immortal, and the
                 # missile flies on through it looking for a real target.
-                self._destroy_drop(drop)
-                self._destroy_missile(missile)
+                self._field.destroy_drop(drop)
+                self._field.destroy_missile(missile)
                 continue
-            if (shield_up
+            if (shield
                     and missile.touching(self._craft.x, self._craft.y,
-                                         weapon.shield_radius,
+                                         shield.shield_radius,
                                          width, height)):
                 # The player's own ring shoots it down at any power level.
                 # Nothing bounces: a rocket arrives, it does not ram, and the
                 # shield is the one thing in this pass that is never consumed.
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 continue
             if (not missile.in_grace
                     and not owner_immune
@@ -1239,75 +1283,7 @@ class GameState(GameModeState):
                 self.app.to_game_over(FRIENDLY_FIRE_MESSAGE)
                 return False
         return True
-
-    def _destroy_missile(self, missile) -> None:
-        """Remove a missile from play regardless of the cause (its own
-        impact, the player's cannon/laser/shield/mine blast, an enemy bullet,
-        or a gravity well's core).
-
-        Deliberately silent: sfx/README.md has no "shot-down missile" cue, and
-        inventing one would put a sample in the pack that its own README
-        cannot explain. It does scatter light-gray wreckage (the same
-        grayscale burst a small asteroid uses, scaled to the missile's 10 px
-        bounding circle) so an interception is at least visible. The
-        ValueError guard matters for the usual reason: several passes can
-        reach the same missile in one frame, and the debris must appear once.
-        """
-        try:
-            self._missiles.remove(missile)
-        except ValueError:
-            return  # already blown up this frame
-        self._particles.extend(spawn_destruction_explosion(
-            missile.x, missile.y, missile.radius))
-
-    def _craft_is_immune_to_own_missiles(self) -> bool:
-        """The power-5 perk of the sixth weapon: the player's own missiles
-        pass through the ship harmlessly. Keyed on the weapon IN HAND, exactly
-        like the mine and gravity-well level-5 perks - drawing a different
-        weapon hands the old missiles their teeth back (issue #2 did not
-        change what the perk costs, only how easily you can put it down).
-        """
-        weapon = self._arsenal.active
-        return (isinstance(weapon, HomingMissiles)
-                and weapon.power() >= MISSILE_SELF_IMMUNE_POWER)
-
     # ---------------------------------------------------------------- mines
-
-    def _detonate_mine(self, mine) -> list:
-        """Detonate a mine: remove it from play, play the SFX, add the
-        100-particle brown explosion. Returns the 8-way burst projectiles
-        (the caller appends them to ``self._mine_projectiles``).
-
-        The ValueError guard matters: several detonation paths (player
-        projectile, laser, shield, contact, fuse) can all target the same
-        mine in one frame - the SFX and explosion each fire exactly once.
-        """
-        try:
-            self._mines.remove(mine)
-        except ValueError:
-            return []  # already detonated this frame
-        self.app.sound.play(SFX_MINE_DETONATE)
-        self._particles.extend(spawn_mine_detonation(mine.x, mine.y))
-        return self._mine_burst_projectiles(mine)
-
-    def _mine_burst_projectiles(self, mine) -> list:
-        """The 8-way burst: ``CannonProjectile`` instances seeded at the
-        mine's position with velocity = mine velocity plus the burst speed
-        along each of the 8 compass angles. The spec is the mine's OWN
-        power level (fixed at launch), not the current weapon."""
-        _cap, size, speed, color = MINE_LEVEL_SPECS[mine.power_level - 1]
-        projectiles = []
-        for angle_deg in MINE_BURST_ANGLES:
-            rad = math.radians(angle_deg)
-            projectiles.append(CannonProjectile(
-                x=mine.x, y=mine.y,
-                vx=mine.vx + speed * math.cos(rad),
-                vy=mine.vy + speed * math.sin(rad),
-                size=size, color=color,
-                distance_limit=MINE_BURST_PROJECTILE_DISTANCE,
-                grace_frames=0,  # no grace (spec: burst shots travel instantly)
-            ))
-        return projectiles
 
     def _resolve_mine_interactions(self, width: int, height: int) -> bool:
         """Contact detonations, proximity activations, and fuse expiries
@@ -1327,9 +1303,7 @@ class GameState(GameModeState):
           - Homing missile: consumed along with the mine (spec: Homing
             Missiles puts mines on the list of things that shoot one down)
         """
-        weapon = self._arsenal.active
-        shield_up = (isinstance(weapon, RammingShield)
-                     and weapon.firing)
+        shield = self._field.raised_shield()
         for mine in list(self._mines):
             if mine not in self._mines:
                 continue  # already detonated by an earlier pass this frame
@@ -1342,19 +1316,19 @@ class GameState(GameModeState):
             if ufo is not None:
                 # A mine blast is worth one armor point; the mine detonates
                 # whether or not the saucer walks away from it.
-                self._damage_ufo(ufo)
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._field.damage_ufo(ufo)
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             # Craft (the ONLY object immune to contact during grace)
             if not mine.in_grace and mine.touching(
                     self._craft.x, self._craft.y, PLAYER_RADIUS,
                     width, height):
-                self._mine_projectiles.extend(self._detonate_mine(mine))
-                if shield_up:
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
+                if shield:
                     dx = shortest_delta(self._craft.x - mine.x, width)
                     dy = shortest_delta(self._craft.y - mine.y, height)
                     self._craft.bounce(
-                        dx, dy, mine.radius / weapon.bounce_divisor)
+                        dx, dy, mine.radius / shield.bounce_divisor)
                 else:
                     self.app.to_game_over(MINE_FRIENDLY_FIRE_MESSAGE)
                     return False
@@ -1368,7 +1342,7 @@ class GameState(GameModeState):
             )
             if proj is not None:
                 self._projectiles.remove(proj)
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             # UFO projectiles
             ufo_proj = next(
@@ -1379,7 +1353,7 @@ class GameState(GameModeState):
             )
             if ufo_proj is not None:
                 self._ufo_projectiles.remove(ufo_proj)
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             # Mine projectiles (burst shots from other mines)
             mine_proj = next(
@@ -1390,7 +1364,7 @@ class GameState(GameModeState):
             )
             if mine_proj is not None:
                 self._mine_projectiles.remove(mine_proj)
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             # Homing missiles (contact detonates the mine AND the missile)
             missile = next(
@@ -1399,8 +1373,8 @@ class GameState(GameModeState):
                 None,
             )
             if missile is not None:
-                self._mine_projectiles.extend(self._detonate_mine(mine))
-                self._destroy_missile(missile)
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
+                self._field.destroy_missile(missile)
                 continue
             # Asteroids (contact detonates the mine; the rock continues)
             asteroid = next(
@@ -1410,12 +1384,12 @@ class GameState(GameModeState):
                 None,
             )
             if asteroid is not None:
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
 
             # -- Fuse expiry: activated mine whose countdown hit 0 --
             if mine.activated and mine.detonation_timer <= 0:
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
 
             # -- Proximity activation: 150px, latching, once per mine --
@@ -1425,7 +1399,6 @@ class GameState(GameModeState):
                     mine.activate()
                     self.app.sound.play(SFX_MINE_ACTIVATED)
         return True
-
     def _mine_in_activation_range(self, mine, width: int,
                                   height: int) -> bool:
         """True if any object in the activation set is within the mine's
@@ -1443,15 +1416,9 @@ class GameState(GameModeState):
             if mine.within_activation_radius(
                     asteroid.x, asteroid.y, asteroid.radius, width, height):
                 return True
-        for proj in self._projectiles:
-            if mine.within_activation_radius(
-                    proj.x, proj.y, proj.half_size, width, height):
-                return True
-        for proj in self._ufo_projectiles:
-            if mine.within_activation_radius(
-                    proj.x, proj.y, proj.half_size, width, height):
-                return True
-        for proj in self._mine_projectiles:
+        # Every slug in flight, whichever pass owns the list it came from: the
+        # mine's fuse does not care who fired it (spec: Shrapnel Mines).
+        for proj in self._field.all_projectiles:
             if mine.within_activation_radius(
                     proj.x, proj.y, proj.half_size, width, height):
                 return True
@@ -1476,11 +1443,8 @@ class GameState(GameModeState):
         yet moved, and extending ``self._mine_projectiles`` mid-iteration
         would corrupt the ``survivors`` assignment).
         """
-        weapon = self._arsenal.active
-        shield_up = (isinstance(weapon, RammingShield)
-                     and weapon.firing)
-        mine_immune = (isinstance(weapon, ShrapnelMines)
-                       and weapon.power() >= 5)
+        shield = self._field.raised_shield()
+        mine_immune = self._field.craft_is_immune_to_own_mine_blasts()
         live = list(self._asteroids)
         replacements: list = []
         survivors: list = []
@@ -1494,12 +1458,12 @@ class GameState(GameModeState):
             )
             if asteroid is not None:
                 live.remove(asteroid)
-                replacements.extend(self._apply_asteroid_impact(
+                replacements.extend(self._field.apply_asteroid_impact(
                     asteroid, score=True, destroy_outright=False,
                     impact_point=(projectile.x, projectile.y)))
                 continue
             drop = next(
-                (p for p in self._drops
+                (p for p in self._field.drops
                  if not p.in_grace
                  and projectile.hits_circle(p.x, p.y, p.radius,
                                             width, height)),
@@ -1508,7 +1472,7 @@ class GameState(GameModeState):
             if drop is not None:
                 # Burst shots shred icons and fuel pods exactly as player
                 # projectiles do (spec: Fuel - same rules as icons).
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
                 continue
             ufo = next(
                 (u for u in self._ufos
@@ -1518,7 +1482,7 @@ class GameState(GameModeState):
             )
             if ufo is not None:
                 # Shrapnel chips armor like any other slug; the shot is spent.
-                self._damage_ufo(ufo)
+                self._field.damage_ufo(ufo)
                 continue
             mine = next(
                 (m for m in self._mines
@@ -1527,7 +1491,7 @@ class GameState(GameModeState):
                 None,
             )
             if mine is not None:
-                new_bursts.extend(self._detonate_mine(mine))
+                new_bursts.extend(self._field.detonate_mine(mine))
                 continue
             missile = next(
                 (m for m in self._missiles
@@ -1538,11 +1502,11 @@ class GameState(GameModeState):
             if missile is not None:
                 # A mine's shrapnel shoots a missile down and the shrapnel is
                 # spent on it (spec: Homing Missiles).
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 continue
-            if shield_up and projectile.hits_circle(
+            if shield and projectile.hits_circle(
                     self._craft.x, self._craft.y,
-                    weapon.shield_radius, width, height):
+                    shield.shield_radius, width, height):
                 continue  # absorbed by the raised shield
             if mine_immune and projectile.hits_circle(
                     self._craft.x, self._craft.y,
@@ -1557,7 +1521,6 @@ class GameState(GameModeState):
         self._mine_projectiles = survivors + new_bursts
         self._asteroids = live + replacements
         return True
-
     # ----------------------------------------------------------- gravity wells
 
     def _apply_gravity_well_pull(self, width: int, height: int) -> None:
@@ -1620,7 +1583,7 @@ class GameState(GameModeState):
         The crush cores still all count - standing between two wells is still
         lethal, it just does not vacuum you in.
         """
-        if self._craft_is_immune_to_own_wells():
+        if self._field.craft_is_immune_to_own_wells():
             return  # the power-5 perk: a caster's own wells let them alone
         nearest = None
         nearest_distance = None
@@ -1647,18 +1610,6 @@ class GameState(GameModeState):
         dvx, dvy = well.pull_toward(target.x, target.y, width, height)
         _add_velocity_and_clamp(target, dvx, dvy, max_speed)
 
-    def _craft_is_immune_to_own_wells(self) -> bool:
-        """The power-5 perk of the fifth weapon: a level-5 well no longer
-        reaches the ship that cast it.
-
-        Keyed on the weapon IN HAND, exactly like the mine weapon's level-5
-        immunity to its own burst shots - drawing a different weapon hands the
-        old singularity its teeth back.
-        """
-        weapon = self._arsenal.active
-        return (isinstance(weapon, GravityWells)
-                and weapon.power() >= GRAVITY_WELL_SELF_IMMUNE_POWER)
-
     def _resolve_gravity_well_contacts(self, width: int,
                                        height: int) -> bool:
         """Crush-core arbitration, then the collapse of every expired well.
@@ -1678,15 +1629,13 @@ class GameState(GameModeState):
           - homing missile: shot down - the event horizon swallows it and the
             well is unaffected (spec: Homing Missiles).
         """
-        weapon = self._arsenal.active
-        shield_up = (isinstance(weapon, RammingShield)
-                     and weapon.firing)
-        self_immune = self._craft_is_immune_to_own_wells()
+        shield = self._field.raised_shield()
+        self_immune = self._field.craft_is_immune_to_own_wells()
         for well in list(self._wells):
             if (not self_immune
                     and well.touching(self._craft.x, self._craft.y,
                                       PLAYER_RADIUS, width, height)):
-                if shield_up:
+                if shield:
                     # The ring holds (spec: nothing penetrates it) and the
                     # craft is thrown off the core with the usual bounce
                     # rules, the well's core radius standing in for the
@@ -1695,7 +1644,7 @@ class GameState(GameModeState):
                     dy = shortest_delta(self._craft.y - well.y, height)
                     self._craft.bounce(
                         dx, dy,
-                        well.core_radius / weapon.bounce_divisor)
+                        well.core_radius / shield.bounce_divisor)
                 else:
                     self.app.to_game_over(GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE)
                     return False
@@ -1703,7 +1652,7 @@ class GameState(GameModeState):
                 if well.touching(asteroid.x, asteroid.y, asteroid.radius,
                                  width, height):
                     self._asteroids.remove(asteroid)
-                    self._asteroids.extend(self._apply_asteroid_impact(
+                    self._asteroids.extend(self._field.apply_asteroid_impact(
                         asteroid, score=True, destroy_outright=True,
                         impact_point=(well.x, well.y)))
             for ufo in list(self._ufos):
@@ -1711,12 +1660,12 @@ class GameState(GameModeState):
                     # NOT damage: the core consumes anything that reaches it,
                     # armor and all. Issue #3's armor is a WEAPON-damage model,
                     # so this stays the one destruction path that calls
-                    # _destroy_ufo directly (everything else goes through
-                    # _damage_ufo).
-                    self._destroy_ufo(ufo)
+                    # GameField.destroy_ufo directly (everything else goes
+                    # through GameField.damage_ufo).
+                    self._field.destroy_ufo(ufo)
             for mine in list(self._mines):
                 if well.touching(mine.x, mine.y, mine.radius, width, height):
-                    self._mine_projectiles.extend(self._detonate_mine(mine))
+                    self._mine_projectiles.extend(self._field.detonate_mine(mine))
             for missile in list(self._missiles):
                 if well.touching(missile.x, missile.y, missile.radius,
                                  width, height):
@@ -1724,11 +1673,10 @@ class GameState(GameModeState):
                     # unaffected (spec: Homing Missiles) - the one shoot-down
                     # in the game the player cannot argue with, since they
                     # cannot shoot the well back.
-                    self._destroy_missile(missile)
+                    self._field.destroy_missile(missile)
             if well.expired:
                 self._collapse_gravity_well(well, width, height)
         return True
-
     def _collapse_gravity_well(self, well, width: int, height: int) -> None:
         """A well's lifetime runs out: it flashes, bursts its own color
         outward, and evicts everything still inside the field.
@@ -1792,9 +1740,7 @@ class GameState(GameModeState):
         things landing on the shield). Enemy projectiles pass through
         enemy UFOs: no friendly fire among hostiles (spec).
         """
-        weapon = self._arsenal.active
-        shield_up = (isinstance(weapon, RammingShield)
-                     and weapon.firing)
+        shield = self._field.raised_shield()
         live = list(self._asteroids)
         replacements: list = []
         survivors: list = []
@@ -1809,19 +1755,19 @@ class GameState(GameModeState):
                 # Same impact event as player weapons, but no "Hit": the
                 # stat counts asteroids destroyed by PLAYER weapons only.
                 live.remove(asteroid)
-                replacements.extend(self._apply_asteroid_impact(
+                replacements.extend(self._field.apply_asteroid_impact(
                     asteroid, score=False, destroy_outright=False,
                     impact_point=(projectile.x, projectile.y)))
                 continue
             drop = next(
-                (p for p in self._drops
+                (p for p in self._field.drops
                  if not p.in_grace
                  and projectile.hits_circle(p.x, p.y, p.radius,
                                              width, height)),
                 None,
             )
             if drop is not None:
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
                 continue
             mine = next(
                 (m for m in self._mines
@@ -1832,7 +1778,7 @@ class GameState(GameModeState):
             if mine is not None:
                 # A UFO projectile touching a mine detonates it
                 # (spec: Shrapnel Mines - contact set).
-                self._mine_projectiles.extend(self._detonate_mine(mine))
+                self._mine_projectiles.extend(self._field.detonate_mine(mine))
                 continue
             missile = next(
                 (m for m in self._missiles
@@ -1844,10 +1790,10 @@ class GameState(GameModeState):
                 # Hostile fire shoots missiles down on contact (spec: Homing
                 # Missiles) - the saucer's bullet is consumed with it, the
                 # same mutual kill every other shoot-down in this file pays.
-                self._destroy_missile(missile)
+                self._field.destroy_missile(missile)
                 continue
-            if shield_up and projectile.hits_circle(
-                    self._craft.x, self._craft.y, weapon.shield_radius,
+            if shield and projectile.hits_circle(
+                    self._craft.x, self._craft.y, shield.shield_radius,
                     width, height):
                 continue  # absorbed by the raised shield (spec)
             if projectile.hits_circle(self._craft.x, self._craft.y,
@@ -1859,71 +1805,6 @@ class GameState(GameModeState):
         self._ufo_projectiles = survivors
         self._asteroids = live + replacements
         return True
-
-    def _damage_ufo(self, ufo, damage: int = UFO_DAMAGE_STANDARD) -> None:
-        """Apply weapon damage to a saucer's armor (issue #3).
-
-        The saucer answers for its own armor (entities/ufo.py); this is where
-        the frame decides whether that answer was a kill, because the
-        explosion, the cue and the payout belong to the world, not to the
-        victim. Every hostile hit in the game comes through here EXCEPT a
-        gravity well's crush, which consumes the saucer outright.
-        """
-        if ufo.hit(damage):
-            self._destroy_ufo(ufo)
-
-    def _destroy_ufo(self, ufo) -> None:
-        """Remove a UFO from play regardless of the cause (a depleted armor
-        bar, or a gravity well's core). The ValueError guard matters: several
-        player weapons (or the shield) can target the same UFO in one frame -
-        the destruction SFX, the 100-particle light red explosion and the
-        payout each fire exactly once, on the removal that actually happens.
-        """
-        try:
-            self._ufos.remove(ufo)
-        except ValueError:
-            return  # already shredded by another hit this frame
-        self.app.sound.play(SFX_UFO_DESTROYED)
-        self._particles.extend(spawn_ufo_explosion(ufo.x, ufo.y))
-        self._spawn_ufo_rewards(ufo.x, ufo.y)
-
-    def _spawn_ufo_rewards(self, x: float, y: float) -> None:
-        """A downed saucer pops UFO_DROP_COUNT_RANGE drops (issue #3), each
-        slot independently a powerup icon or a fuel pod.
-
-        These are a GUARANTEED payout, not one of the asteroid event's
-        level-based chance rolls: a saucer that now takes up to eight hits has
-        to pay for the trouble, and a player who finally kills one should find
-        the field richer, not merely relieved.
-
-        The drops go on a ring around the wreck (see UFO_DROP_SPREAD_RADIUS)
-        rather than all on its center, and every one of them is born with the
-        normal POWERUP_GRACE - which does NOT protect it from another saucer
-        parked on the wreck, since the steal pass ignores grace by design.
-        Parking a hostile on a fresh kill is therefore a real (and
-        self-inflicted) way to lose the payout.
-        """
-        width, height = self.app.screen.get_size()
-        count = random.randint(*UFO_DROP_COUNT_RANGE)
-        # One random bearing for the whole burst, then evenly spaced: three
-        # drops thrown at independent random angles could land on top of each
-        # other, which is the stacking this ring exists to avoid.
-        first_bearing = random.uniform(0.0, 2.0 * math.pi)
-        for index in range(count):
-            bearing = first_bearing + index * (2.0 * math.pi / count)
-            drop_x, drop_y = wrap_around(
-                x + math.cos(bearing) * UFO_DROP_SPREAD_RADIUS,
-                y + math.sin(bearing) * UFO_DROP_SPREAD_RADIUS,
-                0.0, width, height)
-            if random.random() < UFO_DROP_POWERUP_CHANCE:
-                self._powerups.append(spawn_drop_powerup(drop_x, drop_y))
-            else:
-                self._fuel_pods.append(spawn_fuel_pod(drop_x, drop_y))
-            # sfx/README defines the spawn cue per appearance, and the
-            # asteroid event plays it per drop - same rule here, so a triple
-            # payout really does sound like one.
-            self.app.sound.play(SFX_POWERUP_SPAWN)
-
     def _resolve_ufo_drop_steals(self, width: int, height: int) -> None:
         """A UFO "steals" a powerup icon or fuel pod on contact: the drop
         is removed from play, the UFO is UNaffected (no split, no damage,
@@ -1931,64 +1812,14 @@ class GameState(GameModeState):
         works even during the drop's grace period (spec: Enemy UFOs /
         Fuel - pods share the icons' rules)."""
         for ufo in self._ufos:
-            # _drops is a fresh concatenation, so _destroy_drop mutating
+            # field.drops is a fresh concatenation, so destroy_drop mutating
             # either backing list is safe mid-iteration.
-            for drop in self._drops:
+            for drop in self._field.drops:
                 if (torus_distance(ufo.x, ufo.y, drop.x, drop.y,
                                    width, height)
                         <= ufo.radius + drop.radius):
-                    self._destroy_drop(drop)
+                    self._field.destroy_drop(drop)
 
-    # ------------------------------------------------------- asteroid impacts
-
-    def _apply_asteroid_impact(self, asteroid, score: bool,
-                               destroy_outright: bool,
-                               impact_point: tuple) -> list:
-        """Resolve one asteroid being hit. Returns its replacement children.
-
-        ``score`` records a player "Hit" - player weapons only (spec:
-        Scoring; powerup impacts and UFO-projectile impacts pass False).
-        ``destroy_outright`` (laser/shield power 3) skips the split rules
-        entirely. ``impact_point`` is the contact point the debris bursts
-        from - the spec wants particles to "spread out from the point where
-        the collision occurred", not from the rock's center. (The powerup
-        drop, if the roll succeeds, still spawns at the rock's own
-        position: the rock "has" it, whatever touched it.) EVERY split and
-        destruction event rolls the level-based powerup drop chance
-        (spec: Powerups) AND the flat fuel pod drop chance (spec: Fuel) -
-        and plays the spawn cue, whoever (or whatever) delivered the hit,
-        since the sfx README defines those sounds by the EVENT (a spawn /
-        a split / a destruction), not the cause.
-        """
-        if score:
-            self._score.record_hit()
-        if destroy_outright or asteroid.radius < ASTEROID_MIN_RADIUS_FOR_SPLIT:
-            children: list = []
-            self.app.sound.play(SFX_ASTEROID_DESTROYED)
-            # Monochrome wreckage: radius * 3 gray particles, 128-255.
-            self._particles.extend(spawn_destruction_explosion(
-                impact_point[0], impact_point[1], asteroid.radius))
-        else:
-            children = asteroid.split()
-            self.app.sound.play(SFX_ASTEROID_SPLIT)
-            # Colorful debris: one random yellow/red/orange per particle.
-            self._particles.extend(spawn_split_explosion(
-                impact_point[0], impact_point[1], asteroid.radius))
-        if random.random() < self._powerup_drop_chance():
-            self._powerups.append(spawn_drop_powerup(asteroid.x, asteroid.y))
-            self.app.sound.play(SFX_POWERUP_SPAWN)
-        if random.random() < FUEL_POD_DROP_CHANCE:
-            # Independent of the powerup roll: a single event CAN release
-            # both (spec: Fuel - its own 2% on every event). The spawn cue
-            # covers pods too (sfx/README: "powerup icon or fuel pod").
-            self._fuel_pods.append(spawn_fuel_pod(asteroid.x, asteroid.y))
-            self.app.sound.play(SFX_POWERUP_SPAWN)
-        return children
-
-    def _powerup_drop_chance(self) -> float:
-        # 8/6/4/2% on levels 1-4, then 1% forever (spec: Powerups).
-        return POWERUP_DROP_CHANCES[
-            min(self.level, len(POWERUP_DROP_CHANCES)) - 1]
 
     # ------------------------------------------------------------- craft fate
 
@@ -2001,8 +1832,7 @@ class GameState(GameModeState):
         the fatal-contact checks are skipped for that frame (and hostile
         bullets were stopped at the shield in step 4).
         """
-        weapon = self._arsenal.active
-        if isinstance(weapon, RammingShield) and weapon.firing:
+        if self._field.raised_shield() is not None:
             return False
         if any(player_hits_asteroid(self._craft, a, width, height)
                for a in self._asteroids):
@@ -2016,7 +1846,6 @@ class GameState(GameModeState):
             self.app.to_game_over()
             return True
         return False
-
     # -------------------------------------------------------------- powerups
 
     def _collect_drops(self, width: int, height: int) -> None:
@@ -2062,7 +1891,7 @@ class GameState(GameModeState):
         consumed_drops: set = set()
         # Rock id -> the drop position that hit it (the debris origin).
         impacted_rocks: dict = {}
-        for drop in self._drops:
+        for drop in self._field.drops:
             if drop.in_grace:
                 continue
             for asteroid in self._asteroids:
@@ -2073,46 +1902,20 @@ class GameState(GameModeState):
                     consumed_drops.add(id(drop))
                     impacted_rocks[id(asteroid)] = (drop.x, drop.y)
                     break  # one rock per drop per frame
-        # A second FRESH snapshot: _destroy_drop mutates the backing
+        # A second FRESH snapshot: GameField.destroy_drop mutates the backing
         # lists, and the first concatenation is stale by now.
-        for drop in self._drops:
+        for drop in self._field.drops:
             if id(drop) in consumed_drops:
-                self._destroy_drop(drop)
+                self._field.destroy_drop(drop)
         # Iterate a SNAPSHOT: the loop body rebuilds self._asteroids, and
         # removing elements from a list mid-iteration would skip the rock
         # sitting right after each removed one.
         for asteroid in list(self._asteroids):
             if id(asteroid) in impacted_rocks:
                 self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._apply_asteroid_impact(
+                self._asteroids.extend(self._field.apply_asteroid_impact(
                     asteroid, score=False, destroy_outright=False,
                     impact_point=impacted_rocks[id(asteroid)]))
-
-    def _destroy_drop(self, drop) -> None:
-        """Remove a powerup icon or fuel pod from play regardless of the
-        cause (projectile, beam, shield, drifting rock, stolen by a UFO).
-        The destruction cue (sfx/README: covers both kinds) plays once, on
-        the removal that actually happens."""
-        try:
-            self._powerups.remove(drop)
-            self.app.sound.play(SFX_POWERUP_DESTROYED)
-        except ValueError:
-            pass  # not an icon - check the pod list below
-        try:
-            self._fuel_pods.remove(drop)
-            self.app.sound.play(SFX_POWERUP_DESTROYED)
-        except ValueError:
-            pass  # already consumed by another collision this frame
-
-    @property
-    def _drops(self) -> list:
-        """Every drifting drop (powerup icons + fuel pods) as ONE fresh
-        concatenation. The two kinds share drift, grace, and the whole
-        collision matrix (spec: Fuel), so the collision passes iterate this
-        view. It documents, rather than owns, the data: mutations always
-        go through the backing lists (_destroy_drop/_collect_drops/
-        _advance_level), never through this list."""
-        return self._powerups + self._fuel_pods
 
     # ----------------------------------------------------------------- view
 

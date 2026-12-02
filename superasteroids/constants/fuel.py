@@ -22,7 +22,10 @@ MISSILE_FUEL_MAX = FUEL_MAX // 2           # units, per missile at launch
 FUEL_LEVEL_END_BONUS = 120                 # added on every level advance (clamped)
 FUEL_POD_PICKUP = 60                       # added per pod collected (clamped)
 # Passive regen granted when the player holds any weapon at power level 5.
-# 5 units/second at 60 FPS = 1/12 unit per frame.
+# 5 units/second at 60 FPS = 1/12 unit per frame. The power level that unlocks
+# it is spelled out (like the three own-weapon immunity levels) so the perk
+# gate never has to compare against a bare 5.
+FUEL_MAX_POWER_REGEN_POWER = 5
 FUEL_MAX_POWER_REGEN_PER_FRAME = 5 / 60   # units/frame, capped at FUEL_MAX
 # Independent per-event roll, applied to EVERY asteroid split or
 # destruction event, whatever delivered the hit (spec: Fuel).
