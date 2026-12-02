@@ -3,6 +3,7 @@
 from superasteroids.constants.colors import BROWN, LIGHT_BLUE, RED, YELLOW
 from superasteroids.constants.gravity_wells import GRAVITY_WELL_LABEL_COLOR
 from superasteroids.constants.missiles import MISSILE_LABEL_COLOR
+from superasteroids.constants.tesla import TESLA_LABEL_COLOR
 
 POWERUP_RADIUS = 20                    # px
 POWERUP_SPEED = 2                      # px/frame drift
@@ -22,6 +23,10 @@ POWERUP_TYPES = (
     # Sixth weapon: dodger blue circle, white "H". The name matches
     # HomingMissiles.NAME, as above.
     ("Homing missiles", MISSILE_LABEL_COLOR, "H"),
+    # Seventh weapon (appended, never inserted: this tuple's order IS the
+    # slot/hotkey order). Green circle, white "T". The name matches
+    # TeslaArcs.NAME, as above.
+    ("Tesla arcs", TESLA_LABEL_COLOR, "T"),
 )
 POWERUP_COLORS = {name: color for name, color, _letter in POWERUP_TYPES}
 POWERUP_LETTERS = {name: letter for name, _color, letter in POWERUP_TYPES}

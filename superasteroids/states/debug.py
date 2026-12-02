@@ -1,6 +1,6 @@
 """The ``--debug`` cheat spawns (spec: "Debug option").
 
-``C/L/S/M/G/H`` drop a weapon icon, ``F`` a fuel pod, ``U`` a saucer. Only Game
+``C/L/S/M/G/H/T`` drop a weapon icon, ``F`` a fuel pod, ``U`` a saucer. Only Game
 Mode can honour them (every one of them needs the craft's position as its spawn
 anchor) and only with ``--debug`` on - both of those are INPUT rules, so they
 stay in ``GameState.handle_events`` while the spawns themselves live here.
@@ -12,10 +12,10 @@ ship: "debug" is not a licence to hand the player hardware sitting in their own
 lap. Both rules are the ones the honest spawners follow, and keeping them next
 to each other is what stops a cheat path from drifting away from the real one.
 
-The letters are not invented here: they are the one-letter badges of the six
-weapons (``POWERUP_TYPES``, which ``tests/test_weapon_registry.py`` pins), so
-the map below reads as weapon names and a seventh weapon has to say out loud
-that it claimed a key.
+The letters are not invented here: they are the one-letter badges of the
+seven weapons (``POWERUP_TYPES``, which ``tests/test_weapon_registry.py``
+pins), so the map below reads as weapon names and an eighth weapon has to
+say out loud that it claimed a key.
 """
 
 import random
@@ -42,6 +42,7 @@ WEAPON_ICON_KEYS = (
     (pygame.K_m, "Shrapnel mines"),
     (pygame.K_g, "Gravity wells"),
     (pygame.K_h, "Homing missiles"),
+    (pygame.K_t, "Tesla arcs"),
 )
 FUEL_POD_KEY = pygame.K_f
 SAUCER_KEY = pygame.K_u

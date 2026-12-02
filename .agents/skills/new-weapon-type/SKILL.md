@@ -5,13 +5,15 @@ description: Checklist for adding a new (seventh+) weapon type to SuperAsteroids
 
 # Adding a new weapon type
 
-This repo currently ships six weapons (Cannon, Laser, Shield, Shrapnel
-mines, Gravity wells, Homing missiles). Every one of them is stitched into
-the same ~12 touchpoints. The codebase anticipates a seventh (slot 7 /
-hotkey "7" is reserved, the HUD panel sizes itself from the weapon count,
-the registry test's docstring literally says "a seventh weapon has to show
-up here too"), so follow the grooves that already exist rather than
-inventing new ones.
+This repo ships seven weapons (Cannon, Laser, Shield, Shrapnel mines,
+Gravity wells, Homing missiles, Tesla arcs). The seventh arrived via this
+very checklist, so every step below is field-tested - including the parts
+the first draft got wrong, which are marked where they bit.
+Every weapon is stitched into the same ~12 touchpoints. Two slot/hotkey
+reservations remain (digits 8 and 9), the HUD panel sizes itself from the
+weapon count, and the registry tests treat the newest weapon as the
+template for the next, so follow the grooves that already exist rather
+than inventing new ones.
 
 Study one existing weapon end-to-end before writing anything. Good
 models by kind:
@@ -27,7 +29,13 @@ models by kind:
 ## Step 0 - Write the rules down first
 
 Before touching code, decide (and put in the design write-up, `docs/`,
-following `docs/homing_missiles.md` as a template):
+following `docs/homing_missiles.md` or the newer `docs/tesla_arcs.md`):
+
+Decide your weapon's **growth axis** too - the six existing ones already
+use: in-flight caps (cannon/mines/wells), reload cadence + salvo size
+(missiles), charge drain (laser/shield), and target budget per strike
+(tesla). A seventh growth axis needs a new press-gate test shape in step
+12; reusing an existing one saves you that.
 
 - **Press behaviour**: what one SPACE press does. Every weapon fires on
   KEYDOWN only; holding the bar does nothing except drain charged ones.
@@ -74,8 +82,9 @@ is the drop table, the slot order, and (indirectly) the hotkey order:
   cannon via the catalogue's fallback.
 - **Append at the end.** Inserting mid-table silently re-maps everyone's
   hotkeys (slot N = key N+1).
-- Badge letters C/L/S/M/G/H are claimed; pick a free one (and see step
-  7's debug key).
+- Badge letters C/L/S/M/G/H/T are claimed; pick a free one (and see step
+  7's debug key). `tests/test_weapon_hotkeys.py` pins that no debug
+  letter is ever a slot hotkey.
 
 Nothing else needed for drops to work: the powerup spawner, collection,
 UFO payouts and debug cheats all read `POWERUP_TYPES`.
@@ -120,9 +129,14 @@ follow. Then re-export the class from `weapons/__init__.py` (import +
 `__all__`) so `from superasteroids.weapons import <NewWeapon>` works for
 game.py and the tests.
 
-Hotkeys: **do nothing.** `weapons/hotkeys.py` already reserves keys 7-9
-(main row + numpad twin); slot 6 (the 7th) is key "7" automatically.
-Verify with `tests/test_weapon_hotkeys.py`.
+Hotkeys: **no production code** - `weapons/hotkeys.py` reserves digits
+8 and 9 (main row + numpad twin each), so the next weapon's key lands
+automatically. The TESTS do change though (this is where the first draft
+of this skill said "do nothing" and got a red run): `EXPECTED_SLOT_NAMES`
+grows, the "reserved digits point past the last slot" test must derive
+its slice from `WEAPON_TYPES` (a reservation that your weapon just spent
+is the design *working*, not eroding), and the docstring's key-by-key
+list gains a line.
 
 ## Step 6 - World lists (`states/field.py`)
 
@@ -135,6 +149,11 @@ If the weapon spawns a new kind of object, give it a list:
 - Add a `_WorldView` descriptor on `GameState` (`_drones =
   _WorldView("drones")`) so the kernel and the white-box tests read one
   world.
+- Add the private name to **`tests/conftest.py::WORLD_LISTS`** (missed in
+  the first draft; a silent one). The `game_state_factory` fixture clears
+  the field by assigning `[]` to exactly those names - miss yours and
+  every "GIVEN an empty field" test inherits a stale object from whatever
+  ran before it in the same session.
 - If other systems must ask "is one of mine in flight near X?", extend
   `all_projectiles` or add a fresh read-only view rather than reaching
   into lists.
@@ -181,7 +200,16 @@ enforced by `tests/test_pass_contract.py` reading the AST) is strict:
   decides who survives - e.g. mines run before enemy fire; a warhead
   pass runs before the mine fuse pass so mutual kills resolve in order),
   wire it in, and update the numbered order list in `game.py`'s module
-  docstring. Only the kernel may import a pass.
+  docstring. Inserting a step renumbers everything below it - in that
+  docstring AND in `tests/README.md`, which recites the step numbers.
+  Only the kernel may import a pass.
+- **Frame-order gotcha the first draft never imagined:** if your pass
+  splits asteroids, decide what happens when a second live object in the
+  SAME pass reaches that rock's freshly-spawned child (the tesla pass
+  claims split children into its per-frame claimed set, so one rock is
+  one strike per frame "whether directly or via its own newborn"). The
+  verbs won't save you: `apply_asteroid_impact` happily scores a hit for
+  every call, idempotence guard or not.
 - Whoever owns an object owns the kill: if your weapon's blasts can
   destroy a missile, that code lives in *your* pass, not in
   `missiles.py`.
@@ -207,7 +235,17 @@ enforced by `tests/test_pass_contract.py` reading the AST) is strict:
 Usually **zero code**: `hud.py::_weapon_slots` builds one row per arsenal
 slot from `arsenal.names`, colours come from `LABEL_COLOR`, charge bars
 from `CHARGED`/`weapon_is_charged`, panel height derives from the row
-count. Just run `tests/test_hud.py` and confirm the new row behaves.
+count.
+
+**But check the fit** - the first draft called this step free and it is
+not. `test_hud.py` pins that the panel + margins fits
+`MIN_WINDOW_HEIGHT`; at six weapons that left 6 px of slack, and the
+seventh row blew through it (this exercise's only real design decision).
+When it fails, the repo's own test docstring names the intended lever:
+weapon rows tighten (`HUD_WEAPON_ROW_SPACING`, 16 -> 14 when Tesla
+arcs landed) rather than the minimum window growing. Do NOT let yourself
+be talked into "the HUD just hides at tiny windows, who cares" - the
+regression test exists precisely because a hidden HUD is a dead game.
 
 ## Step 11 - Debug cheat (`states/debug.py`)
 
@@ -226,7 +264,10 @@ a pin that fails until every table agrees):
   is the map of every table that must grow together.
 - `tests/test_weapon_hotkeys.py`, `tests/test_weapon_arsenal.py`,
   `tests/test_debug_spawns.py`, `tests/test_hud.py` - slot order and
-  letter claims.
+  letter claims (`test_debug_spawns.py` and the HUD row tests derive from
+  `WEAPON_TYPES` and need no edits; the hotkey reservation test does).
+- `tests/conftest.py::WORLD_LISTS` - see step 6; it is a fixture list, so
+  forgetting it produces cross-test contamination, not a clean failure.
 - New files mirroring your sources (tests/README.md has the mapping):
   `tests/test_<weapon>_weapon.py`, `tests/test_<entity>.py`,
   `tests/test_game_state_<subsystem>.py` (call passes directly with
@@ -256,6 +297,28 @@ counts sound plays ("exactly once" is testable), no global random seeding.
   AGENTS.md; `test_kernel_seams.py` will find them).
 - New constants go in `constants/<domain>.py` - never as literals in a
   pass or a weapon method.
+- **A mid-reload power-up does not re-arm the reload**: the armed counter
+  is what the cast armed it to, and `boost()` neither refunds nor
+  extends. Any "cast twice at different powers" test must wait out the
+  ARMED value, not the post-boost table row (this bit the tesla tests).
+- **A blocked-press test that re-creates the in-play list per press**
+  silently measures nothing (each `on_press` appends to a fresh throwaway
+  list). Keep ONE list across the press sequence.
+- The HUD panel-vs-`MIN_WINDOW_HEIGHT` fit is a WEAPON-COUNT property,
+  not a HUD code property - see step 10.
+
+## Step 13 - Chase the counts out of the docs
+
+The repo recites its own numbers in prose, and no test audits prose. The
+seventh weapon had to correct, in one pass: `AGENTS.md` (the tree's
+"11 object lists", the "eleven object lists" rule), `states/game.py` and
+`states/field.py` docstrings (same count), `weapons/__init__.py` ("All
+six weapons"), `weapons/hotkeys.py` and `states/debug.py` docstrings (the
+key/letter lists), `tests/README.md` (the WAV count, the frame-step
+numbers, the HUD-fit numbers, and its source->test mapping table - add a
+row for each new source file), `README.md` (the user-facing weapon table
+and heading), and this very SKILL.md. Grep for `six`, `eleven`, `11`,
+and the old WAV count; the hits are your checklist.
 
 ## Verify
 

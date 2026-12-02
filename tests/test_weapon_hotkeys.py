@@ -23,21 +23,23 @@ NUMPAD = (pygame.K_KP_1, pygame.K_KP_2, pygame.K_KP_3, pygame.K_KP_4,
 # the code under test: a silent re-ordering of WEAPON_TYPES would otherwise
 # move a weapon out from under a player's finger with every test green.
 EXPECTED_SLOT_NAMES = ("Cannon", "Laser", "Shield", "Shrapnel mines",
-                       "Gravity wells", "Homing missiles")
+                       "Gravity wells", "Homing missiles", "Tesla arcs")
 
 
 class TestSlotTable:
-    def test_the_table_should_reserve_nine_slots_for_six_weapons(self):
+    def test_the_table_should_reserve_nine_slots_for_the_arsenal(self):
         # GIVEN the hotkey table, THEN it covers nine slots while the game has
-        # six weapons: digits 7-9 are claimed and empty ON PURPOSE, so a
-        # seventh weapon gets a free key instead of reassigning one that a
-        # player is already pressing:
+        # seven weapons: the spare digits are claimed and empty ON PURPOSE, so
+        # a future weapon gets a free key instead of reassigning one that a
+        # player is already pressing (key 7 started as exactly such a
+        # reservation, and the seventh weapon spending it is that design
+        # working, not eroding):
         assert len(WEAPON_SLOT_KEYS) == 9
         assert len(WEAPON_SLOT_KEYS) > len(WEAPON_TYPES)
 
     def test_the_slot_order_should_be_the_catalogue_order(self):
         # GIVEN a fresh arsenal (whose names ARE the catalogue order), THEN key
-        # "1" draws slot 0 and so on up to "6" - the order the HUD prints its
+        # "1" draws slot 0 and so on up to "7" - the order the HUD prints its
         # rows in, the order the icons drop in, and the order the player learns
         # by pressing:
         arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
@@ -53,12 +55,15 @@ class TestSlotTable:
             assert weapon_slot_for_key(main) == slot
             assert weapon_slot_for_key(numpad) == slot
 
-    def test_keys_seven_to_nine_should_be_claimed_by_no_weapon(self):
-        # GIVEN a fresh arsenal, THEN the reserved digits point PAST its last
-        # slot: the press is a harmless miss (``WeaponArsenal.slot`` answers
-        # None for an out-of-range index) rather than wrapping to a weapon:
+    def test_the_spare_digits_should_be_claimed_by_no_weapon(self):
+        # GIVEN a fresh arsenal, THEN the still-reserved digits point PAST its
+        # last slot: the press is a harmless miss (``WeaponArsenal.slot``
+        # answers None for an out-of-range index) rather than wrapping to a
+        # weapon. The slice is derived from the catalogue, so the digit the
+        # seventh weapon just claimed drops out of the check by itself:
         arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
-        for key in MAIN_ROW[6:] + NUMPAD[6:]:
+        first_spare = len(WEAPON_TYPES)
+        for key in MAIN_ROW[first_spare:] + NUMPAD[first_spare:]:
             slot = weapon_slot_for_key(key)
             assert slot is not None, "the digit must stay reserved"
             assert arsenal.slot(slot) is None
@@ -67,7 +72,7 @@ class TestSlotTable:
 
 class TestNonHotkeys:
     def test_the_debug_letters_should_not_draw_a_slot(self):
-        # GIVEN the --debug weapon keys (C/L/S/M/G/H), THEN none of them is a
+        # GIVEN the --debug weapon keys (C/L/S/M/G/H/T), THEN none of them is a
         # slot hotkey. The game state tries the slot lookup FIRST and falls
         # through to the debug catch-all, so a collision here would silently
         # trade a cheat spawn for a weapon switch:

@@ -132,8 +132,8 @@ def stub_random(monkeypatch):
 # its absence - so the two never drift apart as weapons are added.
 WORLD_LISTS = (
     "_asteroids", "_projectiles", "_ufo_projectiles", "_mines",
-    "_mine_projectiles", "_missiles", "_wells", "_powerups", "_fuel_pods",
-    "_ufos", "_particles",
+    "_mine_projectiles", "_missiles", "_wells", "_arcs", "_powerups",
+    "_fuel_pods", "_ufos", "_particles",
 )
 
 

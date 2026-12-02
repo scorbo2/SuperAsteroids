@@ -64,6 +64,9 @@ SFX_GRAVITY_WELL_COLLAPSED = "gravity_well_collapsed"
 # power-3+ salvo of two missiles is one press, one shot, one sound (and a
 # missile being shot down has no cue at all - see constants/missiles.py).
 SFX_MISSILE_LAUNCH = "missile_launch"
+# The seventh weapon's cast cue. One crack per CAST, not per struck hazard
+# - same once-per-press rule as the missile launch (spec: Tesla arcs).
+SFX_TESLA_ZAP = "tesla_zap"
 SFX_UFO = "ufo"
 SFX_UFO_DESTROYED = "ufo_destroyed"
 SFX_THRUSTERS = "thrusters"
@@ -96,6 +99,7 @@ ALL_SOUNDS = (
     SFX_GRAVITY_WELL_ACTIVATED,
     SFX_GRAVITY_WELL_COLLAPSED,
     SFX_MISSILE_LAUNCH,
+    SFX_TESLA_ZAP,
     SFX_UFO,
     SFX_UFO_DESTROYED,
     SFX_THRUSTERS,

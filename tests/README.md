@@ -43,7 +43,7 @@ Consequences worth knowing:
   `set_mode`/`flip`, because there the question is *which* mode the app asked
   for, not what it looked like.
 * `pygame.mixer.init()` succeeds against the dummy driver, so `SoundManager`
-  really loads the 25 shipped WAVs. Tests that care about *decisions* use
+  really loads the 26 shipped WAVs. Tests that care about *decisions* use
   `fakes.FakeSound`, which records a list of names (`played`, not `played_set`:
   how **many** times one event made noise is load-bearing here).
 * Full-screen requests fail under the dummy driver. `tests/test_app.py` pins the
@@ -74,6 +74,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `entities/projectile.py`                      | `test_projectile.py` |
 | `entities/mine.py`                            | `test_mine.py` |
 | `entities/gravity_well.py`                    | `test_gravity_well.py` |
+| `entities/tesla_arc.py`                       | `test_tesla_arc.py` |
 | `entities/missile.py` (+ its targeting pass)  | `test_homing_missiles.py` |
 | `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
 | `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
@@ -89,6 +90,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/passes/enemy_fire.py`                 | no file of its own yet: `resolve_hostile_shots` is driven directly by `test_game_state_ufos.py` (and one missile shoot-down in `test_homing_missiles.py`) |
 | `states/passes/drops.py`                      | no file of its own yet: the three passes are driven by `test_game_state_drops.py`, by `test_game_state_ufos.py` for the thefts, and by one collection rule each in `test_game_state_core.py` and `test_homing_missiles.py` |
 | `states/passes/craft_fate.py`                 | `test_game_state_craft_fate.py` (the rock half, and the ring standing down) plus `test_game_state_ufos.py`'s body-slam class for the saucer half |
+| `states/passes/tesla.py`                      | `test_game_state_tesla.py` |
 | `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass, and that every pass is wired into the frame order |
 | `states/game.py`'s verb seams (there are none) | `test_kernel_seams.py` - architecture guard: an empty registry, and four checks that keep it empty |
 | `tests/architecture.py` (guard plumbing)      | no tests of its own: the two guards above are its only callers, and a bug in it shows up as a guard that stops finding things |
@@ -101,26 +103,28 @@ than by line count. Everything in those files goes through the same
 costs avoided, an empty-or-seeded field, and a clock that only moves when a test
 calls `state.update()`.
 
-The world itself lives in `states/field.py` (`GameField`): the eleven object
+The world itself lives in `states/field.py` (`GameField`): the twelve object
 lists, the craft, its arsenal, its score, the seven verbs every collision pass
 shares (asteroid impacts, saucer damage and destruction, missile shoot-downs,
 mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
-(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). Seven pass modules
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). Eight pass modules
 have followed, all of them named in `update()` in the order the spec
 declares: `passes/player_weapons.py` (frame step 4's three sub-passes,
 `resolve_projectile_hits`, `resolve_laser_hits`, `resolve_shield_hits`),
+`passes/tesla.py` (`resolve_arcs` at 5 - the instant-strike shape: the bolt
+damages on the frame it lands, never by contact),
 `passes/missiles.py` (`reacquire_lost_locks` on the movement step, then
-`resolve_hits` at 5), `passes/mines.py`
-(`resolve_interactions` at 6, and `resolve_burst_hits` at 8 - the shots a
+`resolve_hits` at 6), `passes/mines.py`
+(`resolve_interactions` at 7, and `resolve_burst_hits` at 9 - the shots a
 detonation throws, not the shots the player fired), `passes/gravity_wells.py`
-(`apply_pull` at 2, `resolve_contacts` at 7), `passes/enemy_fire.py`
-(`resolve_hostile_shots`, step 9), `passes/craft_fate.py`
-(`resolve_craft_deaths`, step 10 - the hull's two remaining fatal contacts,
+(`apply_pull` at 2, `resolve_contacts` at 8), `passes/enemy_fire.py`
+(`resolve_hostile_shots`, step 10), `passes/craft_fate.py`
+(`resolve_craft_deaths`, step 11 - the hull's two remaining fatal contacts,
 deliberately last) and `passes/drops.py` (`collect_drops`,
-`resolve_asteroid_hits`, `steal_drops` for steps 11-13 - grouped by the object
+`resolve_asteroid_hits`, `steal_drops` for steps 12-14 - grouped by the object
 they retire rather than by the weapon that fires).
 
 A pass is now just a function of the field and the screen size that answers
@@ -276,9 +280,12 @@ number, read `constants/`, never `docs/`.
     200x220; `HUD_HEIGHT` no longer exists, because the weapon table is one row
     per weapon type. `hud.hud_panel_height(data)` derives the height from the
     stat lines + weapon rows + the fuel line, and the spec's "hide the HUD when
-    the window is too small" rule measures that same number. With six weapons the
-    panel is 274 px (294 with margins) against `MIN_WINDOW_HEIGHT = 300`, which
-    the row-spacing constants were tuned for. Pinned in `test_hud.py`.
+    the window is too small" rule measures that same number. With seven
+    weapons and `HUD_WEAPON_ROW_SPACING = 14` the panel is 276 px (296 with
+    margins) against `MIN_WINDOW_HEIGHT = 300`. The six-row build sat at 294
+    with 6 px of slack, and the seventh weapon spent it: the rows tightened
+    from 16 px to 14 rather than the minimum window growing. Pinned in
+    `test_hud.py` (both the fit and the one-row-per-slot growth).
 14. **A saucer is not a one-hit nuisance any more** (issue #3). The spec says
     "player weapon of any type collides with UFO: UFO is destroyed"; the code
     gives a saucer `ufo_armor_for_level(level)` armor points (1 at level 1, +1

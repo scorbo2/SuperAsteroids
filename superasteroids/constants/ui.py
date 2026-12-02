@@ -51,7 +51,14 @@ HUD_TABLE_HEADER_LINES = 1             # lines the header occupies
 HUD_FUEL_LINES = 1                     # lines the always-last fuel bar occupies
 HUD_WEAPON_FONT_SIZE = 14              # smaller than HUD_FONT_SIZE: the rows
                                        # sit tighter than the stat lines
-HUD_WEAPON_ROW_SPACING = 16            # px per weapon row
+HUD_WEAPON_ROW_SPACING = 14            # px per weapon row (16 until the
+                                       # seventh weapon: at 16 the six-row
+                                       # panel left only 6 px of slack under
+                                       # MIN_WINDOW_HEIGHT, and the seventh
+                                       # row spent it - test_hud pins that
+                                       # the arsenal survives the smallest
+                                       # window, so the rows tighten rather
+                                       # than the window growing)
 HUD_WEAPON_LABEL_WIDTH = 112           # px column for "<hotkey> <name>" (the
                                        # name shrinks to fit, never the bar)
 HUD_WEAPON_POWER_WIDTH = 18            # px column for the "L<power>" marker

@@ -19,6 +19,7 @@ caller.
   mines.py - Shrapnel mines: fuse, crosshair, and the 8-way shrapnel burst.
   gravity_wells.py - Gravity wells: placement, pull falloff and collapse.
   missiles.py - Homing missiles: airframe, fuel, guidance and per-level specs.
+  tesla.py - Tesla arcs: the chain-lightning bolt, its budget and cadence.
   powerups.py - Powerup icons: types, spawn cadence and lifetimes.
   fuel.py - Fuel pods and the fuel budget they replenish.
   ufo.py - Enemy UFOs: movement, shooting, armor, payouts, lights, spawning.
@@ -211,6 +212,15 @@ from superasteroids.constants.missiles import (
     MISSILE_SELF_GRACE,
     MISSILE_SELF_IMMUNE_POWER,
     MISSILE_WIDTH,
+)
+from superasteroids.constants.tesla import (
+    TESLA_ARC_JITTER,
+    TESLA_ARC_LIFETIME,
+    TESLA_ARC_SEGMENTS,
+    TESLA_ARC_SPLIT_BYPASS_POWER,
+    TESLA_ARC_WIDTH,
+    TESLA_LABEL_COLOR,
+    TESLA_LEVEL_SPECS,
 )
 from superasteroids.constants.powerups import (
     POWERUP_COLORS,
@@ -491,6 +501,13 @@ __all__ = [
     "STAR_BRIGHTNESS_RATE",
     "STAR_COUNT_RANGE",
     "STAR_MAX_BRIGHTNESS",
+    "TESLA_ARC_JITTER",
+    "TESLA_ARC_LIFETIME",
+    "TESLA_ARC_SEGMENTS",
+    "TESLA_ARC_SPLIT_BYPASS_POWER",
+    "TESLA_ARC_WIDTH",
+    "TESLA_LABEL_COLOR",
+    "TESLA_LEVEL_SPECS",
     "TEST_MODE_DURATION_SECONDS",
     "THRUSTER_ALPHA_DECAY_RANGE",
     "THRUSTER_BACK_SPEED_RANGE",

@@ -2,15 +2,17 @@
 
 The arsenal binds slot N to one weapon type in catalogue order, so the hotkeys
 fall straight out of ``WEAPON_TYPES``: 1 Cannon, 2 Laser, 3 Ramming shield,
-4 Shrapnel mines, 5 Gravity wells, 6 Homing missiles. This table lives here so
-the game state's input handling can ask one question - "what slot does this key
-draw?" - instead of owning the mapping, and so a seventh weapon's hotkey is a
-row added HERE rather than a branch nobody remembered to write.
+4 Shrapnel mines, 5 Gravity wells, 6 Homing missiles, 7 Tesla arcs. This
+table lives here so the game state's input handling can ask one question -
+"what slot does this key draw?" - instead of owning the mapping, and so an
+eighth weapon's hotkey is a row added HERE rather than a branch nobody
+remembered to write.
 
-Keys 7, 8 and 9 are deliberately CLAIMED AND EMPTY. Pressing one today is a
-harmless miss (the arsenal refuses an empty slot, silently - sfx/README.md
-defines no "denied" cue to invent), which is what keeps those digits free for
-the day a seventh weapon exists. Leaving them unclaimed instead would mean a
+Keys 8 and 9 are deliberately CLAIMED AND EMPTY (key 7 was reserved the same
+way until the seventh weapon landed and spent the reservation - exactly how
+it was engineered to work). Pressing an empty one today is a harmless miss
+(the arsenal refuses an empty slot, silently - sfx/README.md defines no
+"denied" cue to invent). Leaving digits unclaimed instead would mean a
 future weapon could be quietly reassigned under a player's fingers.
 """
 

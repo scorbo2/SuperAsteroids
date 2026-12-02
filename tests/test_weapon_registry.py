@@ -1,7 +1,7 @@
-"""The weapons catalogue: does every table describe the same six weapons?
+"""The weapons catalogue: does every table describe the same seven weapons?
 
 Spec: SuperAsteroids2.md -> "Powerup System", "Weapons". No single behaviour
-test would notice if someone added a seventh weapon to one table and forgot the
+test would notice if someone added an eighth weapon to one table and forgot the
 other four: the game would still run, and the new weapon would simply be
 un-soundable, un-droppable, or silently replaced by a cannon when collected.
 These are the coherence tests that catch that class of mistake, plus the
@@ -22,6 +22,7 @@ from superasteroids.constants import (
     MISSILE_LEVEL_SPECS,
     POWERUP_DROP_CHANCES,
     POWERUP_TYPES,
+    TESLA_LEVEL_SPECS,
 )
 from superasteroids.sound import (
     ALL_SOUNDS,
@@ -50,6 +51,7 @@ from superasteroids.weapons import (
     Laser,
     RammingShield,
     ShrapnelMines,
+    TeslaArcs,
     Weapon,
     _WEAPONS,
     make_weapon,
@@ -57,8 +59,8 @@ from superasteroids.weapons import (
 
 # The badge painted on each drifting icon. Deliberately NOT initialisms:
 # "Shield" is S and "Shrapnel mines" is M, because S was claimed first - the
-# --debug hotkeys use the same letters, so this table doubles as the C/L/S/M/G/H
-# map (see GameState._handle_debug_key).
+# --debug hotkeys use the same letters, so this table doubles as the
+# C/L/S/M/G/H/T map (see GameState._handle_debug_key).
 EXPECTED_BADGES = {
     "Cannon": "C",
     "Laser": "L",
@@ -66,6 +68,7 @@ EXPECTED_BADGES = {
     "Shrapnel mines": "M",
     "Gravity wells": "G",
     "Homing missiles": "H",
+    "Tesla arcs": "T",
 }
 
 # The full expected catalogue, spelled out so a silent deletion fails a test:
@@ -76,12 +79,13 @@ EXPECTED_CATALOGUE = {
     "Shrapnel mines": ShrapnelMines,
     "Gravity wells": GravityWells,
     "Homing missiles": HomingMissiles,
+    "Tesla arcs": TeslaArcs,
 }
 
 
 class TestCatalogue:
     def test_the_factory_should_know_exactly_the_catalogue(self):
-        # GIVEN the factory's registry, THEN it holds these six names and no
+        # GIVEN the factory's registry, THEN it holds these seven names and no
         # others. Adding a weapon means adding it here, to POWERUP_TYPES, to the
         # activation cues, and to the debug hotkeys - this assertion is the
         # reminder, written as a test:
@@ -111,7 +115,8 @@ class TestCatalogue:
     def test_the_drop_table_should_have_no_duplicates_or_orphans(self):
         # GIVEN both tables, THEN they are the same set in the same order. Order
         # matters: the HUD's power-pip row and the debug hotkey list follow the
-        # drop table's order, so a re-sort would silently re-map C/L/S/M/G/H:
+        # drop table's order, so a re-sort would silently re-map the number
+        # keys and the C/L/S/M/G/H/T debug letters:
         assert [name for name, _c, _l in POWERUP_TYPES] == list(
             EXPECTED_CATALOGUE)
 
@@ -126,7 +131,8 @@ class TestCatalogue:
     def test_the_charge_holders_should_be_the_laser_and_the_shield(self):
         # GIVEN the "charged weapon" family, THEN it is exactly the two weapons
         # the spec gives a charge bar to. Anything else inheriting ChargedWeapon
-        # would gain a HUD bar and a 20%-minimum press gate nobody asked for:
+        # would gain a HUD bar and a 20%-minimum press gate nobody asked for
+        # (the seventh weapon deliberately does NOT: its gate is a reload):
         charged = {name for name, cls in EXPECTED_CATALOGUE.items()
                    if issubclass(cls, ChargedWeapon)}
         assert charged == {"Laser", "Shield"}
@@ -254,6 +260,15 @@ class TestLaunchGates:
         assert [row[0] for row in MINE_LEVEL_SPECS] == [1, 3, 5, None, None]
         assert [row[0] for row in GRAVITY_WELL_LEVEL_SPECS] == [1, 2, 3, None,
                                                                 None]
+
+    def test_the_tesla_arcs_should_be_gated_by_reload_and_grow_by_budget(
+            self):
+        # GIVEN the tesla rows, THEN (like the missiles) the only press gate is
+        # a reload countdown - and the weapon's growth is the bolt's TARGET
+        # BUDGET, not a cap or a salvo: no row may quietly reintroduce a live-
+        # arc limit the game does not have:
+        assert [row[0] for row in TESLA_LEVEL_SPECS] == [1, 2, 2, 3, 4]
+        assert [row[1] for row in TESLA_LEVEL_SPECS] == [90, 60, 45, 30, 20]
 
     def test_the_missiles_should_be_gated_by_reload_not_by_a_cap(self):
         # GIVEN the missile rows, THEN there is no in-flight limit at all: the only

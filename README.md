@@ -55,9 +55,9 @@ run from this project's root, or `PYTHONPATH` must point at it.
 order stays in one function), and a "where to look first" table. Human or robot,
 you will want it before touching `superasteroids/states/`.
 
-## Weapons (six, and you keep them all)
+## Weapons (seven, and you keep them all)
 
-There are six weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
+There are seven weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
 
 | Hotkey | Weapon | Icon | What it does |
 | --- | --- | --- | --- |
@@ -67,6 +67,7 @@ There are six weapon types in the game. Each has five power levels. The player s
 | `4` | Shrapnel mines | white **M** on brown | one proximity-fused mine per press, 8-way shrapnel burst |
 | `5` | Gravity wells | white **G** on magenta | plants a singularity that drags the field into it |
 | `6` | Homing missiles | white **H** on dodger blue | fire-and-forget rockets that hunt the nearest rock or saucer and detonate on it |
+| `7` | Tesla arcs | white **T** on green | instant chain lightning: one bolt strikes the 1-4 hazards nearest the spot it was cast from, on a reload cadence |
 
 ### The arsenal: pick up everything, lose nothing
 

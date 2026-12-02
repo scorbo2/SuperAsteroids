@@ -61,9 +61,11 @@ class TestConstruction:
         assert _arsenal().names == WEAPON_TYPES
 
     def test_the_hotkey_numbering_should_not_move(self):
-        # GIVEN the shipped six weapons, THEN the number keys a player learns
-        # are 1 Cannon, 2 Laser, 3 Shield, 4 Mines, 5 Wells, 6 Missiles (issue
-        # #2's list, spelled out). A reorder would be a silent control change:
+        # GIVEN the shipped seven weapons, THEN the number keys a player
+        # learns are 1 Cannon, 2 Laser, 3 Shield, 4 Mines, 5 Wells, 6
+        # Missiles, 7 Tesla arcs (issue #2's list, spelled out; the seventh
+        # row is the reserved digit 7 finally spent). A reorder would be a
+        # silent control change:
         assert [f"{index + 1} {name}"
                 for index, name in enumerate(WEAPON_TYPES)] == [
                     "1 Cannon",
@@ -72,6 +74,7 @@ class TestConstruction:
                     "4 Shrapnel mines",
                     "5 Gravity wells",
                     "6 Homing missiles",
+                    "7 Tesla arcs",
                 ]
 
     @pytest.mark.parametrize("names, starting", [

@@ -1,4 +1,4 @@
-"""Game Mode and the six weapons: firing, scoring, and the sound of each.
+"""Game Mode and the seven weapons: firing, scoring, and the sound of each.
 
 The contract these pin is the small one everything else depends on (see
 ``Weapon.on_press``): a press either ACTIVATES the weapon - one recorded shot,
@@ -20,6 +20,7 @@ from superasteroids.sound import (
     SFX_MINE_PULSE,
     SFX_MISSILE_LAUNCH,
     SFX_SHIELD_ACTIVATED,
+    SFX_TESLA_ZAP,
 )
 from superasteroids.states.game import GameState
 from superasteroids.weapons import WEAPON_TYPES
@@ -37,6 +38,7 @@ def keydown(key):
     ("Shrapnel mines", "_mines", 1, None),
     ("Gravity wells", "_wells", 1, SFX_GRAVITY_WELL_ACTIVATED),
     ("Homing missiles", "_missiles", 1, SFX_MISSILE_LAUNCH),
+    ("Tesla arcs", "_arcs", 1, SFX_TESLA_ZAP),
 ])
 def test_a_press_should_add_one_thing_to_the_right_world_list(
         game_state, fake_app, weapon_name, world_list, expected_objects, sfx):
@@ -50,7 +52,8 @@ def test_a_press_should_add_one_thing_to_the_right_world_list(
 
     assert len(getattr(game_state, world_list)) == expected_objects
     other_lists = [name for name in ("_projectiles", "_mines", "_wells",
-                                     "_missiles") if name != world_list]
+                                     "_missiles", "_arcs")
+                   if name != world_list]
     for name in other_lists:
         assert getattr(game_state, name) == [], name
     assert game_state._score.shots_fired == 1
@@ -174,6 +177,21 @@ def test_a_missile_press_inside_the_reload_should_be_nothing_at_all(
     assert game_state._missiles == before
     assert game_state._score.shots_fired == 1
     assert fake_app.sound.played == [SFX_MISSILE_LAUNCH]
+
+
+def test_a_tesla_press_inside_the_reload_should_be_nothing_at_all(
+        game_state, fake_app):
+    # GIVEN the tesla weapon mid-reload (the missiles' gate shape, second
+    # user), THEN the second press is nothing at all - no second bolt, no
+    # second shot, no second crack:
+    equip(game_state, "Tesla arcs", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+    before = list(game_state._arcs)
+
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+    assert game_state._arcs == before
+    assert game_state._score.shots_fired == 1
+    assert fake_app.sound.played == [SFX_TESLA_ZAP]
 
 
 # ------------------------------------------------------------- sound ladder
@@ -374,6 +392,7 @@ def test_the_press_target_list_should_follow_the_current_weapon(game_state):
         "Shrapnel mines": "_mines",
         "Gravity wells": "_wells",
         "Homing missiles": "_missiles",
+        "Tesla arcs": "_arcs",
     }
     for weapon_name, list_name in expectations.items():
         equip(game_state, weapon_name, power_level=1)

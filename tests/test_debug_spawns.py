@@ -25,10 +25,12 @@ WIDTH, HEIGHT = 800, 600  # the size conftest's FakeApp hands over
 
 class TestKeyMap:
     def test_every_weapon_should_own_exactly_one_icon_key(self):
-        # GIVEN the game has six weapons, THEN the cheat map hands each one -
-        # and only that one - a letter. This is the assertion
+        # GIVEN the game's weapons, THEN the cheat map hands each one - and
+        # only that one - a letter. This is the assertion
         # test_weapon_registry.py promises when it says the icon badges double
-        # as the debug map: a seventh weapon has to show up here too:
+        # as the debug map: a new weapon has to show up here too (and the
+        # eighth one will, which is why the comparison reads off WEAPON_TYPES
+        # rather than a spelled-out six):
         spawned = [name for _key, name in WEAPON_ICON_KEYS]
         assert sorted(spawned) == sorted(WEAPON_TYPES)
         assert len(spawned) == len(set(spawned))

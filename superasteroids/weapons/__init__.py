@@ -1,8 +1,8 @@
 """Player weapons.
 
-All six weapons (Cannon, Laser, Ramming Shield, Shrapnel Mines, Gravity
-Wells, Homing Missiles) are live, with power levels 1-5 driven by powerup
-pickups. Since issue #2 the craft CARRIES all of them: ``WeaponArsenal`` owns
+All seven weapons (Cannon, Laser, Ramming Shield, Shrapnel Mines, Gravity
+Wells, Homing Missiles, Tesla Arcs) are live, with power levels 1-5 driven
+by powerup pickups. Since issue #2 the craft CARRIES all of them: ``WeaponArsenal`` owns
 the slots and which one is in hand, while ``make_weapon`` materializes a single
 weapon from its spec name (what powerup icons carry).
 
@@ -28,6 +28,7 @@ from superasteroids.weapons.laser import Laser
 from superasteroids.weapons.mine import ShrapnelMines
 from superasteroids.weapons.missiles import HomingMissiles
 from superasteroids.weapons.shield import RammingShield
+from superasteroids.weapons.tesla import TeslaArcs
 
 __all__ = [
     "DEFAULT_WEAPON_NAME",
@@ -39,6 +40,7 @@ __all__ = [
     "Laser",
     "RammingShield",
     "ShrapnelMines",
+    "TeslaArcs",
     "WEAPON_TYPES",
     "Weapon",
     "WeaponArsenal",

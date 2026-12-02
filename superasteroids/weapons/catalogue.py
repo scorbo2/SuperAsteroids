@@ -23,6 +23,7 @@ from superasteroids.weapons.laser import Laser
 from superasteroids.weapons.mine import ShrapnelMines
 from superasteroids.weapons.missiles import HomingMissiles
 from superasteroids.weapons.shield import RammingShield
+from superasteroids.weapons.tesla import TeslaArcs
 
 # Powerup icons carry a weapon TYPE by name; this table turns that name back
 # into a weapon class. The NAMES are the single source of truth (POWERUP_TYPES
@@ -34,6 +35,7 @@ _WEAPONS = {
     ShrapnelMines.NAME: ShrapnelMines,
     GravityWells.NAME: GravityWells,
     HomingMissiles.NAME: HomingMissiles,
+    TeslaArcs.NAME: TeslaArcs,
 }
 
 # Every weapon type in the game, in slot order: slot 0's weapon is hotkey "1",

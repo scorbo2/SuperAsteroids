@@ -5,7 +5,7 @@ playing; pause and game over are the app's to perform), the level flow, the
 input, the HUD, and the literal frame order in ``update()``. Everything with a
 better home has one:
 
-  * ``states/field.py`` (``GameField``) owns the world - the eleven object
+  * ``states/field.py`` (``GameField``) owns the world - the twelve object
     lists, the craft, its arsenal, its score, its level - and the VERBS every
     collision rule shares: asteroid impacts, saucer damage and death, missile
     shoot-downs, mine detonations, drop destruction, the saucer payout, ending
@@ -14,8 +14,8 @@ better home has one:
     questions too.
   * ``states/passes/`` holds the collision passes, one module per subsystem:
     ``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``,
-    ``enemy_fire``, ``craft_fate`` (the hull's own fatal contacts, which no
-    weapon owns) and ``drops``. A pass is a plain function of
+    ``tesla``, ``enemy_fire``, ``craft_fate`` (the hull's own fatal contacts,
+    which no weapon owns) and ``drops``. A pass is a plain function of
     ``(field, width, height)`` that answers with a verdict - ``False`` means
     "the craft is gone, Game Over has been asked for, stop the frame". The
     contract is spelled out in ``states/passes/__init__.py`` and enforced by
@@ -40,7 +40,8 @@ files. The numbering matches ``update()`` during the playing phase:
   1. Movement, then cosmetics: the craft first (exhaust puffs only if it
      ACTUALLY thrust - an empty tank makes no smoke), then asteroids, player
      shots, saucers (drift plus their cadence shots), saucer shots, icons,
-     pods, mines, mine shots, wells (lifetime tick). HOMING MISSILES MOVE LAST
+     pods, mines, mine shots, wells (lifetime tick), arcs (lifetime tick -
+     they never move). HOMING MISSILES MOVE LAST
      on purpose: a rocket aims at where its prey will be this frame rather
      than where it was, and the thruster-loop sync cannot be decided until
      every missile has reported whether it still had fuel to burn.
@@ -54,20 +55,22 @@ files. The numbering matches ``update()`` during the playing phase:
   4. ``player_weapons``: shots, then the beam, then the ring. Saucer armor
      damage and a kill's drop payout happen here, and so does the player
      shooting down their own missile.
-  5. ``missiles.resolve_hits``: a warhead takes its target and itself.
-  6. ``mines.resolve_interactions``: contacts, proximity arming, fuse expiry.
-  7. ``gravity_wells.resolve_contacts``: whatever reached a crush core, then
+  5. ``tesla.resolve_arcs``: a bolt strikes the hazards nearest its anchor,
+     at most once per hazard per frame, then lingers purely as light.
+  6. ``missiles.resolve_hits``: a warhead takes its target and itself.
+  7. ``mines.resolve_interactions``: contacts, proximity arming, fuse expiry.
+  8. ``gravity_wells.resolve_contacts``: whatever reached a crush core, then
      every expired well collapsing and shoving the survivors outward.
-  8. ``mines.resolve_burst_hits``: the shrapnel a detonation just threw.
-  9. ``enemy_fire.resolve_hostile_shots``: "HOSTILE FIRE!".
- 10. ``craft_fate.resolve_craft_deaths``: the hull's two fatal contacts,
+  9. ``mines.resolve_burst_hits``: the shrapnel a detonation just threw.
+ 10. ``enemy_fire.resolve_hostile_shots``: "HOSTILE FIRE!".
+ 11. ``craft_fate.resolve_craft_deaths``: the hull's two fatal contacts,
      deliberately last - every pass above got to settle its own claim on a
      contact before the bare collision rule applies.
- 11. ``drops.collect_drops``: icons and fuel pods, grace notwithstanding.
- 12. ``drops.resolve_asteroid_hits``: a drifting drop brushing a rock, out of
+ 12. ``drops.collect_drops``: icons and fuel pods, grace notwithstanding.
+ 13. ``drops.resolve_asteroid_hits``: a drifting drop brushing a rock, out of
      grace only, and no "Hit" for the player.
- 13. ``drops.steal_drops``: a saucer takes a drop; grace means nothing here.
- 14. Level advance, when the last rock has left play.
+ 14. ``drops.steal_drops``: a saucer takes a drop; grace means nothing here.
+ 15. Level advance, when the last rock has left play.
 
 Two properties worth knowing before editing that order. First, the phase
 machine suspends EVERY clock during the level intro and while paused: the
@@ -117,6 +120,7 @@ from superasteroids.sound import (
     SFX_MISSILE_LAUNCH,
     SFX_POWERUP_SPAWN,
     SFX_SHIELD_ACTIVATED,
+    SFX_TESLA_ZAP,
     SFX_THRUSTERS,
     SFX_UFO,
 )
@@ -128,17 +132,17 @@ from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
 from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
                                           gravity_wells, mines, missiles,
-                                          player_weapons)
+                                          player_weapons, tesla)
 from superasteroids.weapons import (Cannon, DEFAULT_WEAPON_NAME, GravityWells,
                                     HomingMissiles, Laser, RammingShield,
-                                    ShrapnelMines, WeaponArsenal, WEAPON_TYPES,
-                                    weapon_slot_for_key)
+                                    ShrapnelMines, TeslaArcs, WeaponArsenal,
+                                    WEAPON_TYPES, weapon_slot_for_key)
 
 
 class _WorldView:
     """One name of the game state's world, stored on its ``GameField``.
 
-    ``GameField`` (``states/field.py``) owns the eleven object lists, the
+    ``GameField`` (``states/field.py``) owns the twelve object lists, the
     craft, the arsenal, the score and the level - the shared world the verb
     docstrings talk about. Those same names stay readable AND writable on the
     state for two reasons that are both load-bearing: the collision passes that
@@ -220,6 +224,7 @@ class GameState(GameModeState):
     _mine_projectiles = _WorldView("mine_projectiles")
     _missiles = _WorldView("missiles")
     _wells = _WorldView("wells")
+    _arcs = _WorldView("arcs")
     _powerups = _WorldView("powerups")
     _fuel_pods = _WorldView("fuel_pods")
     _ufos = _WorldView("ufos")
@@ -330,7 +335,7 @@ class GameState(GameModeState):
         """One space press: the cannon spawns projectiles, the charged
         weapons arm their beam/shield, the mine weapon drops a mine, the
         gravity-well weapon anchors a singularity, the missile weapon lights
-        a rocket (or two).
+        a rocket (or two), the tesla weapon casts a bolt.
         ONLY a successful activation records a shot (spec: "Weapon
         activation") - or plays its SFX: the firing sounds key off the
         same success, so a blocked press (projectile cap, charge below 20,
@@ -358,6 +363,10 @@ class GameState(GameModeState):
             # own reload timer - so it is handed the live-missile list purely
             # as the place to put what it launches.
             return self._missiles
+        if isinstance(weapon, TeslaArcs):
+            # Same contract as the missiles: the tesla gate is its reload,
+            # and the live-arc list is only where the new bolt lands.
+            return self._arcs
         return self._projectiles
 
     def _play_weapon_activation_sound(self) -> None:
@@ -378,6 +387,10 @@ class GameState(GameModeState):
             # successful press, so a power-3+ salvo of two missiles is
             # automatically one sound and one shot (spec: Audio).
             name = SFX_MISSILE_LAUNCH
+        elif isinstance(weapon, TeslaArcs):
+            # One crack per CAST, whatever the bolt's target count: the same
+            # once-per-press rule, for the same reason (spec: Audio).
+            name = SFX_TESLA_ZAP
         else:
             # The mine weapon has no activation cue of its own: its sounds
             # are the pulse/arm/detonate events the mines themselves make.
@@ -472,6 +485,13 @@ class GameState(GameModeState):
             # well contact pass later in the frame, so a well that dies this
             # frame still gets to eat whatever reached its core first.
             well.update(width, height)
+        for arc in self._arcs:
+            # Bolts never move (and so never wrap): this tick only ages the
+            # light show. STRIKING is the tesla pass's job below - a bolt
+            # cast between frames is aged once, then fired, so it is exactly
+            # one frame old by its own damage, like every other object is
+            # one frame old by its own collisions.
+            arc.update(width, height)
         # Homing missiles move LAST among the movers: a rocket
         # aims at the lead point AHEAD of its prey (recomputed this frame)
         # rather than where the prey was when the frame started, and the
@@ -508,6 +528,10 @@ class GameState(GameModeState):
             return  # friendly fire already took us to Game Over
         player_weapons.resolve_laser_hits(self._field, width, height)
         player_weapons.resolve_shield_hits(self._field, width, height)
+        # Tesla bolts resolve with the other player weapons (their damage IS
+        # a player hit, drops and score included) but before the warheads,
+        # so a bolt and a rocket competing for one rock are arbitrated here.
+        tesla.resolve_arcs(self._field, width, height)
         if not missiles.resolve_hits(self._field, width, height):
             return  # a missile caught its own ship; Game Over already ran
         if not mines.resolve_interactions(self._field, width, height):
@@ -620,6 +644,8 @@ class GameState(GameModeState):
                 missile.draw(screen)
             for well in self._wells:
                 well.draw(screen)
+            for arc in self._arcs:
+                arc.draw(screen)
             # Debris and exhaust over the field, under the craft and beam:
             # an explosion reads as happening IN the world the craft flies
             # through, not on top of the player's own ship. (The list is

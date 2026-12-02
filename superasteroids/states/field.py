@@ -100,6 +100,12 @@ class GameField:
         # mines: the press-time cap is over live WELLS, and the objects they
         # shove are everybody else's.
         self.wells: list = []
+        # Tesla arcs (the seventh weapon) ride their own list for the same
+        # reason again: the press gate feeds this list, and a bolt is neither
+        # a projectile (it never travels) nor a weapon effect of the craft
+        # (it outlives a weapon switch). They are also the only objects in
+        # the world that damage on RESOLVE rather than on contact.
+        self.arcs: list = []
         self.powerups: list = []
         # Fuel pods (spec: Fuel) share the powerup icons' drift, grace and
         # whole collision matrix, so they ride in a parallel list and the
@@ -248,6 +254,7 @@ class GameField:
         self.mine_projectiles = []
         self.missiles = []
         self.wells = []
+        self.arcs = []
         self.powerups = []
         self.fuel_pods = []
         self.ufos = []

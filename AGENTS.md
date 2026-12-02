@@ -38,10 +38,10 @@ bare top level:
 │   ├── effects/            # starfield.py, particles.py (cosmetic only)
 │   ├── entities/           # one file per thing that moves: asteroid,
 │   │                       # player, ufo, projectile, mine, missile,
-│   │                       # gravity_well, powerup, fuel_pod
+│   │                       # gravity_well, tesla_arc, powerup, fuel_pod
 │   ├── states/             # title_screen, pause, game_over, base, and
 │   │   │                   #   game.py = Game Mode's kernel (frame order)
-│   │   ├── field.py        #   GameField: the 11 object lists, the craft,
+│   │   ├── field.py        #   GameField: the 12 object lists, the craft,
 │   │   │                   #   its arsenal, score, level + the world VERBS
 │   │   ├── debug.py        #   the --debug cheat spawns
 │   │   └── passes/         #   collision passes, one module per subsystem
@@ -68,7 +68,7 @@ Tests mirror source modules by name (`entities/ufo.py` →
 ## The rules that hold the design up
 
 **1. `GameField` owns the world, and its verbs are the only way to change it.**
-The eleven object lists, the craft, its arsenal, the score and the level live on
+The twelve object lists, the craft, its arsenal, the score and the level live on
 `states/field.py`. Anything that destroys an asteroid, kills a saucer, detonates
 a mine, retires a drop, plays a cue or ends the run does it through a *named*
 verb (`apply_asteroid_impact`, `destroy_ufo`, `detonate_mine`, `destroy_drop`,

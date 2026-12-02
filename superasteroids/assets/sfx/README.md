@@ -43,3 +43,14 @@ same range as everything else in this folder.
 |synthesized (falling sweep + rising hiss)|gravity\_well\_activated|A gravity well is deployed at any power level (play once per space bar press)|
 |synthesized (sub-bass glide + low-passed crack)|gravity\_well\_collapsed|A gravity well reaches the end of its lifetime and collapses|
 
+
+## The tesla arc cue (added with the seventh weapon)
+
+Nothing in the arcade pack sounds like lightning (the `laser_*` samples are
+the closest and they already belong to the laser), so the tesla cast cue was
+synthesized in-project the same way the gravity-well cues were: stdlib
+`wave`, mono, 44100 Hz, signed 16-bit PCM, peak amplitude ~7000.
+
+|Source|SuperAsteroids filename|Purpose|
+| --- | --- | --- |
+|synthesized (descending buzz + noise crackle + retrace ticks)|tesla\_zap|A tesla bolt is cast at any power level (play once per space bar press, NOT once per struck hazard)|
