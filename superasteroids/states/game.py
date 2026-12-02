@@ -128,8 +128,13 @@ What lives where (the kernel split): the eleven object lists, the craft, its
 arsenal and the score are owned by ``states/field.py`` (``GameField``),
 together with the verbs every collision pass shares (asteroid impacts, saucer
 damage, missile shoot-downs, mine detonations, drop destruction, the saucer
-payout) and the questions every pass keeps asking the weapon in hand ("is the
-ring up?", "is the caster holding a level-5 well?"). What stays here is what
+payout), the questions every pass keeps asking the weapon in hand ("is the
+ring up?", "is the caster holding a level-5 well?"), and the two requests that
+belong to the app rather than the world (play a cue, end the run). The
+passing itself is moving out to ``states/passes/``, one module per weapon -
+``passes/gravity_wells.py`` first - each pass a plain function of the field
+and the screen size that answers with a verdict: False means "the craft died,
+stop the frame". What stays here is what
 is genuinely a game MODE: the phase machine, the level flow, the input, the
 HUD, and the literal frame order below - which stays in exactly one place on
 purpose, because which pass runs first decides who survives, and that is
@@ -196,9 +201,7 @@ from superasteroids.entities import (PlayerCraft, player_hits_asteroid,
                       player_hits_ufo, rank_targets_by_distance,
                       spawn_level_asteroids, spawn_ufo)
 from superasteroids.entities.powerup import spawn_timer_powerup
-from superasteroids.effects.particles import (spawn_gravity_well_collapse,
-                               spawn_gravity_well_infall,
-                               spawn_thruster_puffs)
+from superasteroids.effects.particles import spawn_thruster_puffs
 from superasteroids.font_manager import render_text
 from superasteroids.constants import (
     BLACK,
@@ -209,8 +212,6 @@ from superasteroids.constants import (
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_MAX_POWER_REGEN_POWER,
     FUEL_POD_PICKUP,
-    GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
-    GRAVITY_WELL_MAX_PULLED_SPEED,
     HEADING_FONT_SIZE,
     HOSTILE_FIRE_MESSAGE,
     LASER_SAMPLE_STEP,
@@ -219,7 +220,6 @@ from superasteroids.constants import (
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
     MINE_FRIENDLY_FIRE_MESSAGE,
-    PLAYER_MAX_SPEED,
     PLAYER_RADIUS,
     POWERUP_INTERVAL,
     UFO_DAMAGE_HEAVY,
@@ -234,7 +234,6 @@ from superasteroids.position_utils import shortest_delta, torus_distance, wrap_a
 from superasteroids.sound import (
     SFX_CANNON_BY_LEVEL,
     SFX_GRAVITY_WELL_ACTIVATED,
-    SFX_GRAVITY_WELL_COLLAPSED,
     SFX_LASER_BY_LEVEL,
     SFX_MINE_ACTIVATED,
     SFX_MINE_PULSE,
@@ -252,33 +251,10 @@ from superasteroids.sound import (
 from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
+from superasteroids.states.passes import gravity_wells
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
-
-
-def _add_velocity_and_clamp(obj, dvx: float, dvy: float,
-                            max_speed: float) -> None:
-    """Add one gravity field's nudge to an object's velocity, then cap the
-    result.
-
-    The cap deliberately never BRAKES anything: a high-level asteroid is
-    already moving faster than the field's ceiling, and a well's job is to
-    bend trajectories, not to impose a speed limit on the whole world. So the
-    ceiling is "whatever the object already had, or ``max_speed``, whichever
-    is larger" - which keeps the craft inside its own 8 px/frame law (spec:
-    Ship physics) while letting a long-lived level-5 well actually reel in a
-    rock over hundreds of frames instead of giving it one polite nudge.
-    """
-    speed_before = math.hypot(obj.vx, obj.vy)
-    obj.vx += dvx
-    obj.vy += dvy
-    ceiling = max(speed_before, max_speed)
-    speed_after = math.hypot(obj.vx, obj.vy)
-    if speed_after > ceiling:
-        scale = ceiling / speed_after
-        obj.vx *= scale
-        obj.vy *= scale
 
 
 def _claim_nearest_free(ranked: list, claimed: set):
@@ -569,7 +545,7 @@ class GameState(GameModeState):
             # The mine weapon has no activation cue of its own: its sounds
             # are the pulse/arm/detonate events the mines themselves make.
             return
-        self.app.sound.play(name)
+        self._field.play(name)
 
     def _handle_debug_key(self, key: int) -> None:
         # --debug cheat keys (spec: "Debug option"). Only meaningful in Game
@@ -650,7 +626,7 @@ class GameState(GameModeState):
         # frame of each pulse cycle for non-activated mines only.
         for mine in self._mines:
             if not mine.activated and mine.pulse_onset:
-                self.app.sound.play(SFX_MINE_PULSE)
+                self._field.play(SFX_MINE_PULSE)
                 break  # one pulse sound per frame is plenty
         for projectile in self._mine_projectiles:
             projectile.update(width, height)
@@ -680,7 +656,7 @@ class GameState(GameModeState):
         self._particles = [p for p in self._particles if p.update()]
         # Step 2 of the frame order: the wells bend the field (velocity only
         # - the motion itself shows up on the next movement step).
-        self._apply_gravity_well_pull(width, height)
+        gravity_wells.apply_pull(self._field, width, height)
         self._tick_powerup_timer(width, height)
         self._tick_ufo_timer(width, height)
         # Charge drain/recharge before collision passes so a beam that
@@ -696,7 +672,7 @@ class GameState(GameModeState):
             return  # a missile caught its own ship; Game Over already ran
         if not self._resolve_mine_interactions(width, height):
             return  # mine friendly fire already took us to Game Over
-        if not self._resolve_gravity_well_contacts(width, height):
+        if not gravity_wells.resolve_contacts(self._field, width, height):
             return  # a well crushed the craft; Game Over already triggered
         if not self._resolve_mine_projectile_hits(width, height):
             return  # mine burst friendly fire already took us to Game Over
@@ -718,7 +694,7 @@ class GameState(GameModeState):
             self._powerups.append(spawn_timer_powerup(
                 width, height, (self._craft.x, self._craft.y),
                 self._asteroids))
-            self.app.sound.play(SFX_POWERUP_SPAWN)
+            self._field.play(SFX_POWERUP_SPAWN)
 
     def _tick_ufo_timer(self, width: int, height: int) -> None:
         """The 3-minute spawn clock (frames, paused with the game).
@@ -859,7 +835,7 @@ class GameState(GameModeState):
             if (projectile.can_hit_player
                     and projectile.hits_circle(self._craft.x, self._craft.y,
                                                PLAYER_RADIUS, width, height)):
-                self.app.to_game_over(FRIENDLY_FIRE_MESSAGE)
+                self._field.game_over(FRIENDLY_FIRE_MESSAGE)
                 return False
             if not projectile.expired:
                 survivors.append(projectile)
@@ -1029,7 +1005,7 @@ class GameState(GameModeState):
                     dx, dy, asteroid.radius / shield.bounce_divisor)
                 # sfx/README.md: shield_ram is the asteroid-ram cue (a UFO
                 # ram has its own ufo_destroyed cue and no ram cue).
-                self.app.sound.play(SFX_SHIELD_RAM)
+                self._field.play(SFX_SHIELD_RAM)
                 return True
         return False
 
@@ -1206,7 +1182,7 @@ class GameState(GameModeState):
                     and not owner_immune
                     and missile.touching(self._craft.x, self._craft.y,
                                          PLAYER_RADIUS, width, height)):
-                self.app.to_game_over(FRIENDLY_FIRE_MESSAGE)
+                self._field.game_over(FRIENDLY_FIRE_MESSAGE)
                 return False
         return True
 
@@ -1257,7 +1233,7 @@ class GameState(GameModeState):
                     self._craft.bounce(
                         dx, dy, mine.radius / shield.bounce_divisor)
                 else:
-                    self.app.to_game_over(MINE_FRIENDLY_FIRE_MESSAGE)
+                    self._field.game_over(MINE_FRIENDLY_FIRE_MESSAGE)
                     return False
                 continue
             # Player projectiles
@@ -1324,7 +1300,7 @@ class GameState(GameModeState):
             if not mine.in_grace and not mine.activated:
                 if self._mine_in_activation_range(mine, width, height):
                     mine.activate()
-                    self.app.sound.play(SFX_MINE_ACTIVATED)
+                    self._field.play(SFX_MINE_ACTIVATED)
         return True
 
     def _mine_in_activation_range(self, mine, width: int,
@@ -1442,216 +1418,13 @@ class GameState(GameModeState):
                 continue  # level-5 mines: player is immune to own burst shots
             if projectile.hits_circle(self._craft.x, self._craft.y,
                                       PLAYER_RADIUS, width, height):
-                self.app.to_game_over(MINE_FRIENDLY_FIRE_MESSAGE)
+                self._field.game_over(MINE_FRIENDLY_FIRE_MESSAGE)
                 return False
             if not projectile.expired:
                 survivors.append(projectile)
         self._mine_projectiles = survivors + new_bursts
         self._asteroids = live + replacements
         return True
-
-    # ----------------------------------------------------------- gravity wells
-
-    def _apply_gravity_well_pull(self, width: int, height: int) -> None:
-        """Every live well bends the field - the fifth weapon's whole trick.
-
-        Asteroids, mines, UFOs and the craft gain velocity toward the core
-        while they are inside the field. The change is velocity-only, so the
-        visible motion (and therefore the crush-core contact) lands on the
-        NEXT frame: the pull reads as a curve, not a teleport.
-
-        Exempt on purpose: projectiles (bending one would falsify the
-        cumulative travel distance the spec counts) and drops (a powerup icon
-        or fuel pod that gets flung around turns collection into luck).
-        Homing missiles are NOT exempt - the spec singles them out ("not
-        immune to gravity well pull"), and a weapon that steers by velocity
-        is exactly the kind of thing a singularity should be able to ruin.
-
-        The craft feels it too - scaled down and floored by the entity's
-        ``craft_pull_toward`` so a well is a threat you fight against rather
-        than a vacuum you cannot argue with - but from only ONE well at a
-        time (see ``_pull_craft_toward_wells``).
-        """
-        for well in self._wells:
-            for asteroid in self._asteroids:
-                self._well_pulls(well, asteroid, asteroid.radius,
-                                 GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
-            for mine in self._mines:
-                self._well_pulls(well, mine, mine.radius,
-                                 GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
-            for ufo in self._ufos:
-                # A UFO has no velocity of its own (it drifts at the spec's
-                # constant 2 px/frame), so the field pushes it instead.
-                if well.within_pull_radius(ufo.x, ufo.y, ufo.radius,
-                                           width, height):
-                    ufo.apply_push(*well.pull_toward(ufo.x, ufo.y,
-                                                     width, height))
-            for missile in self._missiles:
-                # "Homing missiles are not immune to gravity well pull!" -
-                # and they clamp at the CRAFT's top speed rather than the
-                # pulled-hazard ceiling, because a rocket's own flight law is
-                # the ship's (constants/missiles.py).
-                self._well_pulls(well, missile, missile.radius,
-                                 PLAYER_MAX_SPEED, width, height)
-            if well.infall_due:
-                # Specks falling into the core: the field itself is invisible
-                # by design, so without these the pull looks like random
-                # drift and the weapon looks broken rather than strange.
-                self._particles.extend(spawn_gravity_well_infall(well))
-        self._pull_craft_toward_wells(width, height)
-
-    def _pull_craft_toward_wells(self, width: int, height: int) -> None:
-        """The craft only ever feels the NEAREST well's field.
-
-        Fields genuinely stack for everything else in the world - six wells
-        really do bend a rock six times harder, and that stacking is a large
-        part of why the high power levels are the overpowered ones. It must
-        NOT stack on the player: overlapping pulls compound past what the
-        craft's 0.3 px/frame^2 of thrust can answer, which would turn the
-        weapon from a tool into a punishment for pressing the button twice.
-        The crush cores still all count - standing between two wells is still
-        lethal, it just does not vacuum you in.
-        """
-        if self._field.craft_is_immune_to_own_wells():
-            return  # the power-5 perk: a caster's own wells let them alone
-        nearest = None
-        nearest_distance = None
-        for well in self._wells:
-            if not well.within_pull_radius(self._craft.x, self._craft.y,
-                                           PLAYER_RADIUS, width, height):
-                continue
-            distance = torus_distance(self._craft.x, self._craft.y,
-                                      well.x, well.y, width, height)
-            if nearest_distance is None or distance < nearest_distance:
-                nearest, nearest_distance = well, distance
-        if nearest is None:
-            return
-        dvx, dvy = nearest.craft_pull_toward(self._craft.x, self._craft.y,
-                                             width, height)
-        _add_velocity_and_clamp(self._craft, dvx, dvy, PLAYER_MAX_SPEED)
-
-    def _well_pulls(self, well, target, target_radius: float,
-                    max_speed: float, width: int, height: int) -> None:
-        """One inward nudge on anything that carries its own velocity."""
-        if not well.within_pull_radius(target.x, target.y, target_radius,
-                                       width, height):
-            return
-        dvx, dvy = well.pull_toward(target.x, target.y, width, height)
-        _add_velocity_and_clamp(target, dvx, dvy, max_speed)
-
-    def _resolve_gravity_well_contacts(self, width: int,
-                                       height: int) -> bool:
-        """Crush-core arbitration, then the collapse of every expired well.
-        Returns False iff the craft was crushed (GameOver already triggered).
-
-        The craft is checked FIRST and the frame aborts on the crush, as the
-        mine and mine-burst passes do: once the player is dead, eating the
-        rest of the field is pointless.
-
-        What the core consumes:
-          - asteroid: destroyed OUTRIGHT (no split). A well grinds, it does
-            not mulch - and splitting inside the field would just feed the
-            core a dozen more rocks a frame later;
-          - UFO: destroyed (same cue as any other destruction);
-          - mine: detonated, so a well is a chain-reaction trigger. The burst
-            shots join the list the very next pass arbitrates;
-          - homing missile: shot down - the event horizon swallows it and the
-            well is unaffected (spec: Homing Missiles).
-        """
-        shield = self._field.raised_shield()
-        self_immune = self._field.craft_is_immune_to_own_wells()
-        for well in list(self._wells):
-            if (not self_immune
-                    and well.touching(self._craft.x, self._craft.y,
-                                      PLAYER_RADIUS, width, height)):
-                if shield:
-                    # The ring holds (spec: nothing penetrates it) and the
-                    # craft is thrown off the core with the usual bounce
-                    # rules, the well's core radius standing in for the
-                    # impacting rock's.
-                    dx = shortest_delta(self._craft.x - well.x, width)
-                    dy = shortest_delta(self._craft.y - well.y, height)
-                    self._craft.bounce(
-                        dx, dy,
-                        well.core_radius / shield.bounce_divisor)
-                else:
-                    self.app.to_game_over(GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE)
-                    return False
-            for asteroid in list(self._asteroids):
-                if well.touching(asteroid.x, asteroid.y, asteroid.radius,
-                                 width, height):
-                    self._asteroids.remove(asteroid)
-                    self._asteroids.extend(self._field.apply_asteroid_impact(
-                        asteroid, score=True, destroy_outright=True,
-                        impact_point=(well.x, well.y)))
-            for ufo in list(self._ufos):
-                if well.touching(ufo.x, ufo.y, ufo.radius, width, height):
-                    # NOT damage: the core consumes anything that reaches it,
-                    # armor and all. Issue #3's armor is a WEAPON-damage model,
-                    # so this stays the one destruction path that calls
-                    # GameField.destroy_ufo directly (everything else goes
-                    # through GameField.damage_ufo).
-                    self._field.destroy_ufo(ufo)
-            for mine in list(self._mines):
-                if well.touching(mine.x, mine.y, mine.radius, width, height):
-                    self._mine_projectiles.extend(self._field.detonate_mine(mine))
-            for missile in list(self._missiles):
-                if well.touching(missile.x, missile.y, missile.radius,
-                                 width, height):
-                    # The event horizon eats the rocket and is itself
-                    # unaffected (spec: Homing Missiles) - the one shoot-down
-                    # in the game the player cannot argue with, since they
-                    # cannot shoot the well back.
-                    self._field.destroy_missile(missile)
-            if well.expired:
-                self._collapse_gravity_well(well, width, height)
-        return True
-
-    def _collapse_gravity_well(self, well, width: int, height: int) -> None:
-        """A well's lifetime runs out: it flashes, bursts its own color
-        outward, and evicts everything still inside the field.
-
-        The ValueError guard matters for the same reason it does for mines:
-        several passes can reach the same object in one frame, and a well
-        must never collapse (and never make noise) twice.
-        """
-        try:
-            self._wells.remove(well)
-        except ValueError:
-            return  # already collapsed this frame
-        self.app.sound.play(SFX_GRAVITY_WELL_COLLAPSED)
-        self._particles.extend(spawn_gravity_well_collapse(well))
-        self._evict_gravity_well(well, width, height)
-
-    def _evict_gravity_well(self, well, width: int, height: int) -> None:
-        """The collapse kick: everything still inside the field is shoved
-        straight OUTWARD, linearly fading to nothing at the rim.
-
-        Always away from the core, so the collapse can never be the thing
-        that kills the player - it is the signal that the field let go, and a
-        free shove clear of a well that has just finished chewing through the
-        board. The craft gets it too (the shield is irrelevant here)."""
-        for asteroid in self._asteroids:
-            self._well_kicks(well, asteroid, asteroid.radius,
-                             GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
-        for mine in self._mines:
-            self._well_kicks(well, mine, mine.radius,
-                             GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
-        for ufo in self._ufos:
-            if well.within_pull_radius(ufo.x, ufo.y, ufo.radius,
-                                       width, height):
-                ufo.apply_push(*well.push_away(ufo.x, ufo.y, width, height))
-        self._well_kicks(well, self._craft, PLAYER_RADIUS, PLAYER_MAX_SPEED,
-                         width, height)
-
-    def _well_kicks(self, well, target, target_radius: float,
-                    max_speed: float, width: int, height: int) -> None:
-        """One outward nudge on anything that carries its own velocity."""
-        if not well.within_pull_radius(target.x, target.y, target_radius,
-                                       width, height):
-            return
-        dvx, dvy = well.push_away(target.x, target.y, width, height)
-        _add_velocity_and_clamp(target, dvx, dvy, max_speed)
 
     # ---------------------------------------------------------------- enemy fire
 
@@ -1728,7 +1501,7 @@ class GameState(GameModeState):
                 continue  # absorbed by the raised shield (spec)
             if projectile.hits_circle(self._craft.x, self._craft.y,
                                        PLAYER_RADIUS, width, height):
-                self.app.to_game_over(HOSTILE_FIRE_MESSAGE)
+                self._field.game_over(HOSTILE_FIRE_MESSAGE)
                 return False
             if not projectile.expired:
                 survivors.append(projectile)
@@ -1767,14 +1540,14 @@ class GameState(GameModeState):
             return False
         if any(player_hits_asteroid(self._craft, a, width, height)
                for a in self._asteroids):
-            self.app.to_game_over()
+            self._field.game_over()
             return True
         # Spec: "Player craft collides with enemy UFO: instant game over."
         # No special message is defined for this one (only the FRIENDLY /
         # HOSTILE FIRE strings exist).
         if any(player_hits_ufo(self._craft, u, width, height)
                for u in self._ufos):
-            self.app.to_game_over()
+            self._field.game_over()
             return True
         return False
 
@@ -1800,7 +1573,7 @@ class GameState(GameModeState):
                 # All of the pickup's weapon rules (boost in place vs. fill an
                 # empty slot, and draw what just landed) live in the arsenal.
                 self._arsenal.acquire(powerup.weapon_name)
-                self.app.sound.play(SFX_POWERUP_COLLECTED)
+                self._field.play(SFX_POWERUP_COLLECTED)
             else:
                 powerup_survivors.append(powerup)
         self._powerups = powerup_survivors
@@ -1810,7 +1583,7 @@ class GameState(GameModeState):
                                    PLAYER_RADIUS, width, height):
                 # sfx/README: the pickup cue covers fuel pods too.
                 self._craft.add_fuel(FUEL_POD_PICKUP)
-                self.app.sound.play(SFX_POWERUP_COLLECTED)
+                self._field.play(SFX_POWERUP_COLLECTED)
             else:
                 pod_survivors.append(pod)
         self._fuel_pods = pod_survivors

@@ -216,6 +216,15 @@ class GameField:
         """
         self.app.sound.play(sound_name)
 
+    def game_over(self, special_message: Optional[str] = None) -> None:
+        """Ask the app to end the run (and say why, on the Game Over screen).
+
+        The REQUEST always comes from a pass, because only a pass can see
+        enough of the field to know the craft is doomed - but the DECISION
+        is the app’s, so the kernel forwards and nothing else in the world
+        layer ever reaches into `Game.to_game_over` itself.
+        """
+        self.app.to_game_over(special_message=special_message)
     # ------------------------------------------------------------- level sweep
 
     def clear_objects(self) -> None:

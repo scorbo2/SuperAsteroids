@@ -9,6 +9,9 @@ accident:
   * the craft feels exactly ONE well at a time (the nearest), while everything
     else in the world stacks every field it is inside. That asymmetry is the
     difference between a tool and a punishment.
+
+Both passes are `states/passes/gravity_wells.py` functions, driven here as
+`gravity_wells.apply_pull(state._field, ...)` / `.resolve_contacts(...)`.
 """
 
 import math
@@ -27,6 +30,7 @@ from superasteroids.sound import (
     SFX_UFO_DESTROYED,
 )
 from superasteroids.entities.gravity_well import GravityWell
+from superasteroids.states.passes import gravity_wells
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.weapons import make_weapon
 from weapon_setup import equip
@@ -62,7 +66,7 @@ class TestFieldBendsTheWorld:
         game_state._wells = [well]
         game_state._asteroids = [rock]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert (rock.vx, rock.vy) == pytest.approx((-0.08, 0.0))
         assert (rock.x, rock.y) == (160.0, 100.0)
 
@@ -75,7 +79,7 @@ class TestFieldBendsTheWorld:
         game_state._wells = [_well()]
         game_state._asteroids = [rock]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert (rock.vx, rock.vy) == (0.0, 0.0)
 
     def test_the_pull_should_reach_through_the_screen_wrap(self, game_state,
@@ -87,7 +91,7 @@ class TestFieldBendsTheWorld:
         game_state._wells = [well]
         game_state._asteroids = [rock]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         # The core at x=10 is 20 px to the RIGHT of the rock once the seam is
         # folded, so the rock is pulled to the right, out through the edge.
         assert rock.vx == pytest.approx(0.08)
@@ -102,7 +106,7 @@ class TestFieldBendsTheWorld:
         game_state._asteroids = [rock]
 
         for _ in range(1000):
-            game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+            gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert math.hypot(rock.vx, rock.vy) == pytest.approx(
             GRAVITY_WELL_MAX_PULLED_SPEED, rel=1e-3)
 
@@ -116,7 +120,7 @@ class TestFieldBendsTheWorld:
                              _well(110.0, 90.0)]
         game_state._asteroids = [rock]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         # 0.24 nominal; a hair less because the three cores are not collinear
         # with the rock, so the three unit vectors do not point identical ways.
         assert math.hypot(rock.vx, rock.vy) == pytest.approx(0.24, rel=0.02)
@@ -140,7 +144,7 @@ class TestFieldBendsTheWorld:
         setattr(game_state, list_name, items)
         game_state._wells = [_well(100.0, 100.0)]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert getattr(game_state, list_name) == items, "nothing was eaten"
         if "projectile" in list_name:
             assert (items[0].vx, items[0].vy) == (0.0, 0.0)
@@ -158,7 +162,7 @@ class TestFieldBendsTheWorld:
         game_state._ufos = [ufo]
         game_state._wells = [_well(100.0, 100.0)]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert (ufo._push_vx, ufo._push_vy) == pytest.approx((-0.08, 0.0))
         assert (ufo.vx, ufo.vy) == pytest.approx((-2.08, 0.0))
 
@@ -173,7 +177,7 @@ class TestFieldBendsTheWorld:
         game_state._wells = [_well(100.0, 100.0)]
 
         for _ in range(2000):
-            game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+            gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert math.hypot(missile.vx, missile.vy) == pytest.approx(
             PLAYER_MAX_SPEED, rel=1e-3)
 
@@ -185,7 +189,7 @@ class TestFieldBendsTheWorld:
         craft.x, craft.y = 200.0, 100.0
         game_state._wells = [_well(100.0, 100.0), _well(210.0, 100.0)]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         # The well at x=210 is the NEAR one, so the ship is tugged to the RIGHT
         # at the level-1 craft floor of 0.06 - not 0.12 for both fields:
         assert craft.vx == pytest.approx(0.06)
@@ -199,7 +203,7 @@ class TestFieldBendsTheWorld:
         game_state._craft.x, game_state._craft.y = 200.0, 100.0
         game_state._wells = [_well(100.0, 100.0)]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert (game_state._craft.vx, game_state._craft.vy) == (0.0, 0.0)
 
     def test_switching_weapons_should_hand_the_old_well_its_teeth_back(
@@ -211,7 +215,7 @@ class TestFieldBendsTheWorld:
         game_state._craft.x, game_state._craft.y = 200.0, 100.0
         game_state._wells = [_well(100.0, 100.0)]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert game_state._craft.vx == pytest.approx(-0.06)
 
     def test_the_field_should_puff_infall_specks_on_its_own_cadence(
@@ -224,7 +228,7 @@ class TestFieldBendsTheWorld:
         well = _well(100.0, 100.0)
         game_state._wells = [well]
 
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         first = len(game_state._particles)
         assert first >= GRAVITY_WELL_INFALL_PARTICLES
         # The cadence belongs to the well's own age counter, which the frame
@@ -233,7 +237,7 @@ class TestFieldBendsTheWorld:
         # interval does not:
         well.update(WIDTH, HEIGHT)
         assert well.infall_due is False
-        game_state._apply_gravity_well_pull(WIDTH, HEIGHT)
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert len(game_state._particles) == first, "off the cadence, no puff"
 
 
@@ -247,8 +251,8 @@ class TestCrushCore:
         craft = game_state._craft
         game_state._wells = [_well(craft.x, craft.y + 30.0)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH,
-                                                        HEIGHT) is False
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.game_over_message == GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE
 
     def test_the_field_radius_should_never_kill_on_its_own(self, game_state,
@@ -260,8 +264,8 @@ class TestCrushCore:
         craft.x, craft.y = 300.0, 100.0
         game_state._wells = [_well(100.0, 100.0)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH,
-                                                        HEIGHT) is True
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
 
     def test_the_shield_should_hold_against_the_core_and_bounce(self,
@@ -275,8 +279,8 @@ class TestCrushCore:
         craft = game_state._craft
         game_state._wells = [_well(craft.x, craft.y + 30.0)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH,
-                                                        HEIGHT) is True
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
         assert craft.vy < 0.0  # shoved up, away from the well underneath
         assert math.hypot(craft.vx, craft.vy) == pytest.approx(
@@ -291,8 +295,8 @@ class TestCrushCore:
         craft = game_state._craft
         game_state._wells = [_well(craft.x, craft.y)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH,
-                                                        HEIGHT) is True
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
 
     def test_a_rock_that_reaches_the_core_should_be_eaten_whole(
@@ -304,7 +308,7 @@ class TestCrushCore:
         game_state._wells = [_well()]
         game_state._asteroids = [rock]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids == []
         assert rock.split_calls == 0
         assert game_state._score.hits == 1
@@ -315,7 +319,7 @@ class TestCrushCore:
         game_state._wells = [_well()]
         game_state._ufos = [fake_ufo(100.0, 100.0)]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert SFX_UFO_DESTROYED in fake_app.sound.played
 
@@ -326,7 +330,7 @@ class TestCrushCore:
         game_state._wells = [_well()]
         game_state._mines = [_mine()]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -339,7 +343,7 @@ class TestCrushCore:
         game_state._wells = [well]
         game_state._missiles = [real_missile(100.0, 100.0)]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._missiles == []
         assert game_state._wells == [well]
         assert well.frames_remaining > 0
@@ -353,7 +357,7 @@ class TestCrushCore:
         game_state._wells = [_well()]
         game_state._powerups = [drop]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [drop]
 
 
@@ -367,7 +371,8 @@ class TestCollapse:
         # (or make noise) twice in a frame:
         game_state._wells = [_well(frames=0)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT) is True
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._wells == []
         assert fake_app.sound.played.count(SFX_GRAVITY_WELL_COLLAPSED) == 1
         assert game_state._particles
@@ -376,7 +381,7 @@ class TestCollapse:
                                                        fake_app):
         game_state._wells = [_well(frames=1)]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert len(game_state._wells) == 1
         assert fake_app.sound.played == []
 
@@ -389,7 +394,7 @@ class TestCollapse:
         game_state._wells = [_well(frames=0)]
         game_state._asteroids = [rock]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert rock.vx > 0.0
         assert rock.vy == pytest.approx(0.0)
 
@@ -406,7 +411,7 @@ class TestCollapse:
         game_state._wells = [_well(frames=0)]
         game_state._asteroids = [near, far]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         # Linear falloff to nothing at the rim: 50 px out is 58% of the kick,
         # 115 px out is 4% (constants: the eviction "fades to nothing at the
         # field edge, so escaping the field is always free").
@@ -425,7 +430,7 @@ class TestCollapse:
         game_state._wells = [_well(frames=0)]
         game_state._ufos = [ufo]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert ufo._push_vx > 0.0
         assert math.hypot(ufo._push_vx, ufo._push_vy) <= UFO_MAX_PUSH_SPEED
 
@@ -439,7 +444,7 @@ class TestCollapse:
         game_state._craft.x, game_state._craft.y = 160.0, 100.0
         game_state._wells = [_well(frames=0)]
 
-        game_state._resolve_gravity_well_contacts(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._craft.vx > 0.0
 
     def test_a_collapse_should_never_kill_the_player(self, game_state,
@@ -451,8 +456,8 @@ class TestCollapse:
         game_state._wells = [_well(frames=0)]
         game_state._mines = [_mine(120.0, 160.0)]
 
-        assert game_state._resolve_gravity_well_contacts(WIDTH,
-                                                        HEIGHT) is True
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
 
 

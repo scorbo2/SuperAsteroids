@@ -41,7 +41,8 @@ bare top level:
 │   ├── effects/            # starfield, particles
 │   ├── entities/           # asteroids, player, UFOs, projectiles, powerups
 │   ├── states/             # title, playing, paused, game over - plus
-│   │                       # field.py (the world a game simulates) and
+│   │                       # field.py (the world a game simulates),
+│   │                       # passes/ (per-weapon collision passes) and
 │   │                       # debug.py (the --debug cheat spawns)
 │   ├── weapons/            # the six weapon types, the arsenal (slots),
 │   │                       # and hotkeys.py (which digit draws which slot)

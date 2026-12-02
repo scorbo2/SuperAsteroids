@@ -25,6 +25,7 @@ import pygame  # noqa: E402  (SDL env must be set up first)
 
 import superasteroids.states.game as game_module  # noqa: E402
 from superasteroids.entities.gravity_well import GravityWell  # noqa: E402
+from superasteroids.states.passes import gravity_wells  # noqa: E402
 from superasteroids.entities.mine import ShrapnelMine  # noqa: E402
 from superasteroids.entities.missile import (  # noqa: E402
     HomingMissile, lead_point, rank_targets_by_distance)
@@ -1131,8 +1132,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN well contacts resolve, THEN the missile is gone and the well is
         # entirely unaffected (still live, still its own length):
-        self.assertTrue(self.state._resolve_gravity_well_contacts(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(gravity_wells.resolve_contacts(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._missiles)
         self.assertEqual([well], self.state._wells)
 
@@ -1143,7 +1144,7 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN the field acts, THEN the missile gains velocity toward the
         # core: it is explicitly NOT pull-immune:
-        self.state._apply_gravity_well_pull(SCREEN_WIDTH, SCREEN_HEIGHT)
+        gravity_wells.apply_pull(self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertGreater(missile.vx, 0.0)
 
     # -------------------------------------- launching through the game state

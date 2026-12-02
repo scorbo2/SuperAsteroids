@@ -82,6 +82,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, via the seams |
+| `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
 
@@ -98,7 +99,12 @@ mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
-(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`).
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). So has the first
+collision pass: `states/passes/gravity_wells.py` holds `apply_pull` and
+`resolve_contacts`, and a pass is now just a function of the field and the
+screen size that answers with a verdict - `False` means "the craft died, stop
+the frame". Passes take the field and never the game state, so a pass cannot
+reach past the kernel into the phase machine.
 For tests this is mostly invisible: `state._asteroids` and friends are
 read/write views onto `state._field.asteroids` (so `WORLD_LISTS`, appends and
 `state._mines = [...]` all still behave exactly as they always did), and
