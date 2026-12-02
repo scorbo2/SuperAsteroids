@@ -63,9 +63,9 @@ from superasteroids.sound import (
     SFX_POWERUP_SPAWN,
     SFX_UFO_DESTROYED,
 )
-from superasteroids.weapons import (ChargedWeapon, GravityWells, HomingMissiles,
-                                    RammingShield, ShrapnelMines,
-                                    WeaponArsenal)
+from superasteroids.weapons import (ChargedWeapon, GravityWells,
+                                    HomingMissiles, RammingShield,
+                                    ShrapnelMines, WeaponArsenal)
 
 
 class GameField:
@@ -145,8 +145,9 @@ class GameField:
 
     # ------------------------------------------------- what is in hand right now
 
-    def firing_effect(self,
-                      weapon_type: Type[ChargedWeapon]) -> Optional[ChargedWeapon]:
+    def firing_effect(
+            self,
+            weapon_type: Type[ChargedWeapon]) -> Optional[ChargedWeapon]:
         """The charged weapon of ``weapon_type`` in hand AND firing, else None.
 
         Returning the weapon rather than a bare bool is deliberate: every
@@ -418,7 +419,7 @@ class GameField:
                 vy=mine.vy + speed * math.sin(rad),
                 size=size, color=color,
                 distance_limit=MINE_BURST_PROJECTILE_DISTANCE,
-                grace_frames=0,  # no grace (spec: burst shots travel instantly)
+                grace_frames=0,  # no grace (spec: bursts fly at once)
             ))
         return projectiles
 

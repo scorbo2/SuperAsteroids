@@ -7,8 +7,8 @@ the slots and which one is in hand, while ``make_weapon`` materializes a single
 weapon from its spec name (what powerup icons carry).
 
 The catalogue (name -> class, and the slot order) lives in
-``weapons/catalogue.py`` and is re-exported here so callers keep importing from
-the package.
+``weapons/catalogue.py`` and the slot hotkeys in ``weapons/hotkeys.py``; both
+are re-exported here so callers keep importing from the package.
 """
 
 from superasteroids.weapons.arsenal import WeaponArsenal
@@ -23,6 +23,7 @@ from superasteroids.weapons.catalogue import (
     weapon_is_charged,
 )
 from superasteroids.weapons.gravity_well import GravityWells
+from superasteroids.weapons.hotkeys import WEAPON_SLOT_KEYS, weapon_slot_for_key
 from superasteroids.weapons.laser import Laser
 from superasteroids.weapons.mine import ShrapnelMines
 from superasteroids.weapons.missiles import HomingMissiles
@@ -30,6 +31,7 @@ from superasteroids.weapons.shield import RammingShield
 
 __all__ = [
     "DEFAULT_WEAPON_NAME",
+    "WEAPON_SLOT_KEYS",
     "Cannon",
     "ChargedWeapon",
     "GravityWells",
@@ -44,4 +46,5 @@ __all__ = [
     "make_weapon",
     "weapon_class",
     "weapon_is_charged",
+    "weapon_slot_for_key",
 ]

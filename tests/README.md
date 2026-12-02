@@ -78,6 +78,8 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
 | `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
 | `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
+| `weapons/hotkeys.py` (slot hotkeys)          | `test_weapon_hotkeys.py` |
+| `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, via the seams |
 | `effects/`                                    | `test_effects.py` |
@@ -94,6 +96,9 @@ lists, the craft, its arsenal, its score, the seven verbs every collision pass
 shares (asteroid impacts, saucer damage and destruction, missile shoot-downs,
 mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
+Two input-side slices have also left the file: the `--debug` cheat spawns
+(`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`).
 For tests this is mostly invisible: `state._asteroids` and friends are
 read/write views onto `state._field.asteroids` (so `WORLD_LISTS`, appends and
 `state._mines = [...]` all still behave exactly as they always did), and

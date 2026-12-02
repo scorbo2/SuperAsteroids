@@ -125,15 +125,15 @@ During it - and while paused - the field is drawn frozen, the craft is
 hidden, no controls work, and no timers (spawn or game time) advance.
 
 What lives where (the kernel split): the eleven object lists, the craft, its
-arsenal and the score are owned by ``states/field.py`` (``GameField``), together
-with the verbs every collision pass shares (asteroid impacts, saucer damage,
-missile shoot-downs, mine detonations, drop destruction, the saucer payout) and
-the questions every pass keeps asking the weapon in hand ("is the ring up?", "is
-the caster holding a level-5 well?"). What stays here is what is genuinely a
-game MODE: the phase machine, the level flow, the input, the HUD, and the
-literal frame order below - which stays in exactly one place on purpose,
-because which pass runs first decides who survives, and that is gameplay rather
-than plumbing.
+arsenal and the score are owned by ``states/field.py`` (``GameField``),
+together with the verbs every collision pass shares (asteroid impacts, saucer
+damage, missile shoot-downs, mine detonations, drop destruction, the saucer
+payout) and the questions every pass keeps asking the weapon in hand ("is the
+ring up?", "is the caster holding a level-5 well?"). What stays here is what
+is genuinely a game MODE: the phase machine, the level flow, the input, the
+HUD, and the literal frame order below - which stays in exactly one place on
+purpose, because which pass runs first decides who survives, and that is
+gameplay rather than plumbing.
 
 Frame order in the playing phase (matters for edge cases):
   1. movement: craft (emits thruster exhaust while it ACTUALLY thrusts -
@@ -189,22 +189,19 @@ Frame order in the playing phase (matters for edge cases):
 
 import math
 import random
-from typing import Optional
 
 import pygame
 
 from superasteroids.entities import (PlayerCraft, player_hits_asteroid,
                       player_hits_ufo, rank_targets_by_distance,
-                      spawn_fuel_pod, spawn_level_asteroids, spawn_ufo)
-from superasteroids.entities.powerup import Powerup, spawn_timer_powerup
+                      spawn_level_asteroids, spawn_ufo)
+from superasteroids.entities.powerup import spawn_timer_powerup
 from superasteroids.effects.particles import (spawn_gravity_well_collapse,
                                spawn_gravity_well_infall,
                                spawn_thruster_puffs)
 from superasteroids.font_manager import render_text
 from superasteroids.constants import (
     BLACK,
-    CRAFT_SPAWN_SAFE_DISTANCE,
-    DEBUG_SPAWN_ATTEMPTS,
     FPS,
     FRIENDLY_FIRE_MESSAGE,
     FUEL_LEVEL_END_BONUS,
@@ -249,11 +246,15 @@ from superasteroids.sound import (
     SFX_THRUSTERS,
     SFX_UFO,
 )
+# Direct submodule import (not ``from superasteroids.states import debug``):
+# this module is itself imported by that package's __init__, and asking a
+# half-initialised package for an attribute is how circular imports bite.
+from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
-                     WeaponArsenal, WEAPON_TYPES)
+                     WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
 
 
 def _add_velocity_and_clamp(obj, dvx: float, dvy: float,
@@ -278,33 +279,6 @@ def _add_velocity_and_clamp(obj, dvx: float, dvy: float,
         scale = ceiling / speed_after
         obj.vx *= scale
         obj.vy *= scale
-
-
-# One entry per weapon SLOT: the digit keys that draw it (main row and numpad).
-# Slot order is the catalogue's (WEAPON_TYPES, i.e. the powerup drop table), so
-# the hotkeys are 1 Cannon, 2 Laser, 3 Ramming shield, 4 Shrapnel mines,
-# 5 Gravity wells, 6 Homing missiles - and 7-9 are claimed but empty, which
-# makes those presses harmless misses today and a seventh weapon's hotkey free
-# the day one exists (issue #2).
-_WEAPON_SLOT_KEYS = (
-    (pygame.K_1, pygame.K_KP_1),
-    (pygame.K_2, pygame.K_KP_2),
-    (pygame.K_3, pygame.K_KP_3),
-    (pygame.K_4, pygame.K_KP_4),
-    (pygame.K_5, pygame.K_KP_5),
-    (pygame.K_6, pygame.K_KP_6),
-    (pygame.K_7, pygame.K_KP_7),
-    (pygame.K_8, pygame.K_KP_8),
-    (pygame.K_9, pygame.K_KP_9),
-)
-
-
-def _weapon_slot_for_key(key: int) -> Optional[int]:
-    """The weapon slot a key draws, or None if the key is no weapon hotkey."""
-    for slot, slot_keys in enumerate(_WEAPON_SLOT_KEYS):
-        if key in slot_keys:
-            return slot
-    return None
 
 
 def _claim_nearest_free(ranked: list, claimed: set):
@@ -371,10 +345,11 @@ class GameState(GameModeState):
         width, height = app.screen.get_size()
         arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
         # Everything the simulation moves, draws and destroys - the object
-        # lists, the craft, its arsenal, its score and the level - lives in ONE
-        # world object (``states/field.py``) instead of in fourteen attributes
-        # on this class. Built before anything below: the level field spawns into
-        # it, and the spawn-safe-distance rule reads the craft out of it.
+        # lists, the craft, its arsenal, its score and the level - lives in
+        # ONE world object (``states/field.py``) instead of in fourteen
+        # attributes on this class. Built before anything below: the level
+        # field spawns into it, and the spawn-safe-distance rule reads the
+        # craft out of it.
         self._field = GameField(app=app,
                                 craft=PlayerCraft(width // 2, height // 2),
                                 arsenal=arsenal,
@@ -479,11 +454,11 @@ class GameState(GameModeState):
         # whatever the tank already has, clamped at FUEL_MAX. (reset() does
         # NOT refill the tank - the fuel has to carry over between levels.)
         self._craft.add_fuel(FUEL_LEVEL_END_BONUS)
-        # Every object in play leaves with the level, cosmetic debris included -
-        # the world knows its own list of lists (spec: "all explosion
-        # particles, powerup icons, thruster exhaust circles, projectiles, and
-        # enemy UFOs are removed"), so the sweep is the field's, not a copy of
-        # it here that the next weapon would have to remember to grow.
+        # Every object in play leaves with the level, cosmetic debris
+        # included: the world knows its own list of lists (spec: "all
+        # explosion particles, powerup icons, thruster exhaust circles,
+        # projectiles, and enemy UFOs are removed"), so the sweep is the
+        # field's - not a copy here that the next weapon must remember to grow.
         self._field.clear_objects()
         # Re-arming a still-held space bar would require a fresh press on
         # re-activation anyway, so the hold state is cleared as well.
@@ -503,7 +478,7 @@ class GameState(GameModeState):
                 # Which weapon slot this key draws, if any (issue #2). Cheap to
                 # answer and it keeps the hotkey branch below out of the
                 # debug-key catch-all.
-                weapon_slot = _weapon_slot_for_key(event.key)
+                weapon_slot = weapon_slot_for_key(event.key)
                 if event.key == pygame.K_ESCAPE:
                     self.app.to_pause()
                 elif weapon_slot is not None:
@@ -597,62 +572,13 @@ class GameState(GameModeState):
         self.app.sound.play(name)
 
     def _handle_debug_key(self, key: int) -> None:
-        # --debug cheat keys (spec: "Debug option"). Only meaningful in
-        # Game Mode - there is no craft (and no safe-distance anchor)
-        # anywhere else.
-        if key == pygame.K_c:
-            self._spawn_debug_powerup("Cannon")
-        elif key == pygame.K_l:
-            self._spawn_debug_powerup("Laser")
-        elif key == pygame.K_s:
-            self._spawn_debug_powerup("Shield")
-        elif key == pygame.K_m:
-            self._spawn_debug_powerup("Shrapnel mines")
-        elif key == pygame.K_g:
-            self._spawn_debug_powerup("Gravity wells")
-        elif key == pygame.K_h:
-            self._spawn_debug_powerup("Homing missiles")
-        elif key == pygame.K_f:
-            self._spawn_debug_fuel_pod()
-        elif key == pygame.K_u:
-            self._spawn_debug_ufo()
-
-    def _spawn_debug_ufo(self) -> None:
-        # Spec: 'U' spawns an enemy UFO "if not already at UFO cap" -
-        # the normal 200px spawn clearance applies to cheat spawns too, and
-        # so does the level scaling: a cheat saucer is as tough as the level
-        # it appeared on, which is the only honest way to playtest issue #3.
-        if len(self._ufos) < UFO_MAX_ACTIVE:
-            width, height = self.app.screen.get_size()
-            self._ufos.append(spawn_ufo(
-                width, height, (self._craft.x, self._craft.y), self.level))
-
-    def _spawn_debug_powerup(self, weapon_name: str) -> None:
-        width, height = self.app.screen.get_size()
-        x, y = self._debug_spawn_point(width, height)
-        self._powerups.append(Powerup(x, y, weapon_name))
-        # A powerup icon has appeared - cheat or not, the same cue applies.
-        self.app.sound.play(SFX_POWERUP_SPAWN)
-
-    def _spawn_debug_fuel_pod(self) -> None:
-        # Like the powerup cheats: no cap, safe-distance placement, and the
-        # same spawn cue (sfx/README defines it for "a powerup icon or
-        # fuel pod").
-        width, height = self.app.screen.get_size()
-        x, y = self._debug_spawn_point(width, height)
-        self._fuel_pods.append(spawn_fuel_pod(x, y))
-        self.app.sound.play(SFX_POWERUP_SPAWN)
-
-    def _debug_spawn_point(self, width: int, height: int) -> tuple:
-        """A random screen point at least CRAFT_SPAWN_SAFE_DISTANCE from the
-        craft (spec: --debug), falling back to any random point if a packed
-        screen leaves no open spot (debug aid only - never a gameplay path)."""
-        for _ in range(DEBUG_SPAWN_ATTEMPTS):
-            x, y = random.uniform(0.0, width), random.uniform(0.0, height)
-            if (torus_distance(x, y, self._craft.x, self._craft.y,
-                               width, height) >= CRAFT_SPAWN_SAFE_DISTANCE):
-                return (x, y)
-        return (random.uniform(0.0, width), random.uniform(0.0, height))
+        # --debug cheat keys (spec: "Debug option"). Only meaningful in Game
+        # Mode - there is no craft (and no safe-distance anchor) anywhere
+        # else - which is why handle_events owns the gate and this only passes
+        # the word on. The spawns themselves (and the saucer cap and the
+        # craft-clearance rule they share with the honest spawners) are in
+        # states/debug.py.
+        debug_spawn_for_key(self._field, key)
 
     # --------------------------------------------------------------- update
 
@@ -1063,8 +989,8 @@ class GameState(GameModeState):
                              width: int, height: int) -> list:
         """The drops (powerup icons and/or fuel pods) the raised ring did
         NOT shred this frame. An explicit loop rather than a comprehension
-        filter: GameField.destroy_drop mutates the list backing each drop, which
-        the loop must not race."""
+        filter: GameField.destroy_drop mutates the list backing each
+        drop, which the loop must not race."""
         survivors = []
         for drop in drops:
             if (not drop.in_grace
@@ -1137,8 +1063,8 @@ class GameState(GameModeState):
         """First mine touching the ring: detonated + bounce. Returns True
         if a ram happened (so no UFO can ram the same frame). The mine's
         own 12 px radius feeds the bounce formula. The detonation cue
-        (SFX_MINE_DETONATE) plays from GameField.detonate_mine; no separate ram cue
-        is used (same pattern as the UFO ram)."""
+        (SFX_MINE_DETONATE) plays from GameField.detonate_mine; no separate
+        ram cue is used (same pattern as the UFO ram)."""
         for mine in list(self._mines):
             dx = shortest_delta(self._craft.x - mine.x, width)
             dy = shortest_delta(self._craft.y - mine.y, height)
@@ -1283,6 +1209,7 @@ class GameState(GameModeState):
                 self.app.to_game_over(FRIENDLY_FIRE_MESSAGE)
                 return False
         return True
+
     # ---------------------------------------------------------------- mines
 
     def _resolve_mine_interactions(self, width: int, height: int) -> bool:
@@ -1399,6 +1326,7 @@ class GameState(GameModeState):
                     mine.activate()
                     self.app.sound.play(SFX_MINE_ACTIVATED)
         return True
+
     def _mine_in_activation_range(self, mine, width: int,
                                   height: int) -> bool:
         """True if any object in the activation set is within the mine's
@@ -1521,6 +1449,7 @@ class GameState(GameModeState):
         self._mine_projectiles = survivors + new_bursts
         self._asteroids = live + replacements
         return True
+
     # ----------------------------------------------------------- gravity wells
 
     def _apply_gravity_well_pull(self, width: int, height: int) -> None:
@@ -1677,6 +1606,7 @@ class GameState(GameModeState):
             if well.expired:
                 self._collapse_gravity_well(well, width, height)
         return True
+
     def _collapse_gravity_well(self, well, width: int, height: int) -> None:
         """A well's lifetime runs out: it flashes, bursts its own color
         outward, and evicts everything still inside the field.
@@ -1805,6 +1735,7 @@ class GameState(GameModeState):
         self._ufo_projectiles = survivors
         self._asteroids = live + replacements
         return True
+
     def _resolve_ufo_drop_steals(self, width: int, height: int) -> None:
         """A UFO "steals" a powerup icon or fuel pod on contact: the drop
         is removed from play, the UFO is UNaffected (no split, no damage,
@@ -1846,6 +1777,7 @@ class GameState(GameModeState):
             self.app.to_game_over()
             return True
         return False
+
     # -------------------------------------------------------------- powerups
 
     def _collect_drops(self, width: int, height: int) -> None:
