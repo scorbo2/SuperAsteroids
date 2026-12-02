@@ -63,6 +63,8 @@ from superasteroids.weapons import HomingMissiles  # noqa: E402
 from weapon_setup import equip
 from superasteroids.states.passes import player_weapons  # noqa: E402
 from superasteroids.states.passes import missiles  # noqa: E402
+from superasteroids.states.passes import drops  # noqa: E402
+from superasteroids.states.passes import enemy_fire  # noqa: E402
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -1093,8 +1095,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN hostile shots resolve, THEN the missile is shot down and the
         # bullet is consumed with it:
-        self.assertTrue(self.state._resolve_ufo_projectile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(enemy_fire.resolve_hostile_shots(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._missiles)
         self.assertEqual([], self.state._ufo_projectiles)
 
@@ -1351,7 +1353,7 @@ class GameStateMissileTest(unittest.TestCase):
         # WHEN drops are collected, THEN the missile slot is filled at POWER 1,
         # drawn in dodger blue, and put in hand (issue #2: a new type arrives
         # at power 1 and is auto-switched to)...
-        self.state._collect_drops(SCREEN_WIDTH, SCREEN_HEIGHT)
+        drops.collect_drops(self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT)
         active = self.state._arsenal.active
         self.assertIsInstance(active, HomingMissiles)
         self.assertEqual(1, active.power())

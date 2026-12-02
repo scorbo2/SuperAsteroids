@@ -238,10 +238,10 @@ def resolve_shield_hits(field, width: int, height: int) -> None:
     # destroyed - through the field's destroy_drop so they get the same
     # destruction cue as every other destroy path (spec: "by any
     # means"). In-grace drops are untouched: the craft may still
-    # collect them in _collect_drops() while the shield is raised.
-    field.powerups = _survive_shield_ring(field, 
+    # collect them in drops.collect_drops() while the shield is raised.
+    field.powerups = _survive_shield_ring(field,
         shield, field.powerups, width, height)
-    field.fuel_pods = _survive_shield_ring(field, 
+    field.fuel_pods = _survive_shield_ring(field,
         shield, field.fuel_pods, width, height)
 
 

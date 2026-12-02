@@ -86,6 +86,8 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
 | `states/passes/missiles.py`                   | no file of its own yet: `resolve_hits` is driven directly by `test_homing_missiles.py` (and one saucer rule in `test_game_state_ufos.py`) |
+| `states/passes/enemy_fire.py`                 | no file of its own yet: `resolve_hostile_shots` is driven directly by `test_game_state_ufos.py` (and one missile shoot-down in `test_homing_missiles.py`) |
+| `states/passes/drops.py`                      | no file of its own yet: the three passes are driven by `test_game_state_drops.py`, by `test_game_state_ufos.py` for the thefts, and by one collection rule each in `test_game_state_core.py` and `test_homing_missiles.py` |
 | `states/passes/` (the pass contract)          | `test_pass_contract.py` - architecture guard: pass signatures, kernel isolation, who may call a pass, and that every pass is wired into the frame order |
 | `states/game.py`'s verb seams                 | `test_kernel_seams.py` - architecture guard: the seam registry, its callers, and its slow extinction |
 | `effects/`                                    | `test_effects.py` |
@@ -104,18 +106,22 @@ mine detonations, drop destruction, the saucer payout) and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
-(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). So have four
-collision modules: `states/passes/player_weapons.py` holds
-`resolve_projectile_hits`, `resolve_laser_hits` and `resolve_shield_hits` (the
-three sub-passes of frame step 4, all three named in `update()`),
-`states/passes/missiles.py` holds `resolve_hits`, `states/passes/mines.py`
-holds `resolve_interactions` and
-`resolve_burst_hits` (the shots a detonation throws, not the shots the player
-fired), and
-`states/passes/gravity_wells.py` holds `apply_pull` and `resolve_contacts`. A
-pass is now just a function of the field and the screen size that answers with
-a verdict - `False` means "the craft died, stop the frame". Passes take the field and never the game state, so a pass
-cannot reach past the kernel into the phase machine - and
+(`weapons/hotkeys.py`, tested by `test_weapon_hotkeys.py`). Six collision
+modules have followed, all of them named in `update()` in the order the spec
+declares: `passes/player_weapons.py` (frame step 4's three sub-passes,
+`resolve_projectile_hits`, `resolve_laser_hits`, `resolve_shield_hits`),
+`passes/missiles.py` (`resolve_hits`, step 5), `passes/mines.py`
+(`resolve_interactions` at 6, and `resolve_burst_hits` at 8 - the shots a
+detonation throws, not the shots the player fired), `passes/gravity_wells.py`
+(`apply_pull` at 2, `resolve_contacts` at 7), `passes/enemy_fire.py`
+(`resolve_hostile_shots`, step 9) and `passes/drops.py` (`collect_drops`,
+`resolve_asteroid_hits`, `steal_drops` for steps 11-13 - grouped by the object
+they retire rather than by the weapon that fires).
+
+A pass is now just a function of the field and the screen size that answers
+with a verdict - `False` means "the craft died, stop the frame". Passes take
+the field and never the game state, so a pass cannot reach past the kernel
+into the phase machine - and
 `test_pass_contract.py` enforces that rather than trusting the next reader to
 enjoy the prose. `test_kernel_seams.py` guards the other half of the same
 boundary from the kernel's side: the one-line verb seams that only the suite

@@ -32,6 +32,9 @@ from superasteroids.sound import SFX_POWERUP_SPAWN, SFX_THRUSTERS, SFX_UFO
 from superasteroids.states.game import GameState
 from superasteroids.weapons import WEAPON_TYPES
 from weapon_setup import equip
+from superasteroids.states.passes import drops
+from superasteroids.states.passes import enemy_fire
+from superasteroids.states.passes import drops
 
 
 def keydown(key):
@@ -632,7 +635,8 @@ class TestFuelEconomy:
         pod = fake_drop(game_state._craft.x, game_state._craft.y,
                         in_grace=True)
         game_state._fuel_pods = [pod]
-        game_state._collect_drops(*game_state.app.screen.get_size())
+        drops.collect_drops(game_state._field,
+                          *game_state.app.screen.get_size())
         assert game_state._craft.fuel == 200 + FUEL_POD_PICKUP
         assert game_state._fuel_pods == []
 

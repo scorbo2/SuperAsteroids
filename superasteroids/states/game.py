@@ -132,11 +132,12 @@ payout), the questions every pass keeps asking the weapon in hand ("is the
 ring up?", "is the caster holding a level-5 well?"), and the two requests that
 belong to the app rather than the world (play a cue, end the run). The
 passing itself is moving out to ``states/passes/``, one module per weapon -
-``passes/player_weapons.py``, ``passes/missiles.py``, ``passes/mines.py`` and
-``passes/gravity_wells.py`` so far - each pass a plain function of the field
-and the screen size that answers with a verdict: False means "the craft died,
-stop the frame". What stays here is what
-is genuinely a game MODE: the phase machine, the level flow, the input, the
+``player_weapons``, ``missiles``, ``mines``, ``gravity_wells``, ``enemy_fire``
+and ``drops`` (that last grouped by the object it retires rather than by the
+weapon that fires) so far - each pass a plain function of the field and the
+screen size that answers with a verdict: False means "the craft died, stop the
+frame". What stays here is what is genuinely a game MODE: the phase machine,
+the level flow, the input, the
 HUD, and the literal frame order below - which stays in exactly one place on
 purpose, because which pass runs first decides who survives, and that is
 gameplay rather than plumbing.
@@ -210,14 +211,11 @@ from superasteroids.constants import (
     FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_MAX_POWER_REGEN_POWER,
-    FUEL_POD_PICKUP,
     HEADING_FONT_SIZE,
-    HOSTILE_FIRE_MESSAGE,
     LEVEL_1_ASTEROID_COUNT,
     LEVEL_ASTEROID_COUNT_INCREMENT,
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
-    PLAYER_RADIUS,
     POWERUP_INTERVAL,
     UFO_DAMAGE_STANDARD,
     UFO_MAX_ACTIVE,
@@ -226,14 +224,12 @@ from superasteroids.constants import (
     WHITE,
 )
 from superasteroids.hud import HudData, WeaponSlotStatus, draw_game_hud
-from superasteroids.position_utils import torus_distance
 from superasteroids.sound import (
     SFX_CANNON_BY_LEVEL,
     SFX_GRAVITY_WELL_ACTIVATED,
     SFX_LASER_BY_LEVEL,
     SFX_MINE_PULSE,
     SFX_MISSILE_LAUNCH,
-    SFX_POWERUP_COLLECTED,
     SFX_POWERUP_SPAWN,
     SFX_SHIELD_ACTIVATED,
     SFX_THRUSTERS,
@@ -245,8 +241,8 @@ from superasteroids.sound import (
 from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
-from superasteroids.states.passes import (gravity_wells, mines,
-                                      missiles, player_weapons)
+from superasteroids.states.passes import (drops, enemy_fire, gravity_wells,
+                                          mines, missiles, player_weapons)
 from superasteroids.weapons import (Cannon, ChargedWeapon, DEFAULT_WEAPON_NAME, GravityWells,
                      HomingMissiles, Laser, RammingShield, ShrapnelMines,
                      WeaponArsenal, WEAPON_TYPES, weapon_slot_for_key)
@@ -674,13 +670,13 @@ class GameState(GameModeState):
             return  # a well crushed the craft; Game Over already triggered
         if not mines.resolve_burst_hits(self._field, width, height):
             return  # mine burst friendly fire already took us to Game Over
-        if not self._resolve_ufo_projectile_hits(width, height):
+        if not enemy_fire.resolve_hostile_shots(self._field, width, height):
             return  # hostile fire already took us to Game Over
         if self._resolve_craft_deaths(width, height):
             return
-        self._collect_drops(width, height)
-        self._resolve_drop_asteroid_hits(width, height)
-        self._resolve_ufo_drop_steals(width, height)
+        drops.collect_drops(self._field, width, height)
+        drops.resolve_asteroid_hits(self._field, width, height)
+        drops.steal_drops(self._field, width, height)
         if not self._asteroids:
             self._advance_level()
 
@@ -790,105 +786,6 @@ class GameState(GameModeState):
         return (any(target is asteroid for asteroid in self._asteroids)
                 or any(target is ufo for ufo in self._ufos))
 
-    # ---------------------------------------------------------------- enemy fire
-
-    def _resolve_ufo_projectile_hits(self, width: int, height: int) -> bool:
-        """Hostile shots vs. the world (spec: Enemy UFOs). Returns False iff
-        the craft died to a hostile shot (GameOver already triggered).
-
-        Rules, in arbitration order: asteroids split/destroy WITHOUT
-        scoring the player; powerup icons are destroyed (out of grace
-        only); a homing missile in the way is shot down (spec: Homing
-        Missiles - enemy fire destroys one on contact, and the bullet with
-        it); the craft dies with "HOSTILE FIRE!" - unless the ramming
-        shield is raised, which BLOCKS a shot (spec exception: shots
-        "cannot penetrate" it; the projectile is absorbed, with no
-        bounce - the bounce rules cover the shield ramming things, not
-        things landing on the shield). Enemy projectiles pass through
-        enemy UFOs: no friendly fire among hostiles (spec).
-        """
-        shield = self._field.raised_shield()
-        live = list(self._asteroids)
-        replacements: list = []
-        survivors: list = []
-        for projectile in self._ufo_projectiles:
-            asteroid = next(
-                (a for a in live
-                 if projectile.hits_circle(a.x, a.y, a.radius,
-                                            width, height)),
-                None,
-            )
-            if asteroid is not None:
-                # Same impact event as player weapons, but no "Hit": the
-                # stat counts asteroids destroyed by PLAYER weapons only.
-                live.remove(asteroid)
-                replacements.extend(self._field.apply_asteroid_impact(
-                    asteroid, score=False, destroy_outright=False,
-                    impact_point=(projectile.x, projectile.y)))
-                continue
-            drop = next(
-                (p for p in self._field.drops
-                 if not p.in_grace
-                 and projectile.hits_circle(p.x, p.y, p.radius,
-                                             width, height)),
-                None,
-            )
-            if drop is not None:
-                self._field.destroy_drop(drop)
-                continue
-            mine = next(
-                (m for m in self._mines
-                 if projectile.hits_circle(m.x, m.y, m.radius,
-                                           width, height)),
-                None,
-            )
-            if mine is not None:
-                # A UFO projectile touching a mine detonates it
-                # (spec: Shrapnel Mines - contact set).
-                self._mine_projectiles.extend(self._field.detonate_mine(mine))
-                continue
-            missile = next(
-                (m for m in self._missiles
-                 if projectile.hits_circle(m.x, m.y, m.radius,
-                                           width, height)),
-                None,
-            )
-            if missile is not None:
-                # Hostile fire shoots missiles down on contact (spec: Homing
-                # Missiles) - the saucer's bullet is consumed with it, the
-                # same mutual kill every other shoot-down in this file pays.
-                self._field.destroy_missile(missile)
-                continue
-            if shield and projectile.hits_circle(
-                    self._craft.x, self._craft.y, shield.shield_radius,
-                    width, height):
-                continue  # absorbed by the raised shield (spec)
-            if projectile.hits_circle(self._craft.x, self._craft.y,
-                                       PLAYER_RADIUS, width, height):
-                self._field.game_over(HOSTILE_FIRE_MESSAGE)
-                return False
-            if not projectile.expired:
-                survivors.append(projectile)
-        self._ufo_projectiles = survivors
-        self._asteroids = live + replacements
-        return True
-
-    def _resolve_ufo_drop_steals(self, width: int, height: int) -> None:
-        """A UFO "steals" a powerup icon or fuel pod on contact: the drop
-        is removed from play, the UFO is UNaffected (no split, no damage,
-        no bounce), and - unlike every other destroyer in the game - this
-        works even during the drop's grace period (spec: Enemy UFOs /
-        Fuel - pods share the icons' rules)."""
-        for ufo in self._ufos:
-            # field.drops is a fresh concatenation, so destroy_drop mutating
-            # either backing list is safe mid-iteration.
-            for drop in self._field.drops:
-                if (torus_distance(ufo.x, ufo.y, drop.x, drop.y,
-                                   width, height)
-                        <= ufo.radius + drop.radius):
-                    self._field.destroy_drop(drop)
-
-
     # ------------------------------------------------------------- craft fate
 
     def _resolve_craft_deaths(self, width: int, height: int) -> bool:
@@ -914,77 +811,6 @@ class GameState(GameModeState):
             self._field.game_over()
             return True
         return False
-
-    # -------------------------------------------------------------- powerups
-
-    def _collect_drops(self, width: int, height: int) -> None:
-        """The craft may collect powerup icons AND fuel pods ANY time -
-        even during their grace period (spec: Powerups / Fuel).
-
-        An icon GROWS THE ARSENAL (issue #2): a type the craft already owns is
-        boosted in its own slot, a new type joins at power 1 in its own slot,
-        and either way the icon's weapon goes in hand. Nothing else is ever
-        thrown away, which is the point - an icon you landed on by accident can
-        no longer cost you a level-5 cannon. Pods add FUEL_POD_PICKUP to the
-        tank (capped at FUEL_MAX). Neither kind has a cap, so several can be
-        collected in one frame (each is applied, so the LAST one is what ends up
-        in hand; the cue plays per pickup - pygame simply re-fires the channel).
-        """
-        powerup_survivors = []
-        for powerup in self._powerups:
-            if powerup.overlaps_circle(self._craft.x, self._craft.y,
-                                       PLAYER_RADIUS, width, height):
-                # All of the pickup's weapon rules (boost in place vs. fill an
-                # empty slot, and draw what just landed) live in the arsenal.
-                self._arsenal.acquire(powerup.weapon_name)
-                self._field.play(SFX_POWERUP_COLLECTED)
-            else:
-                powerup_survivors.append(powerup)
-        self._powerups = powerup_survivors
-        pod_survivors = []
-        for pod in self._fuel_pods:
-            if pod.overlaps_circle(self._craft.x, self._craft.y,
-                                   PLAYER_RADIUS, width, height):
-                # sfx/README: the pickup cue covers fuel pods too.
-                self._craft.add_fuel(FUEL_POD_PICKUP)
-                self._field.play(SFX_POWERUP_COLLECTED)
-            else:
-                pod_survivors.append(pod)
-        self._fuel_pods = pod_survivors
-
-    def _resolve_drop_asteroid_hits(self, width: int, height: int) -> None:
-        """A drifting out-of-grace icon or fuel pod touching an asteroid is
-        destroyed, and the asteroid splits/destroys per the normal impact
-        rules - without scoring the player (spec: Powerups / Fuel /
-        Scoring). Each drop and rock is consumed at most once per frame."""
-        consumed_drops: set = set()
-        # Rock id -> the drop position that hit it (the debris origin).
-        impacted_rocks: dict = {}
-        for drop in self._field.drops:
-            if drop.in_grace:
-                continue
-            for asteroid in self._asteroids:
-                if id(asteroid) in impacted_rocks:
-                    continue
-                if drop.overlaps_circle(asteroid.x, asteroid.y,
-                                        asteroid.radius, width, height):
-                    consumed_drops.add(id(drop))
-                    impacted_rocks[id(asteroid)] = (drop.x, drop.y)
-                    break  # one rock per drop per frame
-        # A second FRESH snapshot: GameField.destroy_drop mutates the backing
-        # lists, and the first concatenation is stale by now.
-        for drop in self._field.drops:
-            if id(drop) in consumed_drops:
-                self._field.destroy_drop(drop)
-        # Iterate a SNAPSHOT: the loop body rebuilds self._asteroids, and
-        # removing elements from a list mid-iteration would skip the rock
-        # sitting right after each removed one.
-        for asteroid in list(self._asteroids):
-            if id(asteroid) in impacted_rocks:
-                self._asteroids.remove(asteroid)
-                self._asteroids.extend(self._field.apply_asteroid_impact(
-                    asteroid, score=False, destroy_outright=False,
-                    impact_point=impacted_rocks[id(asteroid)]))
 
     # ----------------------------------------------------------------- view
 

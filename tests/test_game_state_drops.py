@@ -28,6 +28,8 @@ from superasteroids.sound import (
     SFX_POWERUP_SPAWN,
 )
 from weapon_setup import equip
+from superasteroids.states.passes import drops
+from superasteroids.states.passes import enemy_fire
 
 WIDTH, HEIGHT = 800, 600
 
@@ -127,7 +129,7 @@ class TestCollectingIcons:
                          in_grace=True, weapon_name="Laser")
         game_state._powerups = [drop]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert game_state._arsenal.active.NAME == "Laser"
 
@@ -142,7 +144,7 @@ class TestCollectingIcons:
                                          game_state._craft.y,
                                          weapon_name="Shield")]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._arsenal.active.NAME == "Shield"
         assert game_state._arsenal.active.power() == 1
         assert game_state._arsenal.slot(0) is cannon
@@ -160,7 +162,7 @@ class TestCollectingIcons:
                                          game_state._craft.y,
                                          weapon_name="Shrapnel mines")]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert cannon.power() == 4
         assert laser.power() == 2
         assert game_state._arsenal.active.NAME == "Shrapnel mines"
@@ -178,7 +180,7 @@ class TestCollectingIcons:
                                          game_state._craft.y,
                                          weapon_name="Laser")]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._arsenal.active is laser
         assert laser.power() == 3
         assert laser.charge == charge_before
@@ -193,7 +195,7 @@ class TestCollectingIcons:
         game_state._powerups = [fake_drop(WIDTH - 5.0 - 2.0, 300.0,
                                          in_grace=False, radius=20.0)]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
 
     def test_an_icon_out_of_reach_should_keep_drifting(self, game_state,
@@ -203,7 +205,7 @@ class TestCollectingIcons:
         drop = fake_drop(600.0, 300.0, in_grace=False, radius=20.0)
         game_state._powerups = [drop]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [drop]
         assert game_state.app.sound.played == []
 
@@ -218,7 +220,7 @@ class TestCollectingIcons:
         game_state._powerups = [fake_drop(craft.x, craft.y, weapon_name=name)
                                 for name in ("Cannon", "Laser", "Shield")]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert game_state._arsenal.active.NAME == "Shield"
         assert [game_state._arsenal.slot(index) is not None
@@ -236,7 +238,7 @@ class TestCollectingFuelPods:
         craft = game_state._craft
         game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0)]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
         assert game_state._craft.fuel == pytest.approx(100.0 + FUEL_POD_PICKUP)
         assert game_state.app.sound.played == [SFX_POWERUP_COLLECTED]
@@ -249,7 +251,7 @@ class TestCollectingFuelPods:
         craft = game_state._craft
         game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0)]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
         assert game_state._craft.fuel == pytest.approx(FUEL_MAX)
 
@@ -262,7 +264,7 @@ class TestCollectingFuelPods:
         craft = game_state._craft
         game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0)]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._arsenal.active.NAME == "Cannon"
         assert game_state._arsenal.active.power() == 4
 
@@ -276,7 +278,7 @@ class TestCollectingFuelPods:
         game_state._fuel_pods = [fake_drop(craft.x, craft.y, in_grace=True,
                                           radius=12.0)]
 
-        game_state._collect_drops(WIDTH, HEIGHT)
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._craft.fuel == pytest.approx(FUEL_POD_PICKUP)
 
 
@@ -292,7 +294,7 @@ class TestRocksDestroyDrops:
         game_state._powerups = [drop]
         game_state._asteroids = [rock]
 
-        game_state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert rock.split_calls == 1
         assert game_state._score.hits == 0
@@ -309,7 +311,7 @@ class TestRocksDestroyDrops:
         game_state._powerups = [drop]
         game_state._asteroids = [rock]
 
-        game_state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [drop]
         assert rock.split_calls == 0
 
@@ -323,7 +325,7 @@ class TestRocksDestroyDrops:
         game_state._fuel_pods = [pod]
         game_state._asteroids = [rock]
 
-        game_state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
         assert rock.split_calls == 1
 
@@ -334,13 +336,13 @@ class TestRocksDestroyDrops:
         # and the rock splits once. Without the one-drop-per-rock rule a cluster
         # of loot would turn one rock into three impacts and three debris bursts
         # in a single frame:
-        drops = [fake_drop(200.0 + i, 100.0, in_grace=False, radius=20.0)
+        icons = [fake_drop(200.0 + i, 100.0, in_grace=False, radius=20.0)
                  for i in range(3)]
         rock = fake_asteroid(230.0, 100.0, radius=40.0)
-        game_state._powerups = drops
+        game_state._powerups = icons
         game_state._asteroids = [rock]
 
-        game_state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(game_state._field, WIDTH, HEIGHT)
         assert len(game_state._powerups) == 2
         assert rock.split_calls == 1
 
@@ -359,7 +361,7 @@ class TestRocksDestroyDrops:
         # stay a private snapshot of the two rocks we are scoring.
         game_state._asteroids = list(both)
 
-        game_state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert sum(rock.split_calls for rock in both) == 1
 
@@ -373,7 +375,7 @@ class TestRocksDestroyDrops:
                                     radius=20.0)]
         state._asteroids = [fake_asteroid(230.0, 100.0, radius=40.0)]
 
-        state._resolve_drop_asteroid_hits(WIDTH, HEIGHT)
+        drops.resolve_asteroid_hits(state._field, WIDTH, HEIGHT)
         assert state._powerups, "the impact released a fresh icon"
 
 

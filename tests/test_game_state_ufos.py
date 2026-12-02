@@ -50,6 +50,8 @@ from superasteroids.sound import (
 from superasteroids.weapons import make_weapon
 from weapon_setup import equip
 from superasteroids.states.passes import missiles
+from superasteroids.states.passes import drops
+from superasteroids.states.passes import enemy_fire
 
 WIDTH, HEIGHT = 800, 600
 
@@ -200,7 +202,8 @@ class TestHostileShotArbitration:
         game_state._asteroids = [rock]
         self._shot_at(game_state, 400.0, 100.0)
 
-        assert game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT) is True
+        assert enemy_fire.resolve_hostile_shots(
+            game_state._field, WIDTH, HEIGHT) is True
         assert rock.split_calls == 1
         assert game_state._score.hits == 0
 
@@ -212,7 +215,7 @@ class TestHostileShotArbitration:
         game_state._powerups = [drop]
         self._shot_at(game_state, 400.0, 100.0)
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert game_state._ufo_projectiles == []
 
@@ -222,7 +225,7 @@ class TestHostileShotArbitration:
         game_state._powerups = [drop]
         shot = self._shot_at(game_state, 400.0, 100.0)
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [drop]
         assert game_state._ufo_projectiles == [shot]
 
@@ -233,7 +236,7 @@ class TestHostileShotArbitration:
         game_state._mines = [mine]
         self._shot_at(game_state, 400.0, 100.0)
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
 
@@ -245,8 +248,8 @@ class TestHostileShotArbitration:
         game_state._missiles = [real_missile(400.0, 100.0)]
         self._shot_at(game_state, 400.0, 100.0)
 
-        assert game_state._resolve_ufo_projectile_hits(WIDTH,
-                                                      HEIGHT) is True
+        assert enemy_fire.resolve_hostile_shots(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._missiles == []
         assert game_state._ufo_projectiles == []
 
@@ -260,8 +263,8 @@ class TestHostileShotArbitration:
         craft = game_state._craft
         self._shot_at(game_state, craft.x, craft.y)
 
-        assert game_state._resolve_ufo_projectile_hits(WIDTH,
-                                                      HEIGHT) is True
+        assert enemy_fire.resolve_hostile_shots(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._ufo_projectiles == []
         assert fake_app.game_over_message is None
         assert (craft.vx, craft.vy) == (0.0, 0.0)
@@ -274,8 +277,8 @@ class TestHostileShotArbitration:
         craft = game_state._craft
         self._shot_at(game_state, craft.x, craft.y)
 
-        assert game_state._resolve_ufo_projectile_hits(WIDTH,
-                                                      HEIGHT) is False
+        assert enemy_fire.resolve_hostile_shots(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.game_over_message == HOSTILE_FIRE_MESSAGE
 
     def test_a_saucer_should_never_be_hit_by_its_own_gun(self, game_state):
@@ -287,7 +290,7 @@ class TestHostileShotArbitration:
         game_state._ufos = [victim]
         shot = self._shot_at(game_state, 400.0, 100.0)
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [victim]
         assert game_state._ufo_projectiles == [shot]
 
@@ -295,7 +298,7 @@ class TestHostileShotArbitration:
                                                           keep_level_alive):
         shot = self._shot_at(game_state, 100.0, 500.0, vx=6.0)
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufo_projectiles == [shot]
 
     def test_a_bullet_that_ran_out_of_range_should_be_dropped(self,
@@ -304,7 +307,7 @@ class TestHostileShotArbitration:
         shot = self._shot_at(game_state, 100.0, 500.0, vx=6.0)
         shot.distance_traveled = UFO_PROJECTILE_DISTANCE
 
-        game_state._resolve_ufo_projectile_hits(WIDTH, HEIGHT)
+        enemy_fire.resolve_hostile_shots(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufo_projectiles == []
 
 
@@ -341,11 +344,11 @@ class TestSaucerDestruction:
         game_state._destroy_ufo(ufo)
         sounds = list(fake_app.sound.played)
         particles = len(game_state._particles)
-        drops = len(game_state._drops)
+        drop_count = len(game_state._drops)
         game_state._destroy_ufo(ufo)
         assert fake_app.sound.played == sounds
         assert len(game_state._particles) == particles
-        assert len(game_state._drops) == drops
+        assert len(game_state._drops) == drop_count
 
 
 # --------------------------------------------------------------------- armor
@@ -519,14 +522,14 @@ class TestSaucerPayout:
         game_state._ufos = [saucer]
 
         game_state._destroy_ufo(saucer)
-        drops = game_state._drops
-        assert len(drops) == 3
-        for drop in drops:
+        payout = game_state._drops
+        assert len(payout) == 3
+        for drop in payout:
             assert math.hypot(drop.x - 300.0,
                               drop.y - 200.0) == pytest.approx(
                 UFO_DROP_SPREAD_RADIUS)
-        for first in drops:
-            for second in drops:
+        for first in payout:
+            for second in payout:
                 if first is not second:
                     assert (first.x, first.y) != (second.x, second.y)
 
@@ -600,7 +603,7 @@ class TestSaucersStealDrops:
         game_state._ufos = [_saucer(200.0, 100.0)]
         game_state._powerups = [drop]
 
-        game_state._resolve_ufo_drop_steals(WIDTH, HEIGHT)
+        drops.steal_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert len(game_state._ufos) == 1
         assert game_state._score.hits == 0
@@ -616,7 +619,7 @@ class TestSaucersStealDrops:
         game_state._ufos = [_saucer(200.0, 100.0)]
         game_state._powerups = [drop]
 
-        game_state._resolve_ufo_drop_steals(WIDTH, HEIGHT)
+        drops.steal_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
 
     def test_a_saucer_should_equally_steal_a_fuel_pod(self, game_state,
@@ -627,7 +630,7 @@ class TestSaucersStealDrops:
         game_state._ufos = [_saucer(200.0, 100.0)]
         game_state._fuel_pods = [pod]
 
-        game_state._resolve_ufo_drop_steals(WIDTH, HEIGHT)
+        drops.steal_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
 
     def test_a_saucer_should_not_reach_for_a_drop_out_of_contact(self,
@@ -639,7 +642,7 @@ class TestSaucersStealDrops:
         game_state._ufos = [_saucer(200.0, 100.0)]
         game_state._powerups = [drop]
 
-        game_state._resolve_ufo_drop_steals(WIDTH, HEIGHT)
+        drops.steal_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [drop]
 
 
