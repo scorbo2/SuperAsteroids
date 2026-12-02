@@ -6,8 +6,10 @@ Per the spec (Weapons -> Powerups):
   - split/destruction-event spawns DO sit at the event point (exempt);
   - every icon is grace-protected for POWERUP_GRACE frames: it cannot be
     destroyed by asteroids or weapons, but the CRAFT may still collect it;
-  - a craft pickup upgrades the current weapon type (+1 power, max 3) or
-    switches to the icon's type at power 1.
+  - a craft pickup GROWS THE ARSENAL (issue #2): the icon's weapon type gains a
+    power level in its own slot, or fills that slot at power 1 if the craft has
+    never earned it, and goes into hand either way. The rules themselves are
+    `WeaponArsenal.acquire`'s, not this module's - an icon only carries a type.
 """
 
 import math

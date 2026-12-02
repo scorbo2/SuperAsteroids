@@ -29,6 +29,7 @@ from superasteroids.sound import (
 from superasteroids.entities.gravity_well import GravityWell
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.weapons import make_weapon
+from weapon_setup import equip
 
 WIDTH, HEIGHT = 800, 600
 CRAFT = (400.0, 300.0)  # where GameState parks the ship
@@ -194,7 +195,7 @@ class TestFieldBendsTheWorld:
         # GIVEN the caster holding a level-5 wells weapon, THEN the same field
         # does not tug them at all (the weapon's level-5 perk, keyed on the
         # CURRENT weapon exactly like the mine weapon's shrapnel immunity):
-        game_state._weapon = make_weapon("Gravity wells", power_level=5)
+        equip(game_state, "Gravity wells", power_level=5)
         game_state._craft.x, game_state._craft.y = 200.0, 100.0
         game_state._wells = [_well(100.0, 100.0)]
 
@@ -206,7 +207,7 @@ class TestFieldBendsTheWorld:
         # GIVEN the same level-1 field and the caster holding some other weapon,
         # THEN the immunity is gone and the pull returns. A perk you keep after
         # switching would be invisible to test but for this:
-        game_state._weapon = make_weapon("Cannon", power_level=5)
+        equip(game_state, "Cannon", power_level=5)
         game_state._craft.x, game_state._craft.y = 200.0, 100.0
         game_state._wells = [_well(100.0, 100.0)]
 
@@ -269,8 +270,7 @@ class TestCrushCore:
         # GIVEN the ring raised on the core, THEN the craft survives and is
         # thrown away from the singularity using the CORE radius in place of a
         # rock's (spec: nothing penetrates the ring):
-        weapon = make_weapon("Shield", power_level=1)
-        game_state._weapon = weapon
+        weapon = equip(game_state, "Shield", power_level=1)
         weapon.on_press(game_state._craft, [])
         craft = game_state._craft
         game_state._wells = [_well(craft.x, craft.y + 30.0)]
@@ -287,7 +287,7 @@ class TestCrushCore:
                                                                fake_app):
         # GIVEN the level-5 perk, THEN even the crush core is harmless to the
         # caster. Pinning the perk's full scope: it is not just the tug:
-        game_state._weapon = make_weapon("Gravity wells", power_level=5)
+        equip(game_state, "Gravity wells", power_level=5)
         craft = game_state._craft
         game_state._wells = [_well(craft.x, craft.y)]
 
@@ -435,7 +435,7 @@ class TestCollapse:
         # the eviction kick still moves them. The immunity covers the pull and
         # the crush, not the free shove out - and the kick is always outward, so
         # it can only ever help:
-        game_state._weapon = make_weapon("Gravity wells", power_level=5)
+        equip(game_state, "Gravity wells", power_level=5)
         game_state._craft.x, game_state._craft.y = 160.0, 100.0
         game_state._wells = [_well(frames=0)]
 

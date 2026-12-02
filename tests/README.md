@@ -77,6 +77,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `entities/missile.py` (+ its targeting pass)  | `test_homing_missiles.py` |
 | `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
 | `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
+| `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops` |
 | `effects/`                                    | `test_effects.py` |
 | boot as a process                             | `test_smoke_boot.py` (`integration`) |
@@ -101,6 +102,14 @@ calls `state.update()`.
     asserts on `_powerups`, `_fuel_pods` or an exact `sound.played` list.
   * `fake_app`, `fake_asteroid`, `fake_ufo`, `fake_drop`, `fake_craft`,
     `surface` (800x600), `stub_random`, `real_missile`.
+* `tests/weapon_setup.py` — `equip(state, weapon_name, power_level=1)` puts a
+  weapon in the game state's arsenal, at the power the test wants, in hand, and
+  hands back the weapon object so the test can keep poking its charge. White-box
+  tests used to write `state._weapon = make_weapon(...)`; with an arsenal the
+  honest route is the arsenal's own API, and this is that route spelled once. It
+  is idempotent on purpose: arming a weapon the arsenal already owns never hands
+  a test an accidental extra power level (that is what `acquire`, the icon
+  pickup, is for - tests about the pickup call it directly).
 * `tests/fakes.py` — the doubles. `FakeApp` records transitions instead of
   performing them; `FakeUfo` carries a real `apply_push` (mirroring the cap in
   `UFO.apply_push`) so the gravity-well pull branch is genuinely exercised rather
@@ -170,7 +179,30 @@ number, read `constants/`, never `docs/`.
     pixel probe on black reads `(20, 0, 20)`, not `MAGENTA`.
 11. **A fuel pod's collision radius (12) exceeds its drawn half-width (10)** -
     pods are collected slightly before they look touched.
-12. **A saucer is not a one-hit nuisance any more** (issue #3). The spec says
+12. **One weapon at a time is over** (issue #2). The spec has the craft holding
+    a single weapon, with "player picks up powerup of a different type: current
+    weapon is replaced at power 1" - i.e. an accidental pickup could cost you a
+    level-5 cannon. The code gives the craft an **arsenal** (`weapons/arsenal.py`):
+    one permanent slot per weapon type in `WEAPON_TYPES` order, one weapon in
+    hand, number keys (and numpad) `1`-`6` switching hands, `7`-`9` reserved. An
+    icon boosts its own slot in place or fills it at power 1, and either way goes
+    into hand; nothing is ever removed or downgraded. Power-5 perks (own-mine
+    immunity, own-well immunity, own-missile pass-through, the passive fuel
+    trickle) still read the weapon **in hand**, not "any slot at level 5".
+    A weapon that goes out of hand is holstered: effect ends, charge kept, and it
+    recharges while holstered - and the missile weapon's launch reload keeps
+    counting while set down (its cadence is a launcher cooldown, not a
+    key-holding state). See `docs/weapon_switching.md`. Pinned in
+    `test_weapon_arsenal.py` (the model) and the switching section of
+    `test_game_state_weapons.py` (hotkeys, per-frame ticks, the level sweep).
+13. **The HUD has no fixed height any more** (issue #2). The spec's panel is
+    200x220; `HUD_HEIGHT` no longer exists, because the weapon table is one row
+    per weapon type. `hud.hud_panel_height(data)` derives the height from the
+    stat lines + weapon rows + the fuel line, and the spec's "hide the HUD when
+    the window is too small" rule measures that same number. With six weapons the
+    panel is 274 px (294 with margins) against `MIN_WINDOW_HEIGHT = 300`, which
+    the row-spacing constants were tuned for. Pinned in `test_hud.py`.
+14. **A saucer is not a one-hit nuisance any more** (issue #3). The spec says
     "player weapon of any type collides with UFO: UFO is destroyed"; the code
     gives a saucer `ufo_armor_for_level(level)` armor points (1 at level 1, +1
     every 2 levels, capped at `UFO_MAX_HITS`), scales its drift speed and its
@@ -186,7 +218,8 @@ number, read `constants/`, never `docs/`.
 Cannon hitbox (`entities/projectile.py`), box-test half-extents
 (`position_utils.wrapped_circle_hits_box`), `shortest_delta`'s band
 (`position_utils`), saucer size/shape/collision (`entities/ufo.py`,
-`constants/ufo.py`, `states/game.py`, `weapons/shield.py`), shield level-5 radius
+`constants/ufo.py`, `states/game.py`, `weapons/shield.py`), the single-weapon
+assumptions in `states/game.py` and `weapons/*` (issue #2), shield level-5 radius
 (`constants/weapons.py`), power cap (`weapons/base.boost`), HUD label palette
 (`weapons/base.LABEL_COLOR`), and the 0.0% nickname slot (`score.py`). Each was
 verified comment-and-docstring-only by diffing the pre-change AST against the

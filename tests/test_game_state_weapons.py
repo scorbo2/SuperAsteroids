@@ -22,7 +22,8 @@ from superasteroids.sound import (
     SFX_SHIELD_ACTIVATED,
 )
 from superasteroids.states.game import GameState
-from superasteroids.weapons import make_weapon
+from superasteroids.weapons import WEAPON_TYPES
+from weapon_setup import equip
 
 
 def keydown(key):
@@ -43,7 +44,7 @@ def test_a_press_should_add_one_thing_to_the_right_world_list(
     # world object into ITS OWN list (never the projectile list, which is why
     # the game state picks the list rather than the weapon reaching in),
     # records exactly one shot, and plays its one activation cue:
-    game_state._weapon = make_weapon(weapon_name, power_level=1)
+    equip(game_state, weapon_name, power_level=1)
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
 
@@ -63,13 +64,13 @@ def test_a_press_should_arm_a_charged_weapon_and_count_one_shot(
     # GIVEN the two hold-based weapons, THEN a press ARMS the effect (there is
     # no world object to add: the beam and the ring belong to the craft), and
     # the activation cue is the weapon's own:
-    game_state._weapon = make_weapon(weapon_name, power_level=1)
+    equip(game_state, weapon_name, power_level=1)
     expected_sfx = (SFX_LASER_BY_LEVEL[0] if weapon_name == "Laser"
                     else SFX_SHIELD_ACTIVATED)
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
 
-    assert game_state._weapon.firing is True
+    assert game_state._arsenal.active.firing is True
     assert game_state._score.shots_fired == 1
     assert fake_app.sound.played == [expected_sfx]
 
@@ -79,7 +80,7 @@ def test_the_mine_weapon_should_have_no_activation_cue_of_its_own(
     # GIVEN a mine dropped, THEN the press itself is silent (its sounds are the
     # mine's own pulse / arm / detonate events) - but the shot is still
     # counted, because "shots fired" counts activations, not noises:
-    game_state._weapon = make_weapon("Shrapnel mines", power_level=1)
+    equip(game_state, "Shrapnel mines", power_level=1)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert fake_app.sound.played == []
     assert game_state._score.shots_fired == 1
@@ -114,7 +115,7 @@ def test_a_cannon_press_at_the_in_flight_cap_should_be_nothing_at_all(
         game_state, fake_app):
     # GIVEN three shots already in flight (the level-1 cap), THEN the press is
     # not an activation: no shot recorded, no cue, and the same three shots:
-    game_state._weapon = make_weapon("Cannon", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
     game_state._projectiles = ["a", "b", "c"]
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
@@ -127,9 +128,8 @@ def test_a_charged_press_below_the_minimum_should_be_nothing_at_all(
         game_state, fake_app):
     # GIVEN a laser too dim to activate (below the spec's 20 units), THEN the
     # press neither fires nor scores:
-    laser = make_weapon("Laser", power_level=1)
+    laser = equip(game_state, "Laser", power_level=1)
     laser.charge = 10.0
-    game_state._weapon = laser
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert laser.firing is False
@@ -141,7 +141,7 @@ def test_a_mine_press_at_the_in_play_cap_should_be_nothing_at_all(
         game_state, fake_app):
     # GIVEN the level-1 mine cap (one mine) already satisfied, THEN a second
     # press is refused and the existing mine is untouched:
-    game_state._weapon = make_weapon("Shrapnel mines", power_level=1)
+    equip(game_state, "Shrapnel mines", power_level=1)
     game_state._mines = [make_mine_stub(pulse=False)]
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
@@ -153,7 +153,7 @@ def test_a_well_press_at_the_in_play_cap_should_be_nothing_at_all(
         game_state, fake_app):
     # GIVEN the level-1 well cap (one well) already satisfied, THEN the press
     # is refused (the cap is measured against live WELLS, not projectiles):
-    game_state._weapon = make_weapon("Gravity wells", power_level=1)
+    equip(game_state, "Gravity wells", power_level=1)
     game_state._wells = [_well_stub()]
 
     game_state.handle_events([keydown(pygame.K_SPACE)])
@@ -166,7 +166,7 @@ def test_a_missile_press_inside_the_reload_should_be_nothing_at_all(
     # GIVEN a missile weapon that has just fired (its own reload window is the
     # press gate - there is no in-play cap), THEN a second press on the same
     # frame is refused: no extra rocket, no shot, no launch cue:
-    game_state._weapon = make_weapon("Homing missiles", power_level=1)
+    equip(game_state, "Homing missiles", power_level=1)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     before = list(game_state._missiles)
 
@@ -184,7 +184,7 @@ def test_the_cannon_should_play_its_power_levels_cue(game_state, fake_app,
     # GIVEN each power level, THEN the cue follows the published ladder (three
     # distinct samples, with the top levels reusing the third - the table, not
     # a coincidence):
-    game_state._weapon = make_weapon("Cannon", power_level=power)
+    equip(game_state, "Cannon", power_level=power)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert fake_app.sound.played == [SFX_CANNON_BY_LEVEL[power - 1]]
 
@@ -192,7 +192,7 @@ def test_the_cannon_should_play_its_power_levels_cue(game_state, fake_app,
 @pytest.mark.parametrize("power", [1, 2, 3, 4, 5])
 def test_the_laser_should_play_its_power_levels_cue(game_state, fake_app,
                                                    power):
-    game_state._weapon = make_weapon("Laser", power_level=power)
+    equip(game_state, "Laser", power_level=power)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert fake_app.sound.played == [SFX_LASER_BY_LEVEL[power - 1]]
 
@@ -201,7 +201,7 @@ def test_a_missile_salvo_should_be_one_shot_and_one_cue(game_state, fake_app):
     # GIVEN the power-3 weapon (two rockets per launch), THEN one press is ONE
     # activation for scoring and ONE launch cue for audio - the same contract
     # the cannon's three-shot fan already honours:
-    game_state._weapon = make_weapon("Homing missiles", power_level=3)
+    equip(game_state, "Homing missiles", power_level=3)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert len(game_state._missiles) == 2
     assert game_state._score.shots_fired == 1
@@ -211,11 +211,153 @@ def test_a_missile_salvo_should_be_one_shot_and_one_cue(game_state, fake_app):
 def test_a_cannon_fan_should_be_one_shot_and_one_cue(game_state, fake_app):
     # GIVEN the power-2 cannon's three-shot fan, THEN likewise one shot, one
     # cue, three projectiles:
-    game_state._weapon = make_weapon("Cannon", power_level=2)
+    equip(game_state, "Cannon", power_level=2)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     assert len(game_state._projectiles) == 3
     assert game_state._score.shots_fired == 1
     assert fake_app.sound.played == [SFX_CANNON_BY_LEVEL[1]]
+
+
+# --------------------------------------------------- weapon switching (issue #2)
+
+def keyup(key):
+    return pygame.event.Event(pygame.KEYUP, key=key)
+
+
+def _slot_key(weapon_name):
+    """The number key bound to a weapon type (slot order = WEAPON_TYPES)."""
+    return getattr(pygame, f"K_{WEAPON_TYPES.index(weapon_name) + 1}")
+
+
+def test_a_number_key_should_draw_the_weapon_of_that_slot(game_state):
+    # GIVEN the cannon and a laser both earned, THEN 1 and 2 move the weapon in
+    # hand between them - and the arsenal keeps both (issue #2's hotkeys):
+    equip(game_state, "Laser", power_level=1)
+    cannon = game_state._arsenal.slot(WEAPON_TYPES.index("Cannon"))
+    laser = game_state._arsenal.active
+
+    game_state.handle_events([keydown(_slot_key("Cannon"))])
+    assert game_state._arsenal.active is cannon
+    game_state.handle_events([keydown(_slot_key("Laser"))])
+    assert game_state._arsenal.active is laser
+
+
+def test_the_numpad_should_draw_the_same_slot_as_the_number_row(game_state):
+    # GIVEN the same weapon, THEN the keypad digit is an alias for the main-row
+    # one (right-hand players live on the numpad):
+    equip(game_state, "Shield", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
+    shield = game_state._arsenal.slot(WEAPON_TYPES.index("Shield"))
+
+    game_state.handle_events([
+        keydown(getattr(pygame, f"K_KP_{WEAPON_TYPES.index('Shield') + 1}"))])
+    assert game_state._arsenal.active is shield
+
+
+def test_a_number_key_for_a_weapon_never_earned_should_do_nothing(
+        game_state, fake_app):
+    # GIVEN a fresh arsenal (cannon only) and the hotkey of a weapon the ship has
+    # not collected, THEN the weapon in hand does not change, nothing is scored,
+    # and nothing is heard - a miss, not a punishment:
+    cannon = game_state._arsenal.active
+
+    game_state.handle_events([keydown(_slot_key("Homing missiles"))])
+    assert game_state._arsenal.active is cannon
+    assert game_state._score.shots_fired == 0
+    assert fake_app.sound.played == []
+
+
+def test_switching_weapons_should_never_fire_the_new_one(game_state, fake_app):
+    # GIVEN the space bar already held and a switch to the laser, THEN the laser
+    # does NOT activate: activations are SPACE presses, and a hotkey is not one
+    # (the same contract a powerup icon's automatic switch already honours):
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+    assert game_state._space_held is True
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(_slot_key("Laser"))])
+    assert game_state._arsenal.active.NAME == "Laser"
+    assert game_state._arsenal.active.firing is False
+    assert game_state._score.shots_fired == 1  # the cannon's press, only
+    assert fake_app.sound.played == []
+
+
+def test_a_hotkey_should_be_dead_during_the_level_intro(game_state):
+    # GIVEN the frozen intro phase (where controls are dead), THEN a switch hotkey
+    # changes nothing - the player cannot pre-select a weapon behind the "BEGIN
+    # LEVEL" text and ambush the level with it:
+    equip(game_state, "Laser", power_level=1)
+    game_state._phase = GameState.PHASE_INTRO
+    laser = game_state._arsenal.active
+    game_state.handle_events([keydown(_slot_key("Cannon"))])
+    assert game_state._arsenal.active is laser
+
+
+def test_switching_away_should_end_a_beam_and_keep_its_charge(game_state):
+    # GIVEN a laser mid-beam, THEN a hotkey switch puts the beam down at the
+    # charge it had (a live-but-hidden beam would be the worst possible bug) and
+    # switching back does NOT re-arm it - the player has to press again:
+    laser = equip(game_state, "Laser", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+    assert laser.firing is True
+    charge = laser.charge
+
+    game_state.handle_events([keydown(_slot_key("Cannon"))])
+    assert laser.firing is False
+    assert laser.charge == pytest.approx(charge)
+
+    game_state.handle_events([keydown(_slot_key("Laser"))])
+    assert laser.firing is False
+
+
+def test_the_frame_should_drain_the_weapon_in_hand_and_recharge_the_rest(
+        game_state, keep_level_alive):
+    # GIVEN an earned laser drained to 50 and set down, and the cannon held at
+    # the bar, THEN the laser's meter climbs every frame while the cannon does
+    # whatever it does: the arsenal is on the clock, but only the weapon in hand
+    # drains:
+    laser = equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
+    laser.charge = 50.0
+    rate = laser.recharge_rate
+    game_state._space_held = True
+
+    for _ in range(4):
+        game_state.update()
+    assert laser.charge == pytest.approx(50.0 + 4 * rate)
+
+
+def test_a_top_power_perk_should_belong_to_the_weapon_in_hand(game_state,
+                                                             keep_level_alive):
+    # GIVEN a power-5 cannon and a power-1 laser in hand, THEN the max-power fuel
+    # regen does NOT run (issue #2 moved the perks onto slots, not onto the
+    # ship: a perk you switched away from is a perk you are not using):
+    equip(game_state, "Cannon", power_level=5)
+    equip(game_state, "Laser", power_level=1)
+    game_state._craft.fuel = 100
+
+    game_state.update()
+    assert game_state._craft.fuel == pytest.approx(100)
+
+
+def test_a_level_advance_should_refill_every_earned_slot(game_state):
+    # GIVEN three earned weapons - two of them charged and drained, one firing -
+    # THEN the level sweep refills and disarms every meter AND leaves every power
+    # level alone: the sweep is per arsenal now, not per weapon in hand:
+    laser = equip(game_state, "Laser", power_level=2)
+    shield = equip(game_state, "Shield", power_level=3)
+    missile = equip(game_state, "Homing missiles", power_level=1)
+    for weapon in (laser, shield):
+        weapon.charge = 10.0
+        weapon.firing = True
+
+    game_state._advance_level()
+    assert laser.charge == pytest.approx(laser.CHARGE_MAX)
+    assert shield.charge == pytest.approx(shield.CHARGE_MAX)
+    assert laser.firing is False and shield.firing is False
+    assert (laser.power(), shield.power(), missile.power()) == (2, 3, 1)
 
 
 # ------------------------------------------------------------ press routing
@@ -234,7 +376,7 @@ def test_the_press_target_list_should_follow_the_current_weapon(game_state):
         "Homing missiles": "_missiles",
     }
     for weapon_name, list_name in expectations.items():
-        game_state._weapon = make_weapon(weapon_name, power_level=1)
+        equip(game_state, weapon_name, power_level=1)
         assert game_state._press_target_list() is getattr(
             game_state, list_name), weapon_name
 
@@ -244,7 +386,7 @@ def test_holding_the_bar_should_never_fire_again(game_state,
     # GIVEN the spec's "press, not hold" rule, THEN the weapon is activated
     # once by the KEYDOWN and the mere HOLD state (which feeds the charged
     # weapons' drain) never spawns a second anything:
-    game_state._weapon = make_weapon("Cannon", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
     game_state.handle_events([keydown(pygame.K_SPACE)])
     for _ in range(30):
         game_state.update()

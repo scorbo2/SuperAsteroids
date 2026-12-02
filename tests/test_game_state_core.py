@@ -30,7 +30,8 @@ from superasteroids.constants import (
 )
 from superasteroids.sound import SFX_POWERUP_SPAWN, SFX_THRUSTERS, SFX_UFO
 from superasteroids.states.game import GameState
-from superasteroids.weapons import Cannon, Laser, make_weapon
+from superasteroids.weapons import WEAPON_TYPES
+from weapon_setup import equip
 
 
 def keydown(key):
@@ -371,14 +372,13 @@ class TestLevelAdvance:
         # deactivates it AND restores the charge (spec) - a beam carried
         # across a level boundary would be an invisible beam during the intro.
         # The weapon INSTANCE survives: power carries over:
-        laser = make_weapon("Laser", power_level=3)
+        laser = equip(game_state, "Laser", power_level=3)
         laser.on_press(game_state._craft, [])
         laser.charge = 30.0
-        game_state._weapon = laser
         game_state._space_held = True
 
         game_state._advance_level()
-        assert game_state._weapon is laser
+        assert game_state._arsenal.active is laser
         assert laser.firing is False
         assert laser.charge == pytest.approx(laser.CHARGE_MAX)
         assert game_state._space_held is False
@@ -494,19 +494,38 @@ class TestCraftIntents:
 # ------------------------------------------------------------------ hud data
 
 class TestHudData:
-    def test_only_charged_weapons_should_offer_a_charge_bar(self, game_state):
-        # GIVEN the cannon, THEN no charge line at all; given the laser, THEN
-        # a 0..1 fraction in the weapon's own colour (spec: the HUD's Charge
-        # line belongs to the laser and the shield only):
-        game_state._weapon = make_weapon("Cannon", power_level=2)
-        assert game_state._hud_data().charge_fraction is None
+    @staticmethod
+    def _row(data, weapon_name):
+        """The HUD's weapon-table row for one weapon type."""
+        return next(row for row in data.weapon_slots
+                    if row.name == weapon_name)
 
-        laser = make_weapon("Laser", power_level=4)
-        laser.charge = 40.0
-        game_state._weapon = laser
-        data = game_state._hud_data()
-        assert data.charge_fraction == pytest.approx(0.4)
-        assert data.charge_color == laser.LABEL_COLOR
+    def test_only_charged_weapons_should_offer_a_charge_fraction(
+            self, game_state):
+        # GIVEN the cannon and the laser both earned, THEN only the laser's row
+        # carries a 0..1 charge fraction, in the weapon's own colour and at the
+        # weapon's own charge (spec: the charge bar belongs to the laser and the
+        # shield only):
+        equip(game_state, "Cannon", power_level=2)
+        laser = equip(game_state, "Laser", power_level=4)
+        laser.charge = laser.CHARGE_MAX * 0.4
+        rows = {row.name: row for row in game_state._hud_data().weapon_slots}
+        assert rows["Cannon"].charge_fraction is None
+        assert rows["Cannon"].charged is False
+        assert rows["Laser"].charged is True
+        assert rows["Laser"].charge_fraction == pytest.approx(0.4)
+        assert rows["Laser"].label_color == laser.LABEL_COLOR
+
+    def test_the_table_should_have_one_row_per_weapon_slot(self, game_state):
+        # GIVEN a brand-new arsenal, THEN the HUD still reports a row for every
+        # weapon type in the game, exactly one of them equipped and active
+        # (issue #2: the panel shows the whole arsenal, so a pickup can never
+        # make rows appear or disappear):
+        rows = game_state._hud_data().weapon_slots
+        assert [row.name for row in rows] == list(WEAPON_TYPES)
+        assert [row.hotkey for row in rows] == list(range(1, len(rows) + 1))
+        assert [row.equipped for row in rows] == [True] + [False] * (len(rows) - 1)
+        assert [row.is_active for row in rows] == [True] + [False] * (len(rows) - 1)
 
     def test_the_fuel_line_should_be_a_fraction_of_the_full_tank(
             self, game_state):
@@ -515,16 +534,32 @@ class TestHudData:
         game_state._craft.fuel = FUEL_MAX / 2
         assert game_state._hud_data().fuel_fraction == pytest.approx(0.5)
 
-    def test_the_hud_should_mirror_the_current_weapon_and_power(
+    def test_the_hud_should_mirror_the_equipped_weapon_and_power(
             self, game_state):
-        # GIVEN a power-3 shield, THEN the weapon line carries the shield's
-        # name and red (the same strings the powerup icon carries, so the HUD
-        # and the icons can never drift apart):
-        game_state._weapon = make_weapon("Shield", power_level=3)
-        data = game_state._hud_data()
-        assert data.weapon_name == "Shield"
-        assert data.power_level == 3
-        assert data.weapon_color == game_state._weapon.LABEL_COLOR
+        # GIVEN a power-3 shield, THEN the shield's row carries its name and red
+        # (the same strings the powerup icon carries, so the HUD and the icons
+        # can never drift apart), and it is the row the HUD marks active:
+        equip(game_state, "Shield", power_level=3)
+        row = self._row(game_state._hud_data(), "Shield")
+        assert row.equipped is True
+        assert row.is_active is True
+        assert row.power_level == 3
+        assert row.label_color == game_state._arsenal.active.LABEL_COLOR
+
+    def test_the_hud_should_mark_only_the_weapon_in_hand_as_active(
+            self, game_state):
+        # GIVEN two earned slots and the second one drawn, THEN exactly that row
+        # is active and the other is merely equipped (issue #2: the HUD frame
+        # around a row IS the "in hand" indicator, so it must move with the
+        # hotkeys and never mark two rows at once):
+        equip(game_state, "Laser", power_level=1)
+        equip(game_state, "Shield", power_level=1)
+        game_state._arsenal.select(0)
+        rows = {row.name: row for row in game_state._hud_data().weapon_slots}
+        assert rows["Cannon"].is_active is True
+        assert rows["Laser"].is_active is False
+        assert rows["Laser"].equipped is True
+        assert [row.is_active for row in rows.values()].count(True) == 1
 
     def test_the_hud_should_report_the_sound_switch(self, game_state,
                                                    fake_app):
@@ -563,7 +598,7 @@ class TestFuelEconomy:
         # GIVEN a power-5 weapon and NO thrust, THEN the passive max-power
         # regen is credited (the perk that pays for the fuel the other four
         # levels never get):
-        game_state._weapon = make_weapon("Cannon", power_level=5)
+        equip(game_state, "Cannon", power_level=5)
         game_state._craft.fuel = 100
         game_state.update()
         assert game_state._craft.fuel == pytest.approx(
@@ -573,7 +608,7 @@ class TestFuelEconomy:
                                                          keep_level_alive):
         # GIVEN a power-4 weapon and no thrust, THEN not one unit comes back
         # (the regen is the level-5 perk and nothing else):
-        game_state._weapon = make_weapon("Cannon", power_level=4)
+        equip(game_state, "Cannon", power_level=4)
         game_state._craft.fuel = 100
         game_state.update()
         assert game_state._craft.fuel == 100
@@ -582,7 +617,7 @@ class TestFuelEconomy:
                                                            keep_level_alive):
         # GIVEN a full tank and the perk active, THEN the trickle is clamped
         # (spec: "max 600 units" applies to every source of fuel):
-        game_state._weapon = make_weapon("Cannon", power_level=5)
+        equip(game_state, "Cannon", power_level=5)
         game_state._craft.fuel = FUEL_MAX
         for _ in range(10):
             game_state.update()

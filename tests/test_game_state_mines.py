@@ -33,6 +33,7 @@ from superasteroids.sound import (
     SFX_UFO_DESTROYED,
 )
 from superasteroids.weapons import make_weapon
+from weapon_setup import equip
 
 WIDTH, HEIGHT = 800, 600
 # The ship's default berth is the middle of the screen, which is where a mine
@@ -65,8 +66,7 @@ def _shot(x=400.0, y=300.0, vx=0.0, vy=0.0, burst=False):
 
 
 def _shield_up(game_state, power=1):
-    weapon = make_weapon("Shield", power_level=power)
-    game_state._weapon = weapon
+    weapon = equip(game_state, "Shield", power_level=power)
     weapon.on_press(game_state._craft, [])
     return weapon
 
@@ -175,7 +175,7 @@ class TestContactDetonation:
         assert len(game_state._mine_projectiles) == 8
         assert craft.vx < 0.0  # thrown away from the mine
         assert math.hypot(craft.vx, craft.vy) == pytest.approx(
-            MINE_RADIUS / game_state._weapon.bounce_divisor)
+            MINE_RADIUS / game_state._arsenal.active.bounce_divisor)
 
     def test_the_craft_should_be_exempt_during_the_launch_grace(
             self, game_state, fake_app):
@@ -491,7 +491,7 @@ class TestBurstProjectiles:
         # SPENT on the pass-through (the immunity branch consumes the shot -
         # pinned here in case someone expects it to carry on out the other
         # side):
-        game_state._weapon = make_weapon("Shrapnel mines", power_level=5)
+        equip(game_state, "Shrapnel mines", power_level=5)
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 
@@ -502,7 +502,7 @@ class TestBurstProjectiles:
 
     def test_below_power_five_the_same_shot_should_still_kill(self, game_state,
                                                              fake_app):
-        game_state._weapon = make_weapon("Shrapnel mines", power_level=4)
+        equip(game_state, "Shrapnel mines", power_level=4)
         craft = game_state._craft
         game_state._mine_projectiles = [_shot(craft.x, craft.y)]
 

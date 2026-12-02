@@ -27,6 +27,7 @@ from superasteroids.sound import (
     SFX_SHIELD_RAM,
     SFX_UFO_DESTROYED,
 )
+from weapon_setup import equip
 
 WIDTH, HEIGHT = 800, 600
 
@@ -50,18 +51,14 @@ def laser_power3(game_state):
 
 def _make(game_state, weapon_name, power=1, aim=0.0, x=400.0, y=300.0):
     """Fit the weapon to the craft and point the craft at the problem."""
-    weapon = _weapon(weapon_name, power)
-    game_state._weapon = weapon
     game_state._craft.x, game_state._craft.y = x, y
     game_state._craft.angle = aim
     game_state._craft.vx = game_state._craft.vy = 0.0
+    weapon = equip(game_state, weapon_name, power_level=power)
+    # The weapons here are armed directly rather than through a KEYDOWN, since
+    # the pass under test only cares that the effect is live.
     weapon.on_press(game_state._craft, [])
     return weapon
-
-
-def _weapon(name, power):
-    from superasteroids.weapons import make_weapon
-    return make_weapon(name, power_level=power)
 
 
 # -------------------------------------------------------------------- laser
