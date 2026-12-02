@@ -141,6 +141,7 @@ def resolve_interactions(field, width: int, height: int) -> bool:
                 field.play(SFX_MINE_ACTIVATED)
     return True
 
+
 def _in_activation_range(field, mine, width: int,
                          height: int) -> bool:
     """True if any object in the activation set is within the mine's
@@ -171,6 +172,7 @@ def _in_activation_range(field, mine, width: int,
                                          missile.radius, width, height):
             return True
     return False
+
 
 def resolve_projectile_hits(field, width: int,
                             height: int) -> bool:

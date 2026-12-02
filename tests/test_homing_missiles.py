@@ -61,6 +61,7 @@ from superasteroids.sound import SFX_MISSILE_LAUNCH, SFX_THRUSTERS  # noqa: E402
 from superasteroids.states.game import GameState  # noqa: E402
 from superasteroids.weapons import HomingMissiles  # noqa: E402
 from weapon_setup import equip
+from superasteroids.states.passes import player_weapons  # noqa: E402
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -1060,8 +1061,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN projectile hits resolve, THEN both are gone and nothing scored
         # (the player destroying their own missile is not a "Hit"):
-        self.assertTrue(self.state._resolve_projectile_hits(
-            SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.assertTrue(player_weapons.resolve_projectile_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT))
         self.assertEqual([], self.state._projectiles)
         self.assertEqual([], self.state._missiles)
         self.assertEqual(0, self.state._score.hits)
@@ -1077,7 +1078,8 @@ class GameStateMissileTest(unittest.TestCase):
 
         # WHEN the beam is resolved, THEN the rocket is gone and the beam was
         # deactivated by the hit:
-        self.state._resolve_laser_hits(SCREEN_WIDTH, SCREEN_HEIGHT)
+        player_weapons.resolve_laser_hits(
+            self.state._field, SCREEN_WIDTH, SCREEN_HEIGHT)
         self.assertEqual([], self.state._missiles)
         self.assertFalse(laser.firing)
 

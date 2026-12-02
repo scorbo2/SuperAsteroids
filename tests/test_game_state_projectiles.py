@@ -24,6 +24,7 @@ from superasteroids.sound import (
     SFX_POWERUP_DESTROYED,
     SFX_UFO_DESTROYED,
 )
+from superasteroids.states.passes import player_weapons
 
 WIDTH, HEIGHT = 800, 600
 
@@ -47,7 +48,8 @@ class TestProjectileVersusAsteroid:
         game_state._asteroids = [rock]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        assert game_state._resolve_projectile_hits(WIDTH, HEIGHT) is True
+        assert player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT) is True
         assert game_state._asteroids and game_state._asteroids[0] is not rock
         assert rock.split_calls == 1
         assert game_state._score.hits == 1
@@ -63,7 +65,8 @@ class TestProjectileVersusAsteroid:
         game_state._asteroids = [rock]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids == []
         assert rock.split_calls == 0
         assert fake_app.sound.played == [SFX_ASTEROID_DESTROYED]
@@ -75,7 +78,8 @@ class TestProjectileVersusAsteroid:
         # even though the rock only split:
         game_state._asteroids = [fake_asteroid(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._projectiles == []
 
     def test_one_shot_should_only_ever_break_one_rock(self, game_state,
@@ -87,7 +91,8 @@ class TestProjectileVersusAsteroid:
         game_state._asteroids = [first, second]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert [first.split_calls, second.split_calls] in ([1, 0], [0, 1])
         assert game_state._score.hits == 1
 
@@ -98,7 +103,8 @@ class TestProjectileVersusAsteroid:
         alive = shot(600.0, 500.0)
         game_state._projectiles = [alive]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._projectiles == [alive]
         assert game_state._score.hits == 0
 
@@ -111,7 +117,8 @@ class TestProjectileVersusAsteroid:
         game_state._asteroids = [rock]
         game_state._projectiles = [shot(5.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
 
@@ -126,7 +133,8 @@ class TestProjectileVersusDrops:
         game_state._powerups = [fake_drop(400.0, 300.0, in_grace=False)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert fake_app.sound.played == [SFX_POWERUP_DESTROYED]
         assert (game_state._score.hits, game_state._score.shots_fired) == (0,
@@ -139,7 +147,8 @@ class TestProjectileVersusDrops:
         game_state._fuel_pods = [fake_drop(400.0, 300.0, in_grace=False)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
         assert fake_app.sound.played == [SFX_POWERUP_DESTROYED]
 
@@ -153,7 +162,8 @@ class TestProjectileVersusDrops:
         game_state._powerups = [icon]
         game_state._projectiles = [alive]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [icon]
         assert game_state._projectiles == [alive]
 
@@ -170,7 +180,8 @@ class TestProjectileVersusUfo:
         game_state._ufos = [fake_ufo(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert fake_app.sound.played == [SFX_UFO_DESTROYED]
         assert game_state._score.hits == 0
@@ -185,7 +196,8 @@ class TestProjectileVersusUfo:
         game_state._ufos = [saucer]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [saucer]
         assert saucer.armor == 1
         assert game_state._projectiles == []
@@ -195,7 +207,8 @@ class TestProjectileVersusUfo:
     def test_a_shot_should_be_spent_on_the_saucer(self, game_state, fake_ufo):
         game_state._ufos = [fake_ufo(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._projectiles == []
 
 
@@ -208,7 +221,8 @@ class TestProjectileVersusMine:
         game_state._mines = [_mine(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
         assert fake_app.sound.played == [SFX_MINE_DETONATE]
@@ -223,7 +237,8 @@ class TestProjectileVersusMine:
         game_state._mines = [_mine(400.0, 300.0, power_level=3)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         expected_size = MINE_LEVEL_SPECS[2][1]
         assert expected_size == CANNON_PROJECTILE_SIZE_L3
         assert {p.size for p in game_state._mine_projectiles} == {
@@ -241,7 +256,8 @@ class TestProjectileVersusOwnMissile:
         game_state._missiles = [real_missile(400.0, 300.0)]
         game_state._projectiles = [shot(400.0, 300.0)]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._missiles == []
         assert game_state._projectiles == []
         assert game_state._score.hits == 0
@@ -257,7 +273,8 @@ class TestProjectileVersusOwnCraft:
                                        game_state._craft.y,
                                        grace_frames=0)]
 
-        assert game_state._resolve_projectile_hits(WIDTH, HEIGHT) is False
+        assert player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT) is False
         assert fake_app.game_over_message == FRIENDLY_FIRE_MESSAGE
 
     def test_during_its_grace_should_harmlessy_overfly_the_craft(
@@ -269,7 +286,8 @@ class TestProjectileVersusOwnCraft:
                                        game_state._craft.y,
                                        grace_frames=CANNON_SELF_GRACE)]
 
-        assert game_state._resolve_projectile_hits(WIDTH, HEIGHT) is True
+        assert player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT) is True
         assert fake_app.game_over_message is None
         assert len(game_state._projectiles) == 1
 
@@ -297,13 +315,15 @@ class TestProjectileLifetime:
         spent.distance_traveled = 10.0
         game_state._projectiles = [spent]
 
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._projectiles == []
 
     def test_a_shot_still_in_range_should_survive(self, game_state):
         alive = shot(100.0, 100.0, vx=6.0, vy=0.0)
         game_state._projectiles = [alive]
-        game_state._resolve_projectile_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_projectile_hits(
+            game_state._field, WIDTH, HEIGHT)
         assert game_state._projectiles == [alive]
 
 

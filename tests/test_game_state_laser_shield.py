@@ -28,6 +28,7 @@ from superasteroids.sound import (
     SFX_UFO_DESTROYED,
 )
 from weapon_setup import equip
+from superasteroids.states.passes import player_weapons
 
 WIDTH, HEIGHT = 800, 600
 
@@ -71,7 +72,7 @@ class TestLaserBeam:
         rock = _rock(430.0, 300.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 0
 
     def test_should_break_the_first_rock_down_its_barrel(self, game_state,
@@ -82,7 +83,7 @@ class TestLaserBeam:
         rock = _rock(430.0, 300.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
         assert game_state._score.hits == 1
         assert SFX_ASTEROID_SPLIT in fake_app.sound.played
@@ -94,7 +95,7 @@ class TestLaserBeam:
         far = _rock(460.0, 300.0)
         game_state._asteroids = [far, near]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert [near.split_calls, far.split_calls] == [1, 0]
 
     def test_should_be_spent_by_its_impact(self, game_state, laser):
@@ -102,7 +103,7 @@ class TestLaserBeam:
         # release and press again to fire (spec: "You have to reactivate it
         # manually!"):
         game_state._asteroids = [_rock(430.0, 300.0)]
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert laser.firing is False
         assert laser.on_press(game_state._craft, []) is False
 
@@ -118,7 +119,7 @@ class TestLaserBeam:
         rock = _rock(570.0, 300.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 0
         assert weapon.firing is True
 
@@ -132,7 +133,7 @@ class TestLaserBeam:
         rock = _rock(570.0, 300.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
     def test_from_power_three_it_should_destroy_rocks_outright(
@@ -143,7 +144,7 @@ class TestLaserBeam:
         rock = _rock(430.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids == []
         assert rock.split_calls == 0
         assert fake_app.sound.played == [SFX_ASTEROID_DESTROYED]
@@ -153,7 +154,7 @@ class TestLaserBeam:
         rock = _rock(430.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
     def test_should_kill_an_unarmored_saucer_at_any_power_level(
@@ -162,7 +163,7 @@ class TestLaserBeam:
         # gone, nothing scored, and the beam was spent by it:
         game_state._ufos = [fake_ufo(430.0, 300.0)]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert game_state._score.hits == 0
         assert fake_app.sound.played == [SFX_UFO_DESTROYED]
@@ -177,7 +178,7 @@ class TestLaserBeam:
         saucer = fake_ufo(430.0, 300.0, armor=2)
         game_state._ufos = [saucer]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [saucer]
         assert saucer.armor == 1
         assert fake_app.sound.played == []
@@ -191,7 +192,7 @@ class TestLaserBeam:
         saucer = fake_ufo(430.0, 300.0, armor=3)
         game_state._ufos = [saucer]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [saucer]
         # Armor 3 minus the heavy 2 leaves ONE point; a standard hit would
         # have left two. That difference is the whole test.
@@ -202,7 +203,7 @@ class TestLaserBeam:
         # burst, and the beam is spent on it (a mine is a hard target):
         game_state._mines = [_mine(430.0, 300.0)]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
         assert laser.firing is False
@@ -214,7 +215,7 @@ class TestLaserBeam:
         # powerup is a thing):
         game_state._powerups = [fake_drop(430.0, 300.0, in_grace=False)]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert fake_app.sound.played == [SFX_POWERUP_DESTROYED]
         assert laser.firing is False
@@ -229,7 +230,7 @@ class TestLaserBeam:
         game_state._powerups = [icon]
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [icon]
         assert rock.split_calls == 1
         # ...and the beam was spent by the ROCK (any impact ends it - the icon
@@ -243,7 +244,7 @@ class TestLaserBeam:
         # rocket must never steal a rock's impact):
         game_state._missiles = [real_missile(430.0, 300.0)]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._missiles == []
         assert laser.firing is False
 
@@ -255,7 +256,7 @@ class TestLaserBeam:
         game_state._asteroids = [_rock(420.0, 300.0)]
         game_state._missiles = [missile]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._missiles == [missile]
 
     def test_the_beam_should_follow_the_wrapped_screen(self, game_state,
@@ -270,7 +271,7 @@ class TestLaserBeam:
         rock = _rock(20.0, 300.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
     def test_a_beam_pointed_upwards_should_hit_what_is_above_it(
@@ -282,7 +283,7 @@ class TestLaserBeam:
         rock = _rock(400.0, 260.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_laser_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_laser_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
 
 
@@ -295,7 +296,7 @@ class TestShieldRam:
         shield.firing = False
         game_state._asteroids = [rock]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 0
 
     def test_should_break_a_rock_touching_the_ring(self, game_state, shield,
@@ -307,7 +308,7 @@ class TestShieldRam:
                              radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
         assert game_state._score.hits == 1
         # The impact cue comes from the impact itself, then the ram cue:
@@ -323,7 +324,7 @@ class TestShieldRam:
         rock = _rock(400.0 + SHIELD_RADII[0] + 40.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         expected = 40.0 / SHIELD_BOUNCE_DIVISORS[0]
         assert (game_state._craft.vx, game_state._craft.vy) == pytest.approx(
             (-expected, 0.0))
@@ -336,7 +337,7 @@ class TestShieldRam:
         game_state._craft.vx = 8.0  # heading INTO the rock
         game_state._asteroids = [_rock(400.0 + SHIELD_RADII[0] + 40.0, 300.0)]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._craft.vx < 0.0  # thrown back out
 
     def test_only_one_ram_per_frame_should_be_resolved(self, game_state,
@@ -350,7 +351,7 @@ class TestShieldRam:
                               radius=40.0)
         game_state._asteroids = [left, right]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert [left.split_calls, right.split_calls] in ([1, 0], [0, 1])
 
     def test_the_ring_should_survive_its_impacts(self, game_state, shield):
@@ -358,7 +359,7 @@ class TestShieldRam:
         # ends only when its charge runs out - spec: it "rams freely for the
         # charge it has left"):
         game_state._asteroids = [_rock(400.0 + SHIELD_RADII[0] + 40.0, 300.0)]
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert shield.firing is True
 
     def test_from_power_three_it_should_destroy_rocks_outright(
@@ -367,7 +368,7 @@ class TestShieldRam:
         rock = _rock(400.0 + SHIELD_RADII[2] + 40.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids == []
         assert rock.split_calls == 0
         assert fake_app.sound.played == [SFX_ASTEROID_DESTROYED,
@@ -380,7 +381,7 @@ class TestShieldRam:
         rock = _rock(400.0 + SHIELD_RADII[-1] + 40.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
         _make(game_state, "Shield", power=1)
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids == [rock]
 
         # ...and a level-5 ring (100 px) reaches it. Power 5 also destroys
@@ -388,7 +389,7 @@ class TestShieldRam:
         # not by a split() call:
         game_state._asteroids = [rock]
         _make(game_state, "Shield", power=5)
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._asteroids != [rock]
         assert rock.split_calls == 0
 
@@ -399,7 +400,7 @@ class TestShieldRam:
         # separate ram cue - the detonation cue is the sound):
         game_state._mines = [_mine(400.0 + SHIELD_RADII[0] + 12.0, 300.0)]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._mines == []
         assert len(game_state._mine_projectiles) == 8
         assert shield.firing is True
@@ -414,7 +415,7 @@ class TestShieldRam:
         game_state._ufos = [fake_ufo(400.0 + SHIELD_RADII[0] + 60.0, 300.0,
                                     radius=60.0)]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert game_state._score.hits == 0
         assert SFX_UFO_DESTROYED in fake_app.sound.played
@@ -437,7 +438,7 @@ class TestShieldRam:
                          armor=2)
         game_state._ufos = [saucer]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [saucer]
         assert saucer.armor == 1
         assert fake_app.sound.played == []
@@ -453,7 +454,7 @@ class TestShieldRam:
                          armor=4)
         game_state._ufos = [saucer]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == [saucer]
         assert saucer.armor == 2
         assert ring.firing is True  # the ring keeps ramming until it drains
@@ -467,7 +468,7 @@ class TestShieldRam:
         game_state._fuel_pods = [fake_drop(400.0 - SHIELD_RADII[0] + 5.0,
                                            300.0, in_grace=False)]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == []
         assert game_state._fuel_pods == []
         assert fake_app.sound.played.count(SFX_POWERUP_DESTROYED) == 2
@@ -480,7 +481,7 @@ class TestShieldRam:
         icon = fake_drop(400.0, 300.0, in_grace=True)
         game_state._powerups = [icon]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [icon]
 
     def test_should_ignore_drops_outside_the_ring(self, game_state, shield,
@@ -488,7 +489,7 @@ class TestShieldRam:
         far = fake_drop(400.0 + SHIELD_RADII[0] + 60.0, 300.0, in_grace=False)
         game_state._powerups = [far]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert game_state._powerups == [far]
 
     def test_the_ring_should_reach_across_the_screen_wrap(self, game_state,
@@ -502,7 +503,7 @@ class TestShieldRam:
         rock = fake_asteroid(WIDTH - 10.0, 300.0, radius=40.0)
         game_state._asteroids = [rock]
 
-        game_state._resolve_shield_hits(WIDTH, HEIGHT)
+        player_weapons.resolve_shield_hits(game_state._field, WIDTH, HEIGHT)
         assert rock.split_calls == 1
         # AND the bounce threw the ship EAST through the seam (away from the
         # rock by the SHORT way round - the wrap decides the direction just
