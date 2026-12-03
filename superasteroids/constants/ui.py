@@ -51,7 +51,7 @@ HUD_CHARGE_BAR_HEIGHT = 10             # px tall, inside its 18px line slot
 # added or removed, so neither a pickup nor a switch can make the panel jump.
 HUD_WEAPON_TABLE_HEADER = "Weapons"    # label above the block
 HUD_TABLE_HEADER_LINES = 1             # lines the header occupies
-HUD_FUEL_LINES = 1                     # lines the always-last fuel bar occupies
+HUD_FUEL_LINES = 1                     # lines the fuel bar occupies
 HUD_WEAPON_LINES = 2                   # lines the weapon-in-hand row and the
                                        # charge-bar row occupy (the charge row
                                        # is reserved even when blank)
