@@ -66,11 +66,19 @@ The numpad digits are aliases (`K_KP_1`... `K_KP_9`). Keys `8` and `9` are
 claimed now so that the eighth weapon does not have to share or steal a
 binding later.
 
-**TAB** (issue #6) cycles the EARNED slots in order, wrapping. Unearned slots
-are skipped, never landed on, so unlike a digit, TAB can never be a silent
-miss - with only the starting cannon earned it simply does nothing. The rule
-lives in `WeaponArsenal.cycle_forward()` (the arsenal owns slot selection);
-the binding lives in `weapons/hotkeys.py` (`WEAPON_CYCLE_KEYS`).
+**TAB** (issue #6) cycles the EARNED slots in order, wrapping, and **Shift+TAB**
+walks the same ring backwards. Unearned slots are skipped, never landed on, so
+unlike a digit, TAB can never be a silent miss - with only the starting cannon
+earned it simply does nothing, in either direction. The rules live in
+`WeaponArsenal.cycle_forward()` / `cycle_backward()` (the arsenal owns slot
+selection); the bindings live in `weapons/hotkeys.py` as `WEAPON_CYCLE_STEPS`
+- `"TAB with Shift held" means one step back, `"TAB"` means one step forward,
+first match wins - and `WEAPON_CYCLE_KEYS`, which is derived from those rows
+and answers the game state's cheap "does this key cycle at all?" gate.
+
+Shift is only load-bearing for TAB. A digit with Shift held still selects its
+own slot, because the digits are direct addresses and no modifier is allowed to
+move one.
 
 Pressing the hotkey of a weapon you have **not** earned is a silent miss: it
 cannot drop what you were holding, cannot cancel a firing effect, and makes no
@@ -219,6 +227,28 @@ There is deliberately no panel-height knob: the block is four rows.
 
 ## Gotchas
 
+* **There is no Shift+TAB key to bind.** SDL hands that press over as `K_TAB`
+  with `KMOD_SHIFT` inside `event.mod` (SDL 1.2's separate `K_STAB` keysym is
+  long gone, and layouts whose XKB mapping reports Shift+Tab as `ISO_Left_Tab`
+  are resolved to the same TAB key by SDL). So the direction lives in the
+  modifier mask, and `hotkeys.weapon_cycle_step` is the only place allowed to
+  read it. Two consequences: the mask has to come off the **event** - the press
+  carries the modifiers it happened with - rather than from
+  `pygame.key.get_mods()`, which is global state a headless test cannot answer
+  faithfully; and a hand-built `pygame.event.Event(pygame.KEYDOWN, key=...)`
+  has **no** `mod` attribute at all unless you pass one, which surfaces as an
+  `AttributeError` in the cycling branch. The suite's `keydown()` helpers pass
+  `mod=pygame.KMOD_NONE` for exactly that reason.
+* **Holding TAB does not page through the arsenal.** Nothing in the project
+  calls `pygame.key.set_repeat`, so SDL sends one `KEYDOWN` per press and one
+  press is one step - in either direction. A player who holds TAB to "scroll"
+  gets one weapon and a pressed key; if that ever wants to change, it is a
+  `set_repeat` call in `app.py` and a decision about whether the digits should
+  repeat too.
+* **Modifier matching is an ANY test** (`mods & held_mods`), so a Caps Lock or
+  Num Lock latch neither turns a plain TAB backwards nor blocks it, and either
+  Shift key works. What it cannot say is "both of these at once": a binding
+  that needs Ctrl *and* Alt needs a new row shape, not a wider mask.
 * **A holster is not a level advance.** `holster()` keeps the charge;
   `reset_active()` refills it. Calling the wrong one either freezes a meter or
   hands out free charge.

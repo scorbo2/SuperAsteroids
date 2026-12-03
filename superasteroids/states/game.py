@@ -137,7 +137,7 @@ from superasteroids.weapons import (Cannon, DEFAULT_WEAPON_NAME, GravityWells,
                                     HomingMissiles, Laser, RammingShield,
                                     ShrapnelMines, TeslaArcs, WeaponArsenal,
                                     WEAPON_TYPES, is_weapon_cycle_key,
-                                    weapon_slot_for_key)
+                                    weapon_cycle_step, weapon_slot_for_key)
 
 
 class _WorldView:
@@ -309,12 +309,18 @@ class GameState(GameModeState):
                         self._arsenal.select(weapon_slot)
                 elif is_weapon_cycle_key(event.key):
                     # TAB (issue #6): the next EARNED slot comes to hand,
-                    # wrapping. The cycle rule is the arsenal's (it owns slot
-                    # selection); this branch only owns the gate and the
-                    # silence - like a hotkey, a switch never fires and never
-                    # makes noise, and an arsenal of one cycles to nothing.
+                    # wrapping, and Shift+TAB walks the same ring backwards.
+                    # The cycle rule is the arsenal's (it owns slot
+                    # selection) and which key means which direction is the
+                    # hotkey table's; this branch only owns the gate, the
+                    # direction lookup and the silence - like a hotkey, a
+                    # switch never fires and never makes noise, and an arsenal
+                    # of one cycles to nothing in either direction. The
+                    # modifier mask comes off the event rather than
+                    # ``pygame.key.get_mods()``, and it is only read once the
+                    # key is known to be a cycling key.
                     if self._phase == self.PHASE_PLAYING:
-                        self._arsenal.cycle_forward()
+                        self._cycle_weapon(event.key, event.mod)
                 elif event.key == pygame.K_SPACE:
                     # Controls are dead during the intro (spec: Game Mode).
                     if self._phase == self.PHASE_PLAYING:
@@ -339,6 +345,29 @@ class GameState(GameModeState):
         # happened to be held when the pause key went down.
         self._held_keys.clear()
         self._space_held = False
+
+    def _cycle_weapon(self, key: int, mods: int) -> None:
+        """Walk the arsenal's ring of EARNED slots one step, in whichever
+        direction this press means.
+
+        Which key means which direction is the hotkey table's question
+        (``hotkeys.weapon_cycle_step``: bare TAB forward, Shift+TAB back), and
+        which slots can be landed on is the arsenal's (``cycle_forward`` /
+        ``cycle_backward``). This only connects the two, so neither the key
+        binding nor the cycling rule ends up duplicated in the frame.
+
+        A step of None means the press cycles in no direction - unreachable
+        behind the caller's ``is_weapon_cycle_key`` gate, and worth answering
+        with "nothing" rather than with a forward cycle if the gate and the
+        table ever stop agreeing.
+        """
+        step = weapon_cycle_step(key, mods)
+        if step is None:
+            return
+        if step < 0:
+            self._arsenal.cycle_backward()
+        else:
+            self._arsenal.cycle_forward()
 
     def _on_weapon_press(self) -> None:
         """One space press: the cannon spawns projectiles, the charged

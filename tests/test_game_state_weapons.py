@@ -27,8 +27,11 @@ from superasteroids.weapons import WEAPON_TYPES
 from weapon_setup import equip
 
 
-def keydown(key):
-    return pygame.event.Event(pygame.KEYDOWN, key=key)
+def keydown(key, mod=pygame.KMOD_NONE):
+    # A real KEYDOWN always carries its modifier mask, and the cycling branch
+    # reads it, so a hand-built event that left it out would be a synthetic
+    # event no player ever produced (and an AttributeError to match).
+    return pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod)
 
 
 # ------------------------------------------------- one press, one activation
@@ -313,7 +316,7 @@ def test_a_hotkey_should_be_dead_during_the_level_intro(game_state):
     assert game_state._arsenal.active is laser
 
 
-# ------------------------------------------------------- TAB cycling (#6)
+# -------------------------------------------- TAB / Shift+TAB cycling (#6)
 
 def test_tab_should_cycle_the_earned_weapons_in_slot_order(game_state):
     # GIVEN the cannon, laser and shield earned and the cannon in hand, THEN
@@ -380,6 +383,96 @@ def test_tab_should_be_dead_during_the_level_intro(game_state):
     laser = game_state._arsenal.active
     game_state.handle_events([keydown(pygame.K_TAB)])
     assert game_state._arsenal.active is laser
+
+
+def test_shift_tab_should_cycle_the_earned_weapons_backwards(game_state):
+    # GIVEN the same three earned weapons with the cannon in hand, THEN
+    # successive Shift+TABs walk the earned slots in REVERSE slot order and
+    # wrap back to the start - the symmetrical hotkey, so paging the arsenal
+    # never needs a second key shape:
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    seen = []
+    for _ in range(3):
+        game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+        seen.append(game_state._arsenal.active.NAME)
+    assert seen == ["Shield", "Laser", "Cannon"]
+
+
+def test_shift_tab_should_wrap_backwards_past_the_first_earned_slot(
+        game_state):
+    # GIVEN only the cannon and the shield earned (the digits between them
+    # never found) with the cannon in hand, THEN Shift+TAB steps to the
+    # shield and back over the cannon - the ring wraps in both directions and
+    # skips the same unearned slots either way:
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active.NAME == "Shield"
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active.NAME == "Cannon"
+
+
+def test_a_cycle_and_its_reverse_should_land_back_on_the_same_instance(
+        game_state):
+    # GIVEN the cannon in hand and a laser earned, THEN a TAB and a Shift+TAB
+    # cancel out AND land back on the cannon object the player was already
+    # holding - power level and remaining charge live on the instance, so a
+    # "reverse" that materialised a fresh weapon would be a free meter refill:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    cannon = game_state._arsenal.active
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active.NAME == "Laser"
+
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active is cannon
+
+
+def test_shift_tab_should_do_nothing_when_only_the_starting_weapon_is_earned(
+        game_state, fake_app):
+    # GIVEN a fresh arsenal (cannon only), THEN the reverse cycle is the same
+    # no-op the forward one is: an arsenal of one has nowhere to go in either
+    # direction, so it says and sounds and scores nothing:
+    cannon = game_state._arsenal.active
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active is cannon
+    assert game_state._score.shots_fired == 0
+    assert fake_app.sound.played == []
+
+
+def test_a_caps_lock_tab_should_still_cycle_forward(game_state):
+    # GIVEN TAB pressed with a latch and a half-held modifier on (the mask a
+    # Caps Lock keyboard actually reports), THEN it still means forward: the
+    # reverse binding asks for SHIFT specifically, so it cannot turn every
+    # latched keyboard into a backwards-cycling one:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_CAPS)])
+    assert game_state._arsenal.active.NAME == "Laser"
+
+
+def test_shift_tab_should_be_dead_during_the_level_intro(game_state):
+    # GIVEN the frozen intro phase, THEN the reverse hotkey honours the same
+    # gate the forward one does - the player cannot pre-select a weapon behind
+    # the "BEGIN LEVEL" text in either direction:
+    equip(game_state, "Laser", power_level=1)
+    game_state._phase = GameState.PHASE_INTRO
+    laser = game_state._arsenal.active
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active is laser
+
+
+def test_shift_with_a_slot_hotkey_should_still_select_that_slot(game_state):
+    # GIVEN a digit pressed with Shift held (a player reaching past the tab
+    # key, or a shifted keyboard), THEN it still draws its slot: Shift is only
+    # load-bearing for TAB, and the digits are direct addresses whose meaning
+    # no modifier is allowed to move:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    game_state.handle_events([keydown(_slot_key("Laser"), pygame.KMOD_SHIFT)])
+    assert game_state._arsenal.active.NAME == "Laser"
 
 
 def test_switching_away_should_end_a_beam_and_keep_its_charge(game_state):

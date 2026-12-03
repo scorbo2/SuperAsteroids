@@ -38,12 +38,14 @@ from superasteroids.states.passes import drops
 from hud_setup import hud_data
 
 
-def keydown(key):
-    return pygame.event.Event(pygame.KEYDOWN, key=key)
+def keydown(key, mod=pygame.KMOD_NONE):
+    # Real KEYDOWN events carry their modifier mask (the kernel's cycling
+    # branch reads it), so the hand-built ones do too.
+    return pygame.event.Event(pygame.KEYDOWN, key=key, mod=mod)
 
 
-def keyup(key):
-    return pygame.event.Event(pygame.KEYUP, key=key)
+def keyup(key, mod=pygame.KMOD_NONE):
+    return pygame.event.Event(pygame.KEYUP, key=key, mod=mod)
 
 
 # ------------------------------------------------------------- level intro

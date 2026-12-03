@@ -5,7 +5,7 @@ from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
 GAME_TITLE = "SuperAsteroids"
 TITLE_SCREEN_CONTROL_LINES = (
     "Left/Right: rotate  |  Up: thrust  |  Space: weapon",
-    "1-7 or TAB: switch weapon",
+    "1-7 or TAB: switch weapon  |  Shift+TAB: reverse",
     "F11: full screen  |  F2: sound on/off",
     "ESC: exit",
 )

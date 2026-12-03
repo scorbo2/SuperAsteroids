@@ -10,8 +10,9 @@ import pygame
 
 from superasteroids.weapons import (DEFAULT_WEAPON_NAME, WEAPON_TYPES,
                                     WeaponArsenal, is_weapon_cycle_key,
-                                    weapon_slot_for_key)
+                                    weapon_cycle_step, weapon_slot_for_key)
 from superasteroids.weapons.hotkeys import (WEAPON_CYCLE_KEYS,
+                                            WEAPON_CYCLE_STEPS,
                                             WEAPON_SLOT_KEYS)
 
 # The main-row digits, in slot order.
@@ -73,15 +74,76 @@ class TestSlotTable:
 
 
 class TestCycleKey:
-    """issue #6's TAB binding. The cycling BEHAVIOUR lives with the arsenal
-    (``test_weapon_arsenal.TestCycling``) and the game state (``
-    test_game_state_weapons``); what is pinned here is the key table."""
+    """issue #6's TAB binding and Shift+TAB's mirror. The cycling BEHAVIOUR
+    lives with the arsenal (``test_weapon_arsenal.TestCycling``) and the game
+    state (``test_game_state_weapons``); what is pinned here is the binding
+    table - which key plus which modifiers means which direction."""
 
     def test_tab_should_be_the_only_cycle_key(self):
-        # GIVEN the cycle table, THEN it is TAB alone - one key, no numpad
-        # twin, because TAB sits where the cycling hand already is:
+        # GIVEN the cycle table, THEN TAB is the only key that cycles in either
+        # direction - one key, no numpad twin, because TAB sits where the
+        # cycling hand already is:
         assert WEAPON_CYCLE_KEYS == (pygame.K_TAB,)
         assert is_weapon_cycle_key(pygame.K_TAB)
+
+    def test_the_cycle_key_list_should_be_derived_from_the_bindings(self):
+        # GIVEN the two cycle tables, THEN the key list is exactly the keys the
+        # bindings use, deduplicated: a third direction added to the bindings
+        # must show up in the gate the game state uses, not sit unreachable
+        # behind a key list nobody regenerated:
+        assert WEAPON_CYCLE_KEYS == tuple(dict.fromkeys(
+            key for key, _mods, _step in WEAPON_CYCLE_STEPS))
+        assert all(is_weapon_cycle_key(key) for key, _, _ in
+                   WEAPON_CYCLE_STEPS)
+
+    def test_the_bindings_should_be_shifted_tab_then_bare_tab(self):
+        # GIVEN the binding rows, THEN the SHIFT row comes FIRST and the bare
+        # row requires no modifier at all: rows are tried in order and the
+        # first match wins, so a table that listed bare TAB first would make
+        # Shift+TAB a forward cycle and the reverse binding dead code:
+        assert WEAPON_CYCLE_STEPS == (
+            (pygame.K_TAB, pygame.KMOD_SHIFT, -1),
+            (pygame.K_TAB, pygame.KMOD_NONE, +1),
+        )
+
+    def test_a_bare_tab_should_step_forward_and_a_shifted_one_back(self):
+        # GIVEN the same key with and without Shift, THEN the direction flips:
+        # the mask is the whole binding, because SDL reports Shift+TAB as
+        # K_TAB (there is no shift-tab keycode to bind since SDL 1.2's K_STAB):
+        assert weapon_cycle_step(pygame.K_TAB) == 1
+        assert weapon_cycle_step(pygame.K_TAB, pygame.KMOD_NONE) == 1
+        assert weapon_cycle_step(pygame.K_TAB, pygame.KMOD_SHIFT) == -1
+
+    def test_either_shift_key_should_be_enough_for_the_reverse_step(self):
+        # GIVEN the LEFT or RIGHT Shift reported on its own (KMOD_SHIFT is the
+        # union of the two), THEN the reverse cycle still fires - a player who
+        # happened to reach with the other hand is still asking for the same
+        # direction:
+        for mods in (pygame.KMOD_SHIFT, pygame.KMOD_LSHIFT,
+                     pygame.KMOD_RSHIFT):
+            assert weapon_cycle_step(pygame.K_TAB, mods) == -1
+
+    def test_an_unrelated_modifier_should_not_reverse_the_cycle(self):
+        # GIVEN TAB with a latch or a different modifier on (what a Caps Lock
+        # or Num Lock keyboard really reports alongside a plain press), THEN
+        # the step stays forward: the reverse binding tests for SHIFT inside
+        # the mask, not for "the mask is empty":
+        for mods in (pygame.KMOD_CAPS, pygame.KMOD_NUM, pygame.KMOD_ALT,
+                     pygame.KMOD_CTRL, pygame.KMOD_GUI, pygame.KMOD_MODE,
+                     pygame.KMOD_CAPS | pygame.KMOD_NUM):
+            assert weapon_cycle_step(pygame.K_TAB, mods) == 1, mods
+
+    def test_no_modifier_should_make_an_other_key_cycle(self):
+        # GIVEN the keys the game already uses, pressed with Shift, Alt or
+        # Ctrl held, THEN none of them gains a cycle direction: only TAB's row
+        # is in the table, so a modifier cannot recruit the escape key or a
+        # digit into being a cycling hotkey:
+        for key in (pygame.K_SPACE, pygame.K_ESCAPE, pygame.K_RETURN,
+                    pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_1,
+                    pygame.K_7, pygame.K_KP_1, pygame.K_TAB + 1):
+            for mods in (pygame.KMOD_SHIFT, pygame.KMOD_ALT, pygame.KMOD_CTRL,
+                         pygame.KMOD_ALT | pygame.KMOD_SHIFT):
+                assert weapon_cycle_step(key, mods) is None, (key, mods)
 
     def test_the_cycle_key_should_not_also_be_a_slot_hotkey(self):
         # GIVEN TAB, THEN it draws no slot. The game state tries the slot
@@ -89,7 +151,7 @@ class TestCycleKey:
         # "which one did the player mean?" unanswerable:
         assert weapon_slot_for_key(pygame.K_TAB) is None
 
-    def test_no_everyday_key_should_trigger_a_cycle(self):
+    def test_no_everyday_key_should_be_a_cycle_key(self):
         # GIVEN the keys the game already uses (and the digits, which are
         # DIRECT slot addresses, not relative motion), THEN none of them is
         # a cycle key:

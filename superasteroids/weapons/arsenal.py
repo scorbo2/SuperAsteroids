@@ -113,23 +113,42 @@ class WeaponArsenal:
     def cycle_forward(self) -> Optional[Weapon]:
         """TAB (issue #6): put the NEXT EARNED slot in hand, wrapping around.
 
+        Returns the weapon that came to hand, or None when there is nowhere
+        to cycle. See ``_cycle`` for the rule itself.
+        """
+        return self._cycle(+1)
+
+    def cycle_backward(self) -> Optional[Weapon]:
+        """Shift+TAB: put the PREVIOUS EARNED slot in hand, wrapping around.
+
+        The exact mirror of ``cycle_forward`` - same skip rule, same wrap,
+        same refusal for an arsenal of one - so paging the arsenal in either
+        direction visits the same slots in the same ring, only walked the
+        other way.
+        """
+        return self._cycle(-1)
+
+    def _cycle(self, step: int) -> Optional[Weapon]:
+        """Walk the EARNED slots ``step`` positions around the ring.
+
         Unearned slots are skipped, never landed on, which is what separates
         a cycle from a raw ``select`` on the next index: the number keys can
         be a "harmless miss" on an empty slot, but a cycle that stalls on
         nothing would read as a broken key. Wrapping always lands somewhere
-        because the starting weapon's slot can never be given away.
+        because the starting weapon's slot can never be given away, in either
+        direction (Python's ``%`` wraps a negative step into the ring too).
 
         Returns the weapon that came to hand, or None when there is nowhere
         to cycle - an arsenal of one (a fresh game with only the Cannon)
-        has exactly one weapon, and cycling it "to the next one" is the
-        no-op the issue's proposal promises.
+        has exactly one weapon, and cycling it "to the next one" - or "to the
+        previous one" - is the no-op the issue's proposal promises.
         """
         earned = [index for index, weapon in enumerate(self._slots)
                   if weapon is not None]
         if len(earned) < 2:
             return None
-        position = earned.index(self._active_index)
-        return self.select(earned[(position + 1) % len(earned)])
+        position = (earned.index(self._active_index) + step) % len(earned)
+        return self.select(earned[position])
 
     def acquire(self, weapon_name: str) -> Weapon:
         """A powerup icon of ``weapon_name`` reached the craft: grow the

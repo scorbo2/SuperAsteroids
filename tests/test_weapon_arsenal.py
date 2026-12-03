@@ -167,7 +167,8 @@ class TestSelection:
 # ------------------------------------------------------------------ acquiring
 
 class TestCycling:
-    """issue #6's TAB rule: the next EARNED slot comes to hand, wrapping."""
+    """issue #6's TAB rule: the next EARNED slot comes to hand, wrapping (and
+    Shift+TAB's mirror: the previous one)."""
 
     def test_cycling_should_walk_the_earned_slots_in_order_and_wrap(self):
         # GIVEN cannon, laser and shield earned and the cannon in hand, THEN
@@ -206,6 +207,79 @@ class TestCycling:
         assert arsenal.cycle_forward() is None
         assert arsenal.active is cannon
         assert arsenal.active_index == WEAPON_TYPES.index("Cannon")
+
+    def test_cycling_backwards_should_walk_the_earned_slots_and_wrap(self):
+        # GIVEN cannon, laser and shield earned and the cannon in hand, THEN
+        # repeated reverse cycles walk the slot order BACKWARDS and wrap past
+        # the first earned slot to the last one - the same ring the forward
+        # cycle walks, just entered the other end:
+        arsenal = _arsenal()
+        arsenal.acquire("Laser")
+        arsenal.acquire("Shield")
+        arsenal.select(0)
+        in_hand = []
+        for _ in range(4):
+            weapon = arsenal.cycle_backward()
+            in_hand.append(arsenal.active.NAME)
+            assert weapon is arsenal.active
+        assert in_hand == ["Shield", "Laser", "Cannon", "Shield"]
+
+    def test_cycling_backwards_should_skip_slots_the_craft_never_earned(
+            self):
+        # GIVEN an arsenal holding only the cannon and the shield, THEN the
+        # reverse cycle steps straight from the cannon to the shield over the
+        # six unearned slots between them - the skip rule is the same in both
+        # directions, so a reverse cycle is never the "miss" a digit can be:
+        arsenal = _arsenal()
+        arsenal.acquire("Shield")
+        arsenal.select(0)
+        weapon = arsenal.cycle_backward()
+        assert weapon is arsenal.active
+        assert arsenal.active.NAME == "Shield"
+        assert arsenal.active_index == WEAPON_TYPES.index("Shield")
+        assert arsenal.cycle_backward().NAME == "Cannon"
+
+    def test_cycling_backwards_an_arsenal_of_one_should_do_nothing(self):
+        # GIVEN a fresh game (only the starting cannon), THEN the reverse
+        # cycle refuses exactly like the forward one: no wrap to itself, and
+        # the answer is None:
+        arsenal = _arsenal()
+        cannon = arsenal.active
+        assert arsenal.cycle_backward() is None
+        assert arsenal.active is cannon
+        assert arsenal.active_index == WEAPON_TYPES.index("Cannon")
+
+    def test_a_step_and_its_reverse_should_preserve_the_weapon_instance(
+            self):
+        # GIVEN a partially charged laser, THEN cycling away and straight back
+        # returns the SAME object at the SAME charge - the reverse cycle walks
+        # the slot list, it never rebuilds a weapon (which would hand out a
+        # full meter for the trouble of pressing a key twice):
+        arsenal = _arsenal()
+        laser = _laser(arsenal)
+        laser.charge = laser.CHARGE_MAX / 3
+        charge = laser.charge
+
+        arsenal.cycle_backward()
+        arsenal.cycle_forward()
+        assert arsenal.active is laser
+        assert laser.charge == pytest.approx(charge)
+
+    def test_both_cycle_directions_should_visit_the_same_slots(self):
+        # GIVEN an arbitrary spread of earned slots, THEN the two directions
+        # are inverses: forward-then-backward from any earned slot is that
+        # same slot again, which is the property a player paging an arsenal
+        # "by feel" is relying on:
+        arsenal = _arsenal()
+        for name in ("Shield", "Homing missiles", "Tesla arcs"):
+            arsenal.acquire(name)
+        earned = [index for index, name in enumerate(arsenal.names)
+                  if arsenal.slot(index) is not None]
+        for index in earned:
+            arsenal.select(index)
+            arsenal.cycle_forward()
+            arsenal.cycle_backward()
+            assert arsenal.active_index == index, arsenal.names[index]
 
     def test_cycling_should_cost_no_power_no_charge_and_no_firing(self):
         # GIVEN a laser mid-beam at partial charge and a holstered charged

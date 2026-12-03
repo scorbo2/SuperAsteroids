@@ -79,9 +79,10 @@ Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
   Either way it goes into hand automatically.
 * `1`-`7` (numpad included) switch to any weapon you have earned, and `TAB`
   cycles through the weapons you have earned (skipping the ones you have not,
-  and wrapping around). `8` and `9` are reserved for future weapons. A digit
-  for a weapon you have not found yet is a harmless miss; `TAB` never misses -
-  with only one weapon earned it simply does nothing.
+  and wrapping around) - `SHIFT`+`TAB` cycles the same list backwards. `8` and
+  `9` are reserved for future weapons. A digit for a weapon you have not found
+  yet is a harmless miss; `TAB` never misses - with only one weapon earned it
+  simply does nothing, in either direction.
 * You can't un-learn a weapon: switching just puts one down. A weapon you put
   down stops firing but keeps its charge - and keeps recharging while holstered,
   so switching back never lands on a dead meter.
