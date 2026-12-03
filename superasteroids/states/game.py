@@ -136,7 +136,8 @@ from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
 from superasteroids.weapons import (Cannon, DEFAULT_WEAPON_NAME, GravityWells,
                                     HomingMissiles, Laser, RammingShield,
                                     ShrapnelMines, TeslaArcs, WeaponArsenal,
-                                    WEAPON_TYPES, weapon_slot_for_key)
+                                    WEAPON_TYPES, is_weapon_cycle_key,
+                                    weapon_slot_for_key)
 
 
 class _WorldView:
@@ -306,6 +307,14 @@ class GameState(GameModeState):
                     # sfx/README.md defines no "denied" cue to invent).
                     if self._phase == self.PHASE_PLAYING:
                         self._arsenal.select(weapon_slot)
+                elif is_weapon_cycle_key(event.key):
+                    # TAB (issue #6): the next EARNED slot comes to hand,
+                    # wrapping. The cycle rule is the arsenal's (it owns slot
+                    # selection); this branch only owns the gate and the
+                    # silence - like a hotkey, a switch never fires and never
+                    # makes noise, and an arsenal of one cycles to nothing.
+                    if self._phase == self.PHASE_PLAYING:
+                        self._arsenal.cycle_forward()
                 elif event.key == pygame.K_SPACE:
                     # Controls are dead during the intro (spec: Game Mode).
                     if self._phase == self.PHASE_PLAYING:

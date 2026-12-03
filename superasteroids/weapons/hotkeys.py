@@ -36,6 +36,21 @@ WEAPON_SLOT_KEYS = (
 )
 
 
+# Issue #6's cycling key: TAB walks the EARNED slots in order (the rule
+# itself lives in ``WeaponArsenal.cycle_forward``, because the arsenal owns
+# slot selection). Deliberately not a digit: the digits are a direct
+# address - "slot N" - while TAB is relative motion, and binding both to
+# digits would put a cycling key under a player's number-of-slot muscle
+# memory. One key, no numpad twin: TAB sits where the hand already is.
+WEAPON_CYCLE_KEYS = (pygame.K_TAB,)
+
+
+def is_weapon_cycle_key(key: int) -> bool:
+    """Is this key the weapon-cycle key? Asked once per KEYDOWN, like the
+    slot lookup, so ``GameState.handle_events`` keeps its branches flat."""
+    return key in WEAPON_CYCLE_KEYS
+
+
 def weapon_slot_for_key(key: int) -> Optional[int]:
     """The weapon slot a key draws, or None if the key is no weapon hotkey.
 

@@ -23,7 +23,12 @@ from superasteroids.weapons.catalogue import (
     weapon_is_charged,
 )
 from superasteroids.weapons.gravity_well import GravityWells
-from superasteroids.weapons.hotkeys import WEAPON_SLOT_KEYS, weapon_slot_for_key
+from superasteroids.weapons.hotkeys import (
+    WEAPON_CYCLE_KEYS,
+    WEAPON_SLOT_KEYS,
+    is_weapon_cycle_key,
+    weapon_slot_for_key,
+)
 from superasteroids.weapons.laser import Laser
 from superasteroids.weapons.mine import ShrapnelMines
 from superasteroids.weapons.missiles import HomingMissiles
@@ -32,6 +37,7 @@ from superasteroids.weapons.tesla import TeslaArcs
 
 __all__ = [
     "DEFAULT_WEAPON_NAME",
+    "WEAPON_CYCLE_KEYS",
     "WEAPON_SLOT_KEYS",
     "Cannon",
     "ChargedWeapon",
@@ -45,6 +51,7 @@ __all__ = [
     "Weapon",
     "WeaponArsenal",
     "_WEAPONS",
+    "is_weapon_cycle_key",
     "make_weapon",
     "weapon_class",
     "weapon_is_charged",

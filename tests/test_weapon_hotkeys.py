@@ -9,8 +9,10 @@ means which slot, in what order, and which digits are deliberately reserved.
 import pygame
 
 from superasteroids.weapons import (DEFAULT_WEAPON_NAME, WEAPON_TYPES,
-                                    WeaponArsenal, weapon_slot_for_key)
-from superasteroids.weapons.hotkeys import WEAPON_SLOT_KEYS
+                                    WeaponArsenal, is_weapon_cycle_key,
+                                    weapon_slot_for_key)
+from superasteroids.weapons.hotkeys import (WEAPON_CYCLE_KEYS,
+                                            WEAPON_SLOT_KEYS)
 
 # The main-row digits, in slot order.
 MAIN_ROW = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5,
@@ -68,6 +70,33 @@ class TestSlotTable:
             assert slot is not None, "the digit must stay reserved"
             assert arsenal.slot(slot) is None
             assert slot >= len(arsenal.names)
+
+
+class TestCycleKey:
+    """issue #6's TAB binding. The cycling BEHAVIOUR lives with the arsenal
+    (``test_weapon_arsenal.TestCycling``) and the game state (``
+    test_game_state_weapons``); what is pinned here is the key table."""
+
+    def test_tab_should_be_the_only_cycle_key(self):
+        # GIVEN the cycle table, THEN it is TAB alone - one key, no numpad
+        # twin, because TAB sits where the cycling hand already is:
+        assert WEAPON_CYCLE_KEYS == (pygame.K_TAB,)
+        assert is_weapon_cycle_key(pygame.K_TAB)
+
+    def test_the_cycle_key_should_not_also_be_a_slot_hotkey(self):
+        # GIVEN TAB, THEN it draws no slot. The game state tries the slot
+        # lookup before the cycle branch, so a key bound to both would make
+        # "which one did the player mean?" unanswerable:
+        assert weapon_slot_for_key(pygame.K_TAB) is None
+
+    def test_no_everyday_key_should_trigger_a_cycle(self):
+        # GIVEN the keys the game already uses (and the digits, which are
+        # DIRECT slot addresses, not relative motion), THEN none of them is
+        # a cycle key:
+        for key in (pygame.K_SPACE, pygame.K_ESCAPE, pygame.K_RETURN,
+                    pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP,
+                    pygame.K_1, pygame.K_7, pygame.K_KP_1):
+            assert not is_weapon_cycle_key(key), key
 
 
 class TestNonHotkeys:

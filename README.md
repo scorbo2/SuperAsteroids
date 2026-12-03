@@ -77,9 +77,11 @@ Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
 * Picking up an icon **never costs you anything**. A type you already own gains
   a power level in its own slot; a new type arrives at level 1 in its own slot.
   Either way it goes into hand automatically.
-* `1`-`6` (numpad included) switch to any weapon you have earned. `7`-`9` are
-  reserved for future weapons. A hotkey for a weapon you have not found yet is a
-  harmless miss.
+* `1`-`7` (numpad included) switch to any weapon you have earned, and `TAB`
+  cycles through the weapons you have earned (skipping the ones you have not,
+  and wrapping around). `8` and `9` are reserved for future weapons. A digit
+  for a weapon you have not found yet is a harmless miss; `TAB` never misses -
+  with only one weapon earned it simply does nothing.
 * You can't un-learn a weapon: switching just puts one down. A weapon you put
   down stops firing but keeps its charge - and keeps recharging while holstered,
   so switching back never lands on a dead meter.
@@ -87,13 +89,19 @@ Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
   press.
 * Perks belong to the weapon **in hand**. Want the level-5 immunity to your own
   mines? Hold the mine weapon.
-* The HUD shows the whole arsenal at once, one row per slot: hotkey, name, power
-  level, charge bar. Rows you have not earned are grayed out; the row you are
-  holding has a white frame around it.
+* The HUD's weapon block (issue
+  [#6](https://github.com/scorbo2/SuperAsteroids/issues/6)) is four permanent
+  rows: a `Weapons` header, the weapon in hand with its slot number and power
+  level ("2 Laser: L2", in the weapon's own colour), its charge bar (the row
+  stays reserved even when the weapon in hand has no meter), and one
+  powerup-style icon per weapon type in the game. Acquired icons wear the
+  weapon's colour, unearned ones are gray with a white letter, and the icon of
+  the weapon you are holding wears a thin white frame. Adding a weapon type
+  shrinks the icons; the panel itself never grows.
 
-See [docs/weapon_switching.md](docs/weapon_switching.md) for the model, the
-tuning knobs (the HUD panel height is now derived from the weapon count), and
-the gotchas.
+See [docs/weapon_switching.md](docs/weapon_switching.md) for the arsenal model
+and the gotchas, and [docs/hud_redesign.md](docs/hud_redesign.md) for the
+weapon block's design (issue #6).
 
 ### Cannon
 

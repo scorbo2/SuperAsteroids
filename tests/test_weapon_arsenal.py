@@ -166,6 +166,69 @@ class TestSelection:
 
 # ------------------------------------------------------------------ acquiring
 
+class TestCycling:
+    """issue #6's TAB rule: the next EARNED slot comes to hand, wrapping."""
+
+    def test_cycling_should_walk_the_earned_slots_in_order_and_wrap(self):
+        # GIVEN cannon, laser and shield earned and the cannon in hand, THEN
+        # repeated cycles walk the slot order and wrap back to the start:
+        arsenal = _arsenal()
+        arsenal.acquire("Laser")
+        arsenal.acquire("Shield")
+        arsenal.select(0)
+        in_hand = []
+        for _ in range(4):
+            weapon = arsenal.cycle_forward()
+            in_hand.append(arsenal.active.NAME)
+            assert weapon is arsenal.active
+        assert in_hand == ["Laser", "Shield", "Cannon", "Laser"]
+
+    def test_cycling_should_skip_slots_the_craft_never_earned(self):
+        # GIVEN an arsenal holding only the cannon and the shield (the middle
+        # slots never found), THEN the cycle steps straight from one to the
+        # other - an unearned slot is skipped, never landed on, which is what
+        # keeps TAB from ever being the "harmless miss" a number key can be:
+        arsenal = _arsenal()
+        arsenal.acquire("Shield")
+        arsenal.select(0)
+        weapon = arsenal.cycle_forward()
+        assert weapon is arsenal.active
+        assert arsenal.active.NAME == "Shield"
+        assert arsenal.active_index == WEAPON_TYPES.index("Shield")
+        assert arsenal.cycle_forward().NAME == "Cannon"
+
+    def test_cycling_an_arsenal_of_one_should_do_nothing_at_all(self):
+        # GIVEN a fresh game (only the starting cannon), THEN the cycle
+        # refuses: nothing moved, nothing changed, and the answer is None -
+        # the no-op the issue #6 proposal promises, not a wrap to itself:
+        arsenal = _arsenal()
+        cannon = arsenal.active
+        assert arsenal.cycle_forward() is None
+        assert arsenal.active is cannon
+        assert arsenal.active_index == WEAPON_TYPES.index("Cannon")
+
+    def test_cycling_should_cost_no_power_no_charge_and_no_firing(self):
+        # GIVEN a laser mid-beam at partial charge and a holstered charged
+        # shield, THEN cycling the shield to hand puts the beam down with its
+        # charge kept (the same holster contract a hotkey switch honours) and
+        # touches nobody's power level:
+        arsenal = _arsenal()
+        laser = _laser(arsenal)
+        shield = arsenal.acquire("Shield")
+        shield_charge = shield.charge
+        arsenal.select(WEAPON_TYPES.index("Laser"))
+        laser.charge = laser.CHARGE_MAX / 3
+        laser.firing = True
+        laser_charge = laser.charge
+
+        arsenal.cycle_forward()
+        assert arsenal.active is shield
+        assert laser.firing is False
+        assert laser.charge == pytest.approx(laser_charge)
+        assert shield.charge == pytest.approx(shield_charge)
+        assert laser.power() == shield.power() == 1
+
+
 class TestAcquiring:
     def test_a_new_type_should_fill_its_own_slot_at_power_one(self):
         # GIVEN a fresh arsenal and a gravity-well icon, THEN the well slot (not

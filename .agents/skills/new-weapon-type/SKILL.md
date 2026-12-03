@@ -10,10 +10,11 @@ Gravity wells, Homing missiles, Tesla arcs). The seventh arrived via this
 very checklist, so every step below is field-tested - including the parts
 the first draft got wrong, which are marked where they bit.
 Every weapon is stitched into the same ~12 touchpoints. Two slot/hotkey
-reservations remain (digits 8 and 9), the HUD panel sizes itself from the
-weapon count, and the registry tests treat the newest weapon as the
-template for the next, so follow the grooves that already exist rather
-than inventing new ones.
+reservations remain (digits 8 and 9), the HUD's weapon block is a fixed four
+rows whatever the weapon count (issue #6 - a new type only shrinks the icon
+row), and the registry tests treat the newest weapon as the template for the
+next, so follow the grooves that already exist rather than inventing new
+ones.
 
 Study one existing weapon end-to-end before writing anything. Good
 models by kind:
@@ -232,20 +233,22 @@ enforced by `tests/test_pass_contract.py` reading the AST) is strict:
 
 ## Step 10 - HUD
 
-Usually **zero code**: `hud.py::_weapon_slots` builds one row per arsenal
-slot from `arsenal.names`, colours come from `LABEL_COLOR`, charge bars
-from `CHARGED`/`weapon_is_charged`, panel height derives from the row
-count.
+**Zero code** as of issue #6: `hud.py::_weapon_icons` builds one icon per
+arsenal slot from `arsenal.names`, the letter and colour come from
+`POWERUP_LETTERS`/`POWERUP_COLORS` (which are keyed off the same
+`POWERUP_TYPES` row you added in step 2), the weapon-in-hand row and the
+charge line read `arsenal.active`, and the panel's four weapon rows cost
+the same whatever the arsenal holds.
 
-**But check the fit** - the first draft called this step free and it is
-not. `test_hud.py` pins that the panel + margins fits
-`MIN_WINDOW_HEIGHT`; at six weapons that left 6 px of slack, and the
-seventh row blew through it (this exercise's only real design decision).
-When it fails, the repo's own test docstring names the intended lever:
-weapon rows tighten (`HUD_WEAPON_ROW_SPACING`, 16 -> 14 when Tesla
-arcs landed) rather than the minimum window growing. Do NOT let yourself
-be talked into "the HUD just hides at tiny windows, who cares" - the
-regression test exists precisely because a hidden HUD is a dead game.
+**Still check the fit** - the free step of one release is the trap of the
+next. `test_hud.py` pins that the panel + margins fits `MIN_WINDOW_HEIGHT`
+and that the icon row keeps its minimum gap and stays inside the panel. New
+weapons are absorbed by the icon DIAMETER shrinking (nine icons at ~16 px
+is the designed worst case, because `hotkeys.py` claims digits 1-9 only);
+if a future change ever raises that digit cap, icons shrink toward
+`HUD_MIN_FONT_SIZE` before anything else moves. Do NOT let yourself be
+talked into "the HUD just hides at tiny windows, who cares" - the regression
+tests exist precisely because a hidden HUD is a dead game.
 
 ## Step 11 - Debug cheat (`states/debug.py`)
 
@@ -264,8 +267,8 @@ a pin that fails until every table agrees):
   is the map of every table that must grow together.
 - `tests/test_weapon_hotkeys.py`, `tests/test_weapon_arsenal.py`,
   `tests/test_debug_spawns.py`, `tests/test_hud.py` - slot order and
-  letter claims (`test_debug_spawns.py` and the HUD row tests derive from
-  `WEAPON_TYPES` and need no edits; the hotkey reservation test does).
+  letter claims (`test_debug_spawns.py` and the HUD icon-row tests derive
+  from `WEAPON_TYPES` and need no edits; the hotkey reservation test does).
 - `tests/conftest.py::WORLD_LISTS` - see step 6; it is a fixture list, so
   forgetting it produces cross-test contamination, not a clean failure.
 - New files mirroring your sources (tests/README.md has the mapping):

@@ -313,6 +313,75 @@ def test_a_hotkey_should_be_dead_during_the_level_intro(game_state):
     assert game_state._arsenal.active is laser
 
 
+# ------------------------------------------------------- TAB cycling (#6)
+
+def test_tab_should_cycle_the_earned_weapons_in_slot_order(game_state):
+    # GIVEN the cannon, laser and shield earned and the cannon in hand, THEN
+    # successive TABs walk the earned slots in numerical order and wrap back
+    # to the start (issue #6's cycling hotkey):
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    seen = []
+    for _ in range(3):
+        game_state.handle_events([keydown(pygame.K_TAB)])
+        seen.append(game_state._arsenal.active.NAME)
+    assert seen == ["Laser", "Shield", "Cannon"]
+
+
+def test_tab_should_skip_weapons_that_were_never_earned(game_state):
+    # GIVEN an arsenal of only the cannon and the shield (the digits between
+    # them never found), THEN TAB steps straight from one to the other - an
+    # unearned slot is skipped, never landed on, so TAB is never the "miss"
+    # a number key can be:
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active.NAME == "Shield"
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active.NAME == "Cannon"
+
+
+def test_tab_should_do_nothing_when_only_the_starting_weapon_is_earned(
+        game_state, fake_app):
+    # GIVEN a fresh arsenal (cannon only), THEN TAB is a no-op: the weapon in
+    # hand does not change, nothing is scored and nothing is heard:
+    cannon = game_state._arsenal.active
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active is cannon
+    assert game_state._score.shots_fired == 0
+    assert fake_app.sound.played == []
+
+
+def test_tab_should_never_fire_the_new_weapon(game_state, fake_app):
+    # GIVEN a cannon shot already away and a switch pending, THEN TAB draws
+    # the laser but does NOT activate it - activations are SPACE presses,
+    # and TAB is a switch like any hotkey (same contract, pinned separately
+    # because TAB reaches the arsenal through its own branch):
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Cannon", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+    fake_app.sound.played.clear()
+    shots = game_state._score.shots_fired
+
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active.NAME == "Laser"
+    assert game_state._arsenal.active.firing is False
+    assert game_state._score.shots_fired == shots
+    assert fake_app.sound.played == []
+
+
+def test_tab_should_be_dead_during_the_level_intro(game_state):
+    # GIVEN the frozen intro phase, THEN TAB changes nothing - the player
+    # cannot pre-select a weapon behind the "BEGIN LEVEL" text (the same
+    # gate the number keys honour, gated per branch rather than globally):
+    equip(game_state, "Laser", power_level=1)
+    game_state._phase = GameState.PHASE_INTRO
+    laser = game_state._arsenal.active
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert game_state._arsenal.active is laser
+
+
 def test_switching_away_should_end_a_beam_and_keep_its_charge(game_state):
     # GIVEN a laser mid-beam, THEN a hotkey switch puts the beam down at the
     # charge it had (a live-but-hidden beam would be the worst possible bug) and
