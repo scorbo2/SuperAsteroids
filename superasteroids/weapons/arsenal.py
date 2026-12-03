@@ -110,6 +110,27 @@ class WeaponArsenal:
             self._active_index = index
         return weapon
 
+    def cycle_forward(self) -> Optional[Weapon]:
+        """TAB (issue #6): put the NEXT EARNED slot in hand, wrapping around.
+
+        Unearned slots are skipped, never landed on, which is what separates
+        a cycle from a raw ``select`` on the next index: the number keys can
+        be a "harmless miss" on an empty slot, but a cycle that stalls on
+        nothing would read as a broken key. Wrapping always lands somewhere
+        because the starting weapon's slot can never be given away.
+
+        Returns the weapon that came to hand, or None when there is nowhere
+        to cycle - an arsenal of one (a fresh game with only the Cannon)
+        has exactly one weapon, and cycling it "to the next one" is the
+        no-op the issue's proposal promises.
+        """
+        earned = [index for index, weapon in enumerate(self._slots)
+                  if weapon is not None]
+        if len(earned) < 2:
+            return None
+        position = earned.index(self._active_index)
+        return self.select(earned[(position + 1) % len(earned)])
+
     def acquire(self, weapon_name: str) -> Weapon:
         """A powerup icon of ``weapon_name`` reached the craft: grow the
         arsenal and put the result in hand.

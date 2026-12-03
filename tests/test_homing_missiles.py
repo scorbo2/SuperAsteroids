@@ -1373,22 +1373,26 @@ class GameStateMissileTest(unittest.TestCase):
         # GIVEN a power-2 missile weapon in play
         self._give_weapon(MISSILE_WEAPON_NAME, power=2)
 
-        # WHEN the HUD reads the frame, THEN the missile's ROW carries its name
-        # and color, is marked active, and reports no charge fraction (a missile
-        # weapon has no charge bar) - while a type the craft never collected is
-        # still on show, unequipped (issue #2):
-        rows = {row.name: row for row in hud_data(self.state).weapon_slots}
-        missile_row = rows[MISSILE_WEAPON_NAME]
-        self.assertTrue(missile_row.equipped)
-        self.assertTrue(missile_row.is_active)
-        self.assertEqual(DODGER_BLUE, missile_row.label_color)
-        self.assertEqual(2, missile_row.power_level)
-        self.assertIsNone(missile_row.charge_fraction)
-        self.assertFalse(missile_row.charged)
-        gravity_row = rows["Gravity wells"]
-        self.assertFalse(gravity_row.equipped)
-        self.assertFalse(gravity_row.is_active)
-        self.assertIsNone(gravity_row.power_level)
+        # WHEN the HUD reads the frame, THEN the weapon-in-hand status carries
+        # its name and color, and reports no charge fraction (a missile weapon
+        # has no charge bar), while the missile's icon is acquired and framed
+        # and a type the craft never collected is still on show, unacquired
+        # (issue #6's four-row block reads the weapon in hand and shows the
+        # whole arsenal as icons):
+        data = hud_data(self.state)
+        current = data.current_weapon
+        self.assertEqual(MISSILE_WEAPON_NAME, current.name)
+        self.assertEqual(DODGER_BLUE, current.label_color)
+        self.assertEqual(2, current.power_level)
+        self.assertIsNone(current.charge_fraction)
+        self.assertFalse(current.charged)
+        icons = {icon.name: icon for icon in data.weapon_icons}
+        missile_icon = icons[MISSILE_WEAPON_NAME]
+        self.assertTrue(missile_icon.acquired)
+        self.assertTrue(missile_icon.is_active)
+        gravity_icon = icons["Gravity wells"]
+        self.assertFalse(gravity_icon.acquired)
+        self.assertFalse(gravity_icon.is_active)
 
 
 if __name__ == "__main__":

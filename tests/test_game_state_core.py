@@ -499,37 +499,47 @@ class TestCraftIntents:
 
 class TestHudData:
     @staticmethod
-    def _row(data, weapon_name):
-        """The HUD's weapon-table row for one weapon type."""
-        return next(row for row in data.weapon_slots
-                    if row.name == weapon_name)
+    def _icon(data, weapon_name):
+        """The HUD's icon-row entry for one weapon type."""
+        return next(icon for icon in data.weapon_icons
+                    if icon.name == weapon_name)
 
-    def test_only_charged_weapons_should_offer_a_charge_fraction(
+    def test_only_a_charged_weapon_in_hand_should_offer_a_charge_fraction(
             self, game_state):
-        # GIVEN the cannon and the laser both earned, THEN only the laser's row
-        # carries a 0..1 charge fraction, in the weapon's own colour and at the
-        # weapon's own charge (spec: the charge bar belongs to the laser and the
-        # shield only):
+        # GIVEN the cannon and the laser both earned and the laser in hand,
+        # THEN the HUD's weapon-in-hand status carries a 0..1 charge fraction
+        # in the weapon's own colour - and the same frame read with the cannon
+        # in hand reports no meter at all (spec: the charge bar belongs to the
+        # laser and the shield only; issue #6 reads it from the weapon in
+        # hand, not per slot):
         equip(game_state, "Cannon", power_level=2)
         laser = equip(game_state, "Laser", power_level=4)
         laser.charge = laser.CHARGE_MAX * 0.4
-        rows = {row.name: row for row in hud_data(game_state).weapon_slots}
-        assert rows["Cannon"].charge_fraction is None
-        assert rows["Cannon"].charged is False
-        assert rows["Laser"].charged is True
-        assert rows["Laser"].charge_fraction == pytest.approx(0.4)
-        assert rows["Laser"].label_color == laser.LABEL_COLOR
+        current = hud_data(game_state).current_weapon
+        assert current.name == "Laser"
+        assert current.charged is True
+        assert current.charge_fraction == pytest.approx(0.4)
+        assert current.label_color == laser.LABEL_COLOR
+        game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+        current = hud_data(game_state).current_weapon
+        assert current.name == "Cannon"
+        assert current.charged is False
+        assert current.charge_fraction is None
 
-    def test_the_table_should_have_one_row_per_weapon_slot(self, game_state):
-        # GIVEN a brand-new arsenal, THEN the HUD still reports a row for every
-        # weapon type in the game, exactly one of them equipped and active
-        # (issue #2: the panel shows the whole arsenal, so a pickup can never
-        # make rows appear or disappear):
-        rows = hud_data(game_state).weapon_slots
-        assert [row.name for row in rows] == list(WEAPON_TYPES)
-        assert [row.hotkey for row in rows] == list(range(1, len(rows) + 1))
-        assert [row.equipped for row in rows] == [True] + [False] * (len(rows) - 1)
-        assert [row.is_active for row in rows] == [True] + [False] * (len(rows) - 1)
+    def test_the_icon_row_should_have_one_icon_per_weapon_slot(
+            self, game_state):
+        # GIVEN a brand-new arsenal, THEN the HUD still reports an icon for
+        # every weapon type in the game, exactly one of them acquired and
+        # active (issue #6: the icon row is the arsenal on show, so a pickup
+        # can never make icons appear or disappear):
+        icons = hud_data(game_state).weapon_icons
+        assert [icon.name for icon in icons] == list(WEAPON_TYPES)
+        assert [icon.hotkey for icon in icons] == list(
+            range(1, len(icons) + 1))
+        assert [icon.acquired for icon in icons] == (
+            [True] + [False] * (len(icons) - 1))
+        assert [icon.is_active for icon in icons] == (
+            [True] + [False] * (len(icons) - 1))
 
     def test_the_fuel_line_should_be_a_fraction_of_the_full_tank(
             self, game_state):
@@ -538,32 +548,39 @@ class TestHudData:
         game_state._craft.fuel = FUEL_MAX / 2
         assert hud_data(game_state).fuel_fraction == pytest.approx(0.5)
 
-    def test_the_hud_should_mirror_the_equipped_weapon_and_power(
+    def test_the_hud_should_mirror_the_weapon_in_hand_and_its_power(
             self, game_state):
-        # GIVEN a power-3 shield, THEN the shield's row carries its name and red
-        # (the same strings the powerup icon carries, so the HUD and the icons
-        # can never drift apart), and it is the row the HUD marks active:
+        # GIVEN a power-3 shield in hand, THEN the weapon-in-hand status
+        # carries its slot number, name and red (the same strings the powerup
+        # icon carries, so the HUD and the icons can never drift apart), and
+        # the shield's icon is the acquired, framed one:
         equip(game_state, "Shield", power_level=3)
-        row = self._row(hud_data(game_state), "Shield")
-        assert row.equipped is True
-        assert row.is_active is True
-        assert row.power_level == 3
-        assert row.label_color == game_state._arsenal.active.LABEL_COLOR
+        data = hud_data(game_state)
+        current = data.current_weapon
+        assert current.hotkey == WEAPON_TYPES.index("Shield") + 1
+        assert current.name == "Shield"
+        assert current.power_level == 3
+        assert current.label_color == game_state._arsenal.active.LABEL_COLOR
+        icon = self._icon(data, "Shield")
+        assert icon.acquired is True
+        assert icon.is_active is True
 
     def test_the_hud_should_mark_only_the_weapon_in_hand_as_active(
             self, game_state):
-        # GIVEN two earned slots and the second one drawn, THEN exactly that row
-        # is active and the other is merely equipped (issue #2: the HUD frame
-        # around a row IS the "in hand" indicator, so it must move with the
-        # hotkeys and never mark two rows at once):
+        # GIVEN two earned slots and the second one drawn, THEN exactly that
+        # icon is active and the other is merely acquired (issue #6: the frame
+        # around an icon IS the "in hand" indicator, so it must move with the
+        # hotkeys and never frame two icons at once):
         equip(game_state, "Laser", power_level=1)
         equip(game_state, "Shield", power_level=1)
         game_state._arsenal.select(0)
-        rows = {row.name: row for row in hud_data(game_state).weapon_slots}
-        assert rows["Cannon"].is_active is True
-        assert rows["Laser"].is_active is False
-        assert rows["Laser"].equipped is True
-        assert [row.is_active for row in rows.values()].count(True) == 1
+        icons = {icon.name: icon
+                 for icon in hud_data(game_state).weapon_icons}
+        assert icons["Cannon"].is_active is True
+        assert icons["Laser"].is_active is False
+        assert icons["Laser"].acquired is True
+        assert [icon.is_active for icon in icons.values()].count(True) == 1
+        assert hud_data(game_state).current_weapon.name == "Cannon"
 
     def test_draw_should_hand_the_hud_its_world_and_the_two_mode_values(
             self, game_state, fake_app, surface, monkeypatch):

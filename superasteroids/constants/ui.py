@@ -5,7 +5,7 @@ from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
 GAME_TITLE = "SuperAsteroids"
 TITLE_SCREEN_CONTROL_LINES = (
     "Left/Right: rotate  |  Up: thrust  |  Space: weapon",
-    "1-6: switch weapon",
+    "1-7 or TAB: switch weapon",
     "F11: full screen  |  F2: sound on/off",
     "ESC: exit",
 )
@@ -27,10 +27,11 @@ LEVEL_INTRO_FADE = 30                  # frames to fade to invisible
 # Upper-right HUD (spec: "Heads-up display"). Everything is drawn at a single
 # ~60% opacity (alpha 153) on a transparent surface.
 #
-# There is deliberately no HUD_HEIGHT any more. The spec's panel was 220 px
-# tall because it reported ONE weapon; issue #2 made the weapon table one row
-# per weapon type, so the panel is now exactly as tall as its own content (see
-# hud.hud_panel_height) and grows on its own when a seventh weapon arrives.
+# There is deliberately no HUD_HEIGHT any more: the panel is exactly as tall
+# as its own content (see hud.hud_panel_height). Since issue #6 the weapon
+# block is FOUR fixed rows - header, weapon in hand, charge bar, icon row -
+# so the panel height no longer depends on the weapon count at all, and a
+# new weapon type only shrinks the icons in the row.
 HUD_WIDTH = 200
 HUD_MARGIN = 10
 HUD_CORNER_RADIUS = 12
@@ -42,28 +43,39 @@ HUD_TEXT_PADDING = 8
 HUD_MIN_FONT_SIZE = 10                 # floor for the fit-to-width shrink
 HUD_CHARGE_BAR_HEIGHT = 10             # px tall, inside its 18px line slot
 
-# ------------------------------------------------- HUD weapon table (issue #2)
-# The arsenal: one permanent row per weapon type, showing hotkey, name, power
-# level and (for the charged weapons) the charge bar. Rows are never added or
-# removed mid-game, so a pickup cannot make the panel jump around.
-HUD_WEAPON_TABLE_HEADER = "Weapons"    # label above the table
+# ------------------------------------------------- HUD weapon block (issue #6)
+# The arsenal in four permanent rows: the "Weapons" header, the weapon in
+# hand (name, power level, at the readable HUD_FONT_SIZE - issue #6's "too
+# small to read"), its charge bar (a reserved row, blank when the weapon in
+# hand does not carry a meter), and one icon per weapon type. Nothing is ever
+# added or removed, so neither a pickup nor a switch can make the panel jump.
+HUD_WEAPON_TABLE_HEADER = "Weapons"    # label above the block
 HUD_TABLE_HEADER_LINES = 1             # lines the header occupies
-HUD_FUEL_LINES = 1                     # lines the always-last fuel bar occupies
-HUD_WEAPON_FONT_SIZE = 14              # smaller than HUD_FONT_SIZE: the rows
-                                       # sit tighter than the stat lines
-HUD_WEAPON_ROW_SPACING = 14            # px per weapon row (16 until the
-                                       # seventh weapon: at 16 the six-row
-                                       # panel left only 6 px of slack under
-                                       # MIN_WINDOW_HEIGHT, and the seventh
-                                       # row spent it - test_hud pins that
-                                       # the arsenal survives the smallest
-                                       # window, so the rows tighten rather
-                                       # than the window growing)
-HUD_WEAPON_LABEL_WIDTH = 112           # px column for "<hotkey> <name>" (the
-                                       # name shrinks to fit, never the bar)
-HUD_WEAPON_POWER_WIDTH = 18            # px column for the "L<power>" marker
+HUD_FUEL_LINES = 1                     # lines the fuel bar occupies
+HUD_WEAPON_LINES = 2                   # lines the weapon-in-hand row and the
+                                       # charge-bar row occupy (the charge row
+                                       # is reserved even when blank)
+# The icon row: N icons in one row filling the panel's inner width. The
+# diameter shrinks with the weapon count (never below what a letter fits in),
+# capped so a small arsenal does not paint dinner plates. The ROW HEIGHT is a
+# constant regardless of the count - the weapon count changes the icons
+# inside the row, never the panel's height. hotkeys.py claims digits 1-9, so
+# nine icons (~16 px each at 200 px wide) is the worst case by construction.
+HUD_WEAPON_ICON_GAP = 4                # px, minimum gap between icons AND
+                                       # between an icon and the panel margin
+HUD_WEAPON_ICON_MAX_SIZE = 22          # px diameter cap for one icon
+HUD_WEAPON_ICON_ROW_HEIGHT = 26        # px the icon row contributes to the
+                                       # panel (max icon + the active-weapon
+                                       # frame + padding)
 HUD_CHARGE_BAR_BG = DARK_GRAY          # empty trough behind a charge fill
-HUD_UNEARNED_LABEL_COLOR = GRAY        # a slot the craft has not collected yet
-HUD_ACTIVE_WEAPON_BORDER_COLOR = WHITE
-HUD_ACTIVE_WEAPON_BORDER_WIDTH = 1     # "a thin white border" around the row
-                                       # of the weapon currently in hand
+HUD_UNEARNED_ICON_COLOR = GRAY         # an icon of a type not collected yet
+                                       # (GRAY, not DARK_GRAY: the panel is
+                                       # composited at HUD_ALPHA over black,
+                                       # and DARK_GRAY would vanish there)
+HUD_ACTIVE_WEAPON_BORDER_COLOR = WHITE  # the square around the active icon.
+                                        # Issue #6 asked for light gray; the
+                                        # proposal overrules it (see
+                                        # docs/hud_redesign.md): white stays
+                                        # visible on the yellow Cannon icon
+HUD_ACTIVE_WEAPON_BORDER_WIDTH = 1     # "a thin white border" around the
+                                       # icon of the weapon currently in hand

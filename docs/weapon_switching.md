@@ -25,8 +25,8 @@ The brief, as filed:
 ## The one-sentence version
 
 The craft carries an **arsenal**: one permanent slot per weapon type, one
-weapon in hand. Icons grow the arsenal; number keys switch hands; nothing is
-ever thrown away.
+weapon in hand. Icons grow the arsenal; number keys and TAB switch hands;
+nothing is ever thrown away.
 
 ## Where it lives
 
@@ -35,8 +35,9 @@ ever thrown away.
 | Slots, selection, acquire/boost, holster rules | `superasteroids/weapons/arsenal.py` |
 | Type name -> class, slot order, "is it charged?" | `superasteroids/weapons/catalogue.py` |
 | Charge/holster state machine | `superasteroids/weapons/base.py` |
-| Hotkeys, press routing, HUD rows | `superasteroids/states/game.py` |
-| The weapon table on screen | `superasteroids/hud.py` (`WeaponSlotStatus`) |
+| Hotkey branches, press routing | `superasteroids/states/game.py` |
+| The cycle rule (`cycle_forward`) | `superasteroids/weapons/arsenal.py` |
+| The weapon block on screen | `superasteroids/hud.py` (`CurrentWeaponStatus`, `WeaponIconStatus`) |
 | Layout knobs | `superasteroids/constants/ui.py` |
 
 `WeaponArsenal` knows nothing about asteroids, saucers, or the frame order, and
@@ -50,19 +51,26 @@ self._arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
 ## Hotkeys
 
 Slot order is `WEAPON_TYPES`, which **is** the powerup drop table
-(`constants/powerups.py`) - so the icons, the HUD rows, and the hotkeys all come
-from one list. Adding a seventh weapon gives it a slot, a hotkey, and a HUD row
-without touching any of the three files that display them.
+(`constants/powerups.py`) - so the icons, the HUD icon row, and the hotkeys
+all come from one list. Adding a weapon type gives it a slot, a hotkey, and an
+icon without touching any of the three files that display them.
 
 | Key | Weapon | Key | Weapon |
 | --- | --- | --- | --- |
 | `1` | Cannon | `4` | Shrapnel mines |
 | `2` | Laser | `5` | Gravity wells |
 | `3` | Ramming shield | `6` | Homing missiles |
-| `7`-`9` | reserved (bound, no weapon yet) | | |
+| `7` | Tesla arcs | `8`-`9` | reserved (bound, no weapon yet) |
 
-The numpad digits are aliases (`K_KP_1`... `K_KP_9`). Keys `7`-`9` are claimed
-now so that a seventh weapon does not have to share or steal a binding later.
+The numpad digits are aliases (`K_KP_1`... `K_KP_9`). Keys `8` and `9` are
+claimed now so that the eighth weapon does not have to share or steal a
+binding later.
+
+**TAB** (issue #6) cycles the EARNED slots in order, wrapping. Unearned slots
+are skipped, never landed on, so unlike a digit, TAB can never be a silent
+miss - with only the starting cannon earned it simply does nothing. The rule
+lives in `WeaponArsenal.cycle_forward()` (the arsenal owns slot selection);
+the binding lives in `weapons/hotkeys.py` (`WEAPON_CYCLE_KEYS`).
 
 Pressing the hotkey of a weapon you have **not** earned is a silent miss: it
 cannot drop what you were holding, cannot cancel a firing effect, and makes no
@@ -131,67 +139,83 @@ slot is deactivated and refilled, and no power level changes. The level boundary
 is where charges come back, and which slot happened to be in hand is not part of
 that bargain.
 
-## The HUD's weapon table
+## The HUD's weapon block (issue #6)
 
-The old `Weapon: / Power: / Charge:` trio is gone. In its place, one permanent
-row per weapon type, above the always-last `Fuel:` bar:
+Issue #2's table grew one row per weapon type and the panel crowded with every
+weapon added. Issue #6 replaced it with FOUR permanent rows that END the
+panel - below the stat lines and the `Fuel:` bar:
 
 ```
  Weapons
-╔══════════════════════════════╗
-║ 1 Cannon             L2      ║   <- earned: yellow label, white frame (in hand)
-║ 2 Laser              L1 ████ ║   <- charged: trough + light-blue fill
-║ 3 Shield             L3 ████ ║
-║ 4 Shrapnel mines             ║   <- unearned: gray, no power level
-║ 5 Gravity wells      L1 ░░░░ ║   <- unearned but charged: trough reserved
-║ 6 Homing missiles    L1      ║
-╚══════════════════════════════╝
++----------------------------+
+| 2 Laser: L2                |   <- in hand: its own colour, readable font
+| ##############.......      |   <- its charge bar (row reserved when blank)
+| (C)(L)(S)(M)(G)(H)(T)      |   <- one icon per type; frame = in hand
++----------------------------+
 ```
 
-* Rows are **never** added or removed: unearned rows are drawn in
-  `HUD_UNEARNED_LABEL_COLOR` with no power marker. Nothing below the table ever
-  jumps, so a pickup cannot reshuffle the panel.
-* A charged weapon's trough is drawn even before the weapon is earned, so the
-  table is fully laid out from the first frame.
-* The row in hand gets a `HUD_ACTIVE_WEAPON_BORDER_WIDTH` frame in
-  `HUD_ACTIVE_WEAPON_BORDER_COLOR` (thin white) - issue #2's own proposal.
-* Names shrink their **font** to fit `HUD_WEAPON_LABEL_WIDTH`; the charge bar
-  never shrinks. That is why `6 Homing missiles` fits in a 200 px panel.
+* The weapon in hand prints at `HUD_FONT_SIZE` as
+  "`<hotkey> <name>: L<power>`" in the weapon's `LABEL_COLOR`. Issue #6's
+  complaint was "too small to read"; that is what giving up the per-slot
+  table bought back. Long names still shrink via the fit-to-width renderer.
+* The charge row belongs to the weapon in hand only, and it stays **reserved**
+  even when blank: nothing below it ever jumps, whether from switching hands
+  or from a pickup.
+* The icon row borrows the powerup's whole visual vocabulary (a circle with a
+  white letter, from `POWERUP_COLORS`/`POWERUP_LETTERS`), so it reads as "the
+  pickups, lined up". Acquired types wear their colour, unearned ones are
+  `HUD_UNEARNED_ICON_COLOR` gray, and the weapon in hand gets the thin
+  `HUD_ACTIVE_WEAPON_BORDER_*` square frame - white; issue #6 asked for light
+  gray and the proposal overrules that (see `docs/hud_redesign.md`).
+* The weapon block is the panel's LAST item and the `Fuel:` line sits above
+  it. The spec's "the fuel line is always the last line" predates the icon
+  row; a fuel bar trailing the arsenal read as part of the weapon display,
+  so it moved up (also recorded in `docs/hud_redesign.md`).
 
-### The panel height is derived
+### The panel height stopped caring about the weapon count
 
-The spec's panel was 200x220 because it reported one weapon. There is no
-`HUD_HEIGHT` constant any more: `hud.hud_panel_height(data)` computes the height
-from the stat lines, one row per weapon slot, and the fuel line. The
-"hide the HUD when the window is too small" rule (spec: resize handling)
-measures that same function, so the layout and the hide rule cannot disagree,
-and a seventh weapon grows the panel by exactly one row.
+`hud.hud_panel_height(data)` still computes the height and the "hide the HUD
+when the window is too small" rule (spec: resize handling) still measures that
+same number - but the weapon block contributes a FIXED four rows (three text
+lines plus `HUD_WEAPON_ICON_ROW_HEIGHT`) whatever the arsenal holds. A new
+weapon type only shrinks the icons inside the row: `weapon_icon_layout` packs
+them evenly across the panel's inner width (minimum gap
+`HUD_WEAPON_ICON_GAP`, diameter floored at what a letter fits in and capped
+at `HUD_WEAPON_ICON_MAX_SIZE`). `hotkeys.py` claiming digits `1`-`9` is what
+bounds the shrink: nine icons (about 16 px each at this panel width) is the
+worst case by construction.
 
-Current numbers: 274 px tall with six weapons, 294 px including margins, against
-`MIN_WINDOW_HEIGHT = 300` - the weapon rows are packed (`HUD_WEAPON_ROW_SPACING
-= 16`, `HUD_WEAPON_FONT_SIZE = 14`) precisely so the arsenal stays visible at
-the smallest window the game allows. `test_hud.py` pins that, because "six rows
-made the HUD disappear entirely at the minimum window size" is the regression
-this design was at risk of.
+Current numbers: 240 px tall, 260 px including margins, against
+`MIN_WINDOW_HEIGHT = 300` - 40 px of slack where the seven-row table had 4.
+`test_hud.py` pins that the height is the SAME for three-, seven- and
+nine-weapon arsenals (replacing issue #2's "grows by one row per slot" rule),
+and that unearned icons are gray while acquired ones wear their weapon's
+colour.
 
 ## Tuning
 
 In `superasteroids/constants/ui.py`:
 
 ```python
-HUD_WEAPON_TABLE_HEADER = "Weapons"  # label above the table
-HUD_WEAPON_FONT_SIZE = 14            # rows sit tighter than stat lines
-HUD_WEAPON_ROW_SPACING = 16          # px per row: the panel-height knob
-HUD_WEAPON_LABEL_WIDTH = 112         # px column for "<hotkey> <name>"
-HUD_WEAPON_POWER_WIDTH = 18          # px column for "L<power>"
+HUD_WEAPON_TABLE_HEADER = "Weapons"  # label above the block
+HUD_TABLE_HEADER_LINES = 1           # lines the header occupies
+HUD_WEAPON_LINES = 2                 # weapon-in-hand + reserved charge line
+HUD_WEAPON_ICON_GAP = 4              # minimum gap between icons
+HUD_WEAPON_ICON_MAX_SIZE = 22        # cap on one icon's diameter
+HUD_WEAPON_ICON_ROW_HEIGHT = 26      # the icon row's panel contribution,
+                                     # constant whatever the weapon count
 HUD_CHARGE_BAR_BG = DARK_GRAY        # the empty trough
-HUD_UNEARNED_LABEL_COLOR = GRAY      # a slot you have not earned
-HUD_ACTIVE_WEAPON_BORDER_COLOR = WHITE
+HUD_UNEARNED_ICON_COLOR = GRAY       # a type not collected yet
+HUD_ACTIVE_WEAPON_BORDER_COLOR = WHITE  # issue #6 said light gray; the
+                                        # proposal overrules it (see
+                                        # docs/hud_redesign.md)
 HUD_ACTIVE_WEAPON_BORDER_WIDTH = 1   # 0 would remove the highlight
 ```
 
-The bar width is not a constant: it is whatever is left of `HUD_WIDTH` after the
-label and power columns (`hud.WEAPON_ROW_BAR_WIDTH`).
+The charge bar spans the panel's inner width (`hud.CHARGE_BAR_X` /
+`CHARGE_BAR_WIDTH`), and the icon geometry is derived - `hud.weapon_icon_layout`
+does the packing, and the icon DIAMETER is what absorbs new weapon types.
+There is deliberately no panel-height knob: the block is four rows.
 
 ## Gotchas
 

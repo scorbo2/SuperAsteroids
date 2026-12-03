@@ -1,17 +1,20 @@
 """The heads-up display: what it prints, where, and when it refuses to.
 
-Spec: SuperAsteroids2.md -> "Heads-up display", plus issue #2's weapon table.
-The HUD is Game-Mode-only, is composited on one transparent panel, is hidden
-when the window is too small to hold it, and keeps its "Fuel:" bar as the LAST
-line always. Its weapon table shows one row per arsenal SLOT - every weapon type
-in the game, earned or not - so these tests also pin the panel's HEIGHT, which
-is derived from that row count instead of being a constant.
+Spec: SuperAsteroids2.md -> "Heads-up display", plus issue #6's four-row
+weapon block. The HUD is Game-Mode-only, is composited on one transparent
+panel, and is hidden when the window is too small to hold it; its weapon
+block is FOUR rows whatever the arsenal holds - header, weapon in hand,
+reserved charge line, and one icon per weapon type - it ENDS the panel (the
+spec's "fuel line is always last" predates the icon row; see the fuel test
+and docs/hud_redesign.md), and the panel's HEIGHT no longer depends on the
+weapon count at all.
 
-These paint into a real surface (the dummy driver is enough) rather than mocking
-pygame, because "did it draw at all, and did it stay inside its panel" is the
-whole contract. Colors are matched loosely on purpose: the whole panel is
-composited at HUD_ALPHA, so no shipped palette color ever lands on a pixel
-exactly.
+These paint into a real surface (the dummy driver is enough) rather than
+mocking pygame, because "did it draw at all, and did it stay inside its
+panel" is the whole contract. Colors are matched loosely on purpose: the
+whole panel is composited at HUD_ALPHA, so no shipped palette color ever
+lands on a pixel exactly (solid fills - bars, icons, frames - land at the
+exact blended value, which `_on_panel` spells out).
 """
 
 from dataclasses import replace
@@ -20,69 +23,84 @@ import pytest
 import pygame
 
 from superasteroids.constants import (
-    CYAN,
     FUEL_BAR_FG,
+    GRAY,
     HUD_ACTIVE_WEAPON_BORDER_COLOR,
     HUD_ALPHA,
     HUD_BORDER_WIDTH,
     HUD_CHARGE_BAR_BG,
     HUD_CHARGE_BAR_HEIGHT,
+    HUD_FONT_SIZE,
     HUD_LINE_SPACING,
     HUD_MARGIN,
     HUD_MIN_FONT_SIZE,
     HUD_TEXT_PADDING,
-    HUD_WEAPON_POWER_WIDTH,
-    HUD_WEAPON_ROW_SPACING,
+    HUD_UNEARNED_ICON_COLOR,
+    HUD_WEAPON_ICON_GAP,
+    HUD_WEAPON_ICON_MAX_SIZE,
+    HUD_WEAPON_ICON_ROW_HEIGHT,
     HUD_WIDTH,
     MIN_WINDOW_HEIGHT,
     MIN_WINDOW_WIDTH,
+    POWERUP_COLORS,
+    POWERUP_LETTERS,
     RED,
     WHITE,
 )
+from superasteroids.font_manager import get_font
 from superasteroids.hud import (
-    WEAPON_ROW_BAR_WIDTH,
-    WEAPON_ROW_BAR_X,
-    WEAPON_ROW_POWER_X,
+    CurrentWeaponStatus,
     HudData,
-    WeaponSlotStatus,
+    WeaponIconStatus,
     _format_game_time,
+    _stat_lines,
+    charge_bar_rect,
     draw_game_hud,
     hud_panel_height,
+    weapon_icon_layout,
 )
 from superasteroids.weapons import WEAPON_TYPES, weapon_class
 
 
-def _slot(name, equipped=True, is_active=False, power_level=1,
-          label_color=None, charge_fraction=None):
-    """One weapon row, defaulted to "earned, level 1, charge bar per its type"
-    so every test spells out only the part it is about."""
-    charged = weapon_class(name).CHARGED
-    return WeaponSlotStatus(
+def _icon(name, acquired=True, is_active=False):
+    """One icon of the row, defaulted to "acquired, not in hand" so every
+    test spells out only the part it is about."""
+    return WeaponIconStatus(
         hotkey=WEAPON_TYPES.index(name) + 1,
         name=name,
-        equipped=equipped,
-        is_active=is_active,
-        power_level=power_level if equipped else None,
+        letter=POWERUP_LETTERS[name],
+        color=POWERUP_COLORS[name],
+        acquired=acquired,
+        is_active=is_active)
+
+
+def _icon_row(active="Laser", unacquired=()):
+    """The whole arsenal as icons, with the usual suspects overridden."""
+    return tuple(_icon(name,
+                       acquired=name not in unacquired,
+                       is_active=name == active)
+                 for name in WEAPON_TYPES)
+
+
+def _weapon(name="Laser", power_level=2, charge_fraction=0.5,
+            label_color=None):
+    """The weapon-in-hand status, defaulted to the laser at half charge (the
+    mid-game frame every test starts from)."""
+    weapon_class(name)  # a name the catalogue does not know should fail HERE
+    return CurrentWeaponStatus(
+        hotkey=WEAPON_TYPES.index(name) + 1,
+        name=name,
+        power_level=power_level,
         label_color=(label_color if label_color is not None
-                     else weapon_class(name).LABEL_COLOR if equipped else None),
-        charged=charged,
-        charge_fraction=charge_fraction if equipped else None,
-    )
-
-
-def _rows(**changes):
-    """The six rows of a partly-earned arsenal, with per-weapon overrides:
-    ``_rows(Shield=dict(equipped=False))``."""
-    rows = [_slot(name) for name in WEAPON_TYPES]
-    for name, changes_for_name in changes.items():
-        rows = [replace(row, **changes_for_name) if row.name == name else row
-                for row in rows]
-    return tuple(rows)
+                     else weapon_class(name).LABEL_COLOR),
+        charged=weapon_class(name).CHARGED,
+        charge_fraction=(charge_fraction
+                         if weapon_class(name).CHARGED else None))
 
 
 def _data(**overrides):
     """A plausible HUD frame: a mid-game run with every weapon earned, the
-    laser drawn at half charge, and half a tank of fuel."""
+    laser in hand at half charge, and half a tank of fuel."""
     values = dict(
         level=3,
         shots_fired=42,
@@ -91,17 +109,22 @@ def _data(**overrides):
         nickname="Sharpshooter",
         sound_on=True,
         game_time_seconds=95,
-        weapon_slots=_rows(Cannon=dict(charge_fraction=None),
-                           Laser=dict(is_active=True, power_level=2,
-                                      charge_fraction=0.5),
-                           Shield=dict(power_level=3, charge_fraction=1.0),
-                           **{"Shrapnel mines": dict(charge_fraction=None),
-                              "Gravity wells": dict(charge_fraction=None),
-                              "Homing missiles": dict(charge_fraction=None)}),
+        current_weapon=_weapon(),
+        weapon_icons=_icon_row(),
         fuel_fraction=0.5,
     )
     values.update(overrides)
     return HudData(**values)
+
+
+def _icons_only(count):
+    """A frame whose arsenal has ``count`` synthetic weapon types - the
+    shape a future weapon makes, without waiting for nine real ones."""
+    return _data(weapon_icons=tuple(
+        WeaponIconStatus(hotkey=index + 1, name=f"Weapon {index + 1}",
+                         letter="W", color=RED, acquired=True,
+                         is_active=index == 0)
+        for index in range(count)))
 
 
 def _screen(data, size=(HUD_WIDTH + 2 * HUD_MARGIN, 0)):
@@ -118,21 +141,17 @@ def _painted_pixels(surface):
                if surface.get_at((x, y))[:3] != (0, 0, 0))
 
 
-def _pixels_matching(surface, predicate):
-    """(x, y) of every pixel in the panel's column the predicate accepts."""
-    left = surface.get_width() - HUD_MARGIN - HUD_WIDTH
-    return {(x, y)
-            for y in range(surface.get_height())
-            for x in range(left, left + HUD_WIDTH)
-            if predicate(surface.get_at((x, y)))}
-
-
 def _on_panel(color):
     """What ``color`` actually lands on the screen as.
 
     The whole panel is composited at HUD_ALPHA over the (black) play field, so
     NO palette color ever appears at full strength - a HUD test that looks for
     WHITE looks for gray and concludes the HUD is broken.
+
+    Compare with ``_near`` rather than ``==`` unless every channel lands on an
+    exact multiple (WHITE and RED do; LIGHT_BLUE does not - SDL's blend
+    dithers ±1 per pixel, which is exactly the kind of surprise a per-pixel
+    equality assertion collects).
     """
     return tuple(round(channel * HUD_ALPHA / 255) for channel in color)
 
@@ -146,16 +165,11 @@ def _near(color, tolerance=60):
     return matches
 
 
-def _row_top(data, index):
-    """The screen y of the top of weapon row ``index``.
-
-    Derived from the bottom rather than the top: the weapon table is the block
-    of rows directly above the always-last fuel line, and ``hud_panel_height``
-    is public, so this does not have to know how many stat lines there are.
-    """
-    table_bottom = (HUD_MARGIN + hud_panel_height(data)
-                    - HUD_TEXT_PADDING - HUD_LINE_SPACING)
-    return table_bottom - (len(data.weapon_slots) - index) * HUD_WEAPON_ROW_SPACING
+def _panel_point(data, point):
+    """A point in panel coordinates (what ``weapon_icon_layout`` and
+    ``charge_bar_rect`` answer in) as screen coordinates."""
+    x, y = point
+    return (int(x) + _panel_left(), int(y) + HUD_MARGIN)
 
 
 def _panel_left(surface=None):
@@ -165,17 +179,26 @@ def _panel_left(surface=None):
     return width - HUD_MARGIN - HUD_WIDTH
 
 
-def _bar_sample(data, index):
-    """A point in the middle of where row ``index``'s charge bar lives (on a
-    surface built by ``_screen``, which is the only size these samples solve
-    for)."""
-    return (_panel_left() + WEAPON_ROW_BAR_X + WEAPON_ROW_BAR_WIDTH // 2,
-            _row_top(data, index) + HUD_WEAPON_ROW_SPACING // 2)
+def _icons_top(data):
+    """The panel-relative y of the icon row's top. Derived from the bottom:
+    the weapon block ends the panel and the icon row is the block's last
+    row, so this does not have to know how many stat or fuel lines sit
+    above it."""
+    return (hud_panel_height(data) - HUD_TEXT_PADDING
+            - HUD_WEAPON_ICON_ROW_HEIGHT)
+
+
+def _charge_fill_sample(data):
+    """A point in the middle of the charge bar (on a surface built by
+    ``_screen``, which is the only size these samples solve for)."""
+    bar = charge_bar_rect(data)
+    return _panel_point(data, (bar.centerx, bar.centery))
 
 
 def _brightness(screen):
-    """Total channel value over the panel. A drained trough and a filled bar both
-    paint PIXELS, so pixel counts cannot tell a meter apart - brightness can."""
+    """Total channel value over the panel. A drained trough and a filled bar
+    both paint PIXELS, so pixel counts cannot tell a meter apart -
+    brightness can."""
     return sum(sum(screen.get_at((x, y))[:3])
                for x in range(screen.get_width())
                for y in range(screen.get_height()))
@@ -210,9 +233,9 @@ class TestPanelPlacement:
 
     def test_a_window_too_short_for_the_panel_should_hide_it_too(self):
         # GIVEN a window one pixel shorter than the panel needs, THEN again
-        # nothing is painted. The panel's height comes from the weapon-row count
-        # (issue #2), so this measures the panel the data asks for rather than
-        # trusting a constant:
+        # nothing is painted. The panel's height comes from its fixed row
+        # inventory (issue #6), so this measures the panel the data asks for
+        # rather than trusting a constant:
         data = _data()
         short = hud_panel_height(data) + 2 * HUD_MARGIN - 1
         screen = pygame.Surface((HUD_WIDTH + 2 * HUD_MARGIN, short))
@@ -232,26 +255,15 @@ class TestPanelPlacement:
 
     def test_the_panel_should_still_fit_the_smallest_window_the_game_allows(
             self):
-        # GIVEN the smallest window the app accepts, THEN the weapon table still
-        # fits. This is the regression test for "six weapon rows made the panel
-        # too tall to ever be shown at all" - the weapon rows are deliberately
-        # tighter than the stat lines so the arsenal survives MIN_WINDOW_HEIGHT:
+        # GIVEN the smallest window the app accepts, THEN the weapon block
+        # still fits. This is the regression test for "the weapon rows grew
+        # the panel too tall to ever be shown at all" - which is the exact
+        # crowding issue #6 set out to end:
         data = _data()
         screen = pygame.Surface((MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT))
         draw_game_hud(screen, data)
         assert _painted_pixels(screen) > 0
         assert hud_panel_height(data) + 2 * HUD_MARGIN <= MIN_WINDOW_HEIGHT
-
-    def test_the_panel_height_should_grow_by_one_row_per_weapon_slot(self):
-        # GIVEN one extra weapon row, THEN the panel is exactly one row taller:
-        # height is derived from the arsenal, so a seventh weapon grows the panel
-        # (and the "too small" rule above measures the same number) instead of
-        # pushing the fuel line out of the bottom:
-        data = _data()
-        one_more = _data(weapon_slots=data.weapon_slots + (_slot(
-            WEAPON_TYPES[-1], power_level=1),))
-        assert (hud_panel_height(one_more) - hud_panel_height(data)
-                == HUD_WEAPON_ROW_SPACING)
 
     def test_the_panel_should_be_translucent_not_opaque(self, surface):
         # GIVEN a bright background behind the panel, THEN the pixels the HUD
@@ -268,208 +280,264 @@ class TestPanelPlacement:
         right = background.get_width() - HUD_MARGIN
         pixel = background.get_at(
             (right - 1, HUD_MARGIN + hud_panel_height(data) // 2))[:3]
-        assert pixel != CYAN
+        assert pixel != (0, 255, 255)
         assert pixel != (255, 255, 255)
         assert sum(pixel) < 3 * 255
         assert HUD_ALPHA == 153
 
 
-class TestWeaponTable:
-    def test_every_weapon_slot_should_get_a_row_whether_earned_or_not(self):
+class TestWeaponBlock:
+    def test_the_block_should_keep_the_same_height_whatever_the_arsenal_holds(
+            self):
         # GIVEN one frame with the whole arsenal earned and one with nothing but
-        # the starting cannon, THEN both panels are the SAME height: rows are
-        # never added or removed, so a pickup cannot make the fuel line (or
-        # anything else) jump down the screen (issue #2's "show everything"):
+        # the starting cannon, THEN both panels are the SAME height: rows and
+        # icons are never added or removed, so a pickup cannot make the fuel
+        # line (or anything else) jump down the screen:
         earned = _data()
-        unearned = _data(weapon_slots=_rows(
-            **{name: dict(equipped=False, power_level=None,
-                          label_color=None, charge_fraction=None)
-               for name in WEAPON_TYPES if name != "Cannon"}))
+        unearned = _data(weapon_icons=_icon_row(
+            active="Cannon",
+            unacquired=[name for name in WEAPON_TYPES if name != "Cannon"]))
         assert hud_panel_height(earned) == hud_panel_height(unearned)
         full = _screen(unearned)
         draw_game_hud(full, unearned)
-        assert _painted_pixels(full) > 0, "grayed-out rows drew nothing"
+        assert _painted_pixels(full) > 0, "grayed-out icons drew nothing"
 
-    def test_the_active_weapon_row_should_be_framed_and_the_others_not(self):
-        # GIVEN the laser in hand versus the shield in hand, THEN the panel gains
-        # white frame pixels EITHER way (one row is always framed) and the frame
-        # is in a different place - i.e. the highlight really marks exactly one
-        # row and moves with the weapon in hand (issue #2's proposal):
-        rows = _rows(Laser=dict(is_active=True, charge_fraction=0.5),
-                     Shield=dict(charge_fraction=1.0))
-        laser_in_hand = _data(weapon_slots=rows)
-        shield_in_hand = _data(weapon_slots=_rows(
-            Laser=dict(is_active=False, charge_fraction=0.5),
-            Shield=dict(is_active=True, charge_fraction=1.0)))
+    def test_the_panel_should_not_remeasure_itself_as_weapons_are_added(
+            self):
+        # GIVEN arsenals of three, seven and nine weapon types, THEN the panel
+        # is the SAME height for all of them (issue #6's whole point: a new
+        # weapon shrinks the icons, it does not grow the panel - replacing
+        # issue #2's "one row taller per slot" rule):
+        heights = {count: hud_panel_height(_icons_only(count))
+                   for count in (3, len(WEAPON_TYPES), 9)}
+        assert len(set(heights.values())) == 1, heights
+
+    def test_the_icon_row_should_paint_every_type_acquired_or_not(self):
+        # GIVEN an arsenal where only the Cannon and the Laser were earned,
+        # THEN every weapon type has an icon painted in its slot: acquired
+        # icons in the weapon's own colour, unacquired ones in the panel's
+        # gray. The player counts icons to learn how many types exist (issue
+        # #6's proposal), so an unearned type must never go missing:
+        data = _data(weapon_icons=_icon_row(
+            active="Laser",
+            unacquired=[name for name in WEAPON_TYPES
+                        if name not in ("Cannon", "Laser")]))
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        diameter, centres = weapon_icon_layout(data)
+        radius = diameter // 2
+        for icon, centre in zip(data.weapon_icons, centres):
+            sample = _panel_point(data, (centre[0],
+                                         centre[1] + radius - 3))
+            painted = screen.get_at(sample)[:3]
+            # tolerance 2: enough for the blend's ±1 dither, far too tight to
+            # confuse a weapon's colour with the unearned gray:
+            expected = icon.color if icon.acquired else GRAY
+            assert _near(expected, tolerance=2)(painted), (
+                icon.name, painted, _on_panel(expected))
+        assert HUD_UNEARNED_ICON_COLOR == GRAY
+
+    def test_every_icon_should_carry_a_white_letter(self):
+        # GIVEN the full icon row, THEN every icon's disc holds WHITE ink
+        # (tight tolerance: the point is to tell a letter apart from a light
+        # icon fill). The letters are what tell two gray "not yet" icons
+        # apart, exactly as they tell two drifting powerups apart:
+        data = _data()
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        diameter, centres = weapon_icon_layout(data)
+        lettered = _near(WHITE, tolerance=30)
+        for icon, (cx, cy) in zip(data.weapon_icons, centres):
+            inside = {(x, y)
+                      for y in range(int(HUD_MARGIN + cy - diameter // 2),
+                                     int(HUD_MARGIN + cy + diameter // 2) + 1)
+                      for x in range(int(_panel_left() + cx - diameter // 2),
+                                     int(_panel_left() + cx
+                                         + diameter // 2) + 1)
+                      if lettered(screen.get_at((x, y)))}
+            assert inside, f"{icon.name}'s icon has no letter"
+
+    def test_the_active_icon_should_wear_the_frame_and_the_others_should_not(
+            self):
+        # GIVEN the laser in hand versus the shield in hand, THEN the white
+        # frame sits just outside the ACTIVE icon's circle and nowhere near
+        # any other icon - and it moves with the weapon in hand. The frame is
+        # the "which one am I holding" indicator (issue #6); the colour is
+        # the documented override of the issue's "light gray" (see
+        # docs/hud_redesign.md):
+        assert HUD_ACTIVE_WEAPON_BORDER_COLOR == WHITE
+        laser_in_hand = _data()
+        shield_in_hand = _data(
+            current_weapon=_weapon("Shield", power_level=3,
+                                   charge_fraction=1.0),
+            weapon_icons=_icon_row(active="Shield"))
         first, second = _screen(laser_in_hand), _screen(shield_in_hand)
         draw_game_hud(first, laser_in_hand)
         draw_game_hud(second, shield_in_hand)
 
-        def frame_rows(data, screen):
-            """The y values inside the weapon table painted in the frame color.
-            (The stat lines above the table are white text too, so the search is
-            cut off at the top of the table.)"""
-            matches = _near(HUD_ACTIVE_WEAPON_BORDER_COLOR, tolerance=12)
-            left = screen.get_width() - HUD_MARGIN - HUD_WIDTH
-            # The frame is drawn a couple of px outside the row itself, so the
-            # search box starts a little above row 0 (and stops above the fuel
-            # line, whose white label is the same color):
-            table_top = _row_top(data, 0) - 4
-            table_bottom = (_row_top(data, len(data.weapon_slots) - 1)
-                            + HUD_WEAPON_ROW_SPACING)
-            return {y
-                    for y in range(table_top, table_bottom)
-                    for x in range(left, left + HUD_WIDTH)
-                    if matches(screen.get_at((x, y)))}
+        def framed(data, screen):
+            """The icons whose frame sample point (one pixel past the circle
+            on the right, inside the icon gap) is frame-white."""
+            _diameter, centres = weapon_icon_layout(data)
+            radius = _diameter // 2
+            return {icon.name
+                    for icon, (cx, cy) in zip(data.weapon_icons, centres)
+                    if screen.get_at(_panel_point(
+                        data, (cx + radius + 1, cy)))[:3]
+                    == _on_panel(HUD_ACTIVE_WEAPON_BORDER_COLOR)}
 
-        first_rows = frame_rows(laser_in_hand, first)
-        second_rows = frame_rows(shield_in_hand, second)
-        # A row-high frame (its top and bottom edges), one per frame, that moved
-        # when the weapon in hand moved:
-        assert max(first_rows) - min(first_rows) <= HUD_WEAPON_ROW_SPACING, \
-            "the frame is taller than one row"
-        assert max(second_rows) - min(second_rows) <= HUD_WEAPON_ROW_SPACING
-        assert first_rows and second_rows, "no frame painted"
-        assert first_rows != second_rows, "the frame did not move"
-        assert HUD_ACTIVE_WEAPON_BORDER_COLOR == WHITE
-        # And only ONE row is framed: the laser's row in the first frame...
-        laser_row = WEAPON_TYPES.index("Laser")
-        assert min(first_rows) in range(_row_top(laser_in_hand, laser_row) - 4,
-                                        _row_top(laser_in_hand, laser_row) + 4)
+        assert framed(laser_in_hand, first) == {"Laser"}
+        assert framed(shield_in_hand, second) == {"Shield"}
 
-    def test_only_the_charged_weapon_rows_should_get_a_bar(self):
-        # GIVEN every weapon earned, THEN there is something painted in the bar
-        # column of every CHARGED row (the laser and the shield - spec) and
-        # NOTHING in that column of the other four. Sampling the column per row
-        # is how "four rows have no bar at all" gets told apart from "four rows
-        # have empty bars":
-        data = _data()
-        screen = _screen(data)
-        draw_game_hud(screen, data)
-        charged = [index for index, row in enumerate(data.weapon_slots)
-                   if row.charged]
-        uncharged = [index for index, row in enumerate(data.weapon_slots)
-                     if not row.charged]
-        assert [WEAPON_TYPES[index] for index in charged] == [
-            "Laser", "Shield"]  # spelled out: a silent deletion fails here
-        for index in charged:
-            assert screen.get_at(_bar_sample(data, index))[:3] != (0, 0, 0), \
-                f"{WEAPON_TYPES[index]} has no charge bar"
-        for index in uncharged:
-            assert screen.get_at(_bar_sample(data, index))[:3] == (0, 0, 0), \
-                f"{WEAPON_TYPES[index]} grew a charge bar out of nowhere"
+    def test_the_icons_should_fill_the_row_without_escaping_the_panel(
+            self):
+        # GIVEN arsenals of three, seven and nine types, THEN the layout:
+        # shrinks the diameter as the count grows (never below the minimum
+        # font a letter needs), keeps at least the minimum gap, and keeps
+        # every disc inside the panel's content box. Nine icons is the
+        # worst case by construction - hotkeys.py claims digits 1-9 only:
+        available = HUD_WIDTH - 2 * HUD_TEXT_PADDING
+        diameter_nine = None
+        for count in (3, len(WEAPON_TYPES), 9):
+            data = _icons_only(count)
+            screen = _screen(data)
+            draw_game_hud(screen, data)
+            diameter, centres = weapon_icon_layout(data)
+            radius = diameter // 2
+            gap_used = (centres[1][0] - centres[0][0] - diameter
+                        if count > 1 else 0)
+            assert gap_used >= HUD_WEAPON_ICON_GAP, count
+            assert centres[0][0] - radius >= HUD_TEXT_PADDING, count
+            assert centres[-1][0] + radius <= HUD_WIDTH - HUD_TEXT_PADDING
+            assert diameter <= HUD_WEAPON_ICON_MAX_SIZE, count
+            # and the drawing agrees with the layout it is given:
+            sample = _panel_point(data, (centres[0][0],
+                                         centres[0][1] + radius - 3))
+            assert screen.get_at(sample)[:3] == _on_panel(RED), count
+            if count == 9:
+                assert diameter == min(HUD_WEAPON_ICON_MAX_SIZE,
+                                       (available - 10 * HUD_WEAPON_ICON_GAP)
+                                       // 9)
+                assert diameter >= HUD_MIN_FONT_SIZE
+                diameter_nine = diameter
+            if count == 3:
+                assert diameter == HUD_WEAPON_ICON_MAX_SIZE
+        assert diameter_nine < HUD_WEAPON_ICON_MAX_SIZE
 
-    def test_an_unearned_charged_row_should_still_reserve_its_bar(self):
-        # GIVEN an arsenal where only the starting cannon is earned, THEN the
-        # laser and shield rows still paint their (empty) troughs: the rows are
-        # permanent, so a first pickup cannot make the table reshuffle:
-        data = _data(weapon_slots=_rows(
-            **{name: dict(equipped=False, power_level=None, label_color=None,
-                          charge_fraction=None)
-               for name in WEAPON_TYPES if name != "Cannon"}))
-        screen = _screen(data)
-        draw_game_hud(screen, data)
-        for index, row in enumerate(data.weapon_slots):
-            sample = screen.get_at(_bar_sample(data, index))[:3]
-            if row.charged:
-                assert sample == _on_panel(HUD_CHARGE_BAR_BG), \
-                    f"{row.name} lost its trough"
-            else:
-                assert sample == (0, 0, 0)
+    def test_the_charge_row_should_paint_only_for_a_charged_weapon_in_hand(
+            self):
+        # GIVEN the laser (charged) in hand versus the cannon (not), THEN the
+        # charge row holds a trough for the laser and NOTHING for the cannon,
+        # while the icon row does not move between the two - the row is
+        # RESERVED, which is what "blank if not applicable" means and what
+        # keeps the fuel line from jumping:
+        charged = _data()
+        uncharged = _data(current_weapon=_weapon("Cannon", power_level=1,
+                                                 charge_fraction=None))
+        assert charge_bar_rect(charged).height == HUD_CHARGE_BAR_HEIGHT
+        charged_screen = _screen(charged)
+        draw_game_hud(charged_screen, charged)
+        trough = _panel_point(charged, charge_bar_rect(charged).center)
+        assert charged_screen.get_at(trough)[:3] != (0, 0, 0)
 
-    def test_a_full_meter_should_paint_the_row_in_the_weapons_own_color(self):
-        # GIVEN a fully charged shield row, THEN the middle of its bar is the
-        # shield's red, and with the meter drained the same point is the trough's
-        # dark gray. The fill colour comes from the weapon, so the HUD and the
-        # powerup icon can never disagree about which row is which:
-        full = _data(weapon_slots=_rows(Shield=dict(charge_fraction=1.0)))
-        empty = _data(weapon_slots=_rows(Shield=dict(charge_fraction=0.0)))
+        uncharged_screen = _screen(uncharged)
+        draw_game_hud(uncharged_screen, uncharged)
+        charge_top = _icons_top(uncharged) - HUD_LINE_SPACING
+        # The search box is the row's INTERIOR: the panel's own cyan border
+        # runs down every row at both ends, and it is not the charge row.
+        painted = {(x, y)
+                   for y in range(HUD_MARGIN + charge_top,
+                                  HUD_MARGIN + _icons_top(uncharged))
+                   for x in range(_panel_left() + HUD_BORDER_WIDTH,
+                                  _panel_left() + HUD_WIDTH
+                                  - HUD_BORDER_WIDTH)
+                   if uncharged_screen.get_at((x, y))[:3] != (0, 0, 0)}
+        assert not painted, "an uncharged weapon painted the charge row"
+        assert (weapon_icon_layout(charged)[1]
+                == weapon_icon_layout(uncharged)[1]), "the icons jumped"
+
+    def test_the_charge_fill_should_be_the_weapons_colour_over_the_trough(
+            self):
+        # GIVEN a fully charged laser in hand versus a drained one, THEN the
+        # bar's centre is the laser's own light blue at full and the trough's
+        # dark gray at empty. The fill colour comes from the weapon, so the
+        # HUD and the powerup icon can never disagree about which weapon is
+        # which:
+        full = _data(current_weapon=_weapon(charge_fraction=1.0))
+        empty = _data(current_weapon=_weapon(charge_fraction=0.0))
         full_screen, empty_screen = _screen(full), _screen(empty)
         draw_game_hud(full_screen, full)
         draw_game_hud(empty_screen, empty)
-        shield_index = WEAPON_TYPES.index("Shield")
-        point = _bar_sample(full, shield_index)
-        assert full_screen.get_at(point)[:3] == _on_panel(RED)
-        assert empty_screen.get_at(point)[:3] == _on_panel(HUD_CHARGE_BAR_BG)
+        point = _charge_fill_sample(full)
+        assert _near(full.current_weapon.label_color,
+                     tolerance=2)(full_screen.get_at(point)[:3]), \
+            "the fill is not the weapon's own colour"
+        assert _near(HUD_CHARGE_BAR_BG,
+                     tolerance=2)(empty_screen.get_at(point)[:3]), \
+            "the drained bar is not the trough"
 
-    def test_a_charge_fill_should_appear_only_while_a_meter_has_charge(self):
-        # GIVEN the same table with full meters and with drained ones, THEN the
-        # full one paints strictly more pixels: the troughs are identical and the
-        # FILLS are the difference (a charge bar that drew itself full no matter
-        # what would paint the same pixels both times):
-        full = _data(weapon_slots=_rows(Laser=dict(charge_fraction=1.0),
-                                        Shield=dict(charge_fraction=1.0),
-                                        Cannon=dict(power_level=5),
-                                        **{"Shrapnel mines": dict(power_level=5),
-                                           "Gravity wells": dict(power_level=5),
-                                           "Homing missiles": dict(
-                                               power_level=5)}))
-        empty = _data(weapon_slots=_rows(Laser=dict(charge_fraction=0.0),
-                                         Shield=dict(charge_fraction=0.0),
-                                         Cannon=dict(power_level=5),
-                                         **{"Shrapnel mines": dict(
-                                             power_level=5),
-                                            "Gravity wells": dict(
-                                                power_level=5),
-                                            "Homing missiles": dict(
-                                                power_level=5)}))
+    def test_a_full_meter_should_paint_more_ink_than_a_drained_one(self):
+        # GIVEN the same panel with a full meter and a drained one, THEN the
+        # full one paints strictly brighter: the troughs are identical and
+        # the FILLS are the difference (a charge bar that drew itself full no
+        # matter what would paint the same pixels both times):
+        full = _data(current_weapon=_weapon(charge_fraction=1.0))
+        empty = _data(current_weapon=_weapon(charge_fraction=0.0))
         full_screen, empty_screen = _screen(full), _screen(empty)
         draw_game_hud(full_screen, full)
         draw_game_hud(empty_screen, empty)
         assert _brightness(full_screen) > _brightness(empty_screen)
 
-    def test_only_earned_rows_should_show_a_power_level(self):
-        # GIVEN three weapons earned and three never touched, THEN the power
-        # column has ink in it for the earned rows and is empty for the rest:
-        # a grayed-out row says "nothing yet", not "level 1 that you lost".
-        data = _data(weapon_slots=_rows(
-            **{name: dict(equipped=False, power_level=None, label_color=None,
-                          charge_fraction=None)
-               for name in WEAPON_TYPES
-               if name not in ("Cannon", "Laser", "Shield")}))
-        screen = _screen(data)
-        draw_game_hud(screen, data)
-        for index, row in enumerate(data.weapon_slots):
-            column = [
-                screen.get_at((x, y))[:3]
-                for y in range(_row_top(data, index),
-                               _row_top(data, index) + HUD_WEAPON_ROW_SPACING)
-                for x in range(_panel_left(screen) + WEAPON_ROW_POWER_X,
-                               _panel_left(screen) + WEAPON_ROW_POWER_X
-                               + HUD_WEAPON_POWER_WIDTH)]
-            painted = any(pixel != (0, 0, 0) for pixel in column)
-            assert painted == row.equipped, row.name
-
-    def test_an_empty_charge_bar_should_still_paint_its_trough(self):
-        # GIVEN an earned laser and shield with completely drained meters, THEN
-        # both troughs are still painted: a bar that vanished at zero would take
-        # away the one clue about why the beam will not fire:
-        data = _data(weapon_slots=_rows(Laser=dict(charge_fraction=0.0),
-                                        Shield=dict(charge_fraction=0.0)))
-        screen = _screen(data)
-        draw_game_hud(screen, data)
-        trough = _on_panel(HUD_CHARGE_BAR_BG)
-        for name in ("Laser", "Shield"):
-            assert screen.get_at(_bar_sample(data, WEAPON_TYPES.index(name)))[
-                :3] == trough, f"{name}'s drained bar vanished"
-
     def test_a_charge_fraction_outside_zero_to_one_should_be_clamped(self):
-        # GIVEN a nonsense charge of 5.0, THEN its row paints exactly like a full
-        # bar instead of overrunning the panel. A weapon's meter cannot actually
-        # exceed its max, but the HUD is the last place that would notice:
-        sane = _data(weapon_slots=_rows(Laser=dict(charge_fraction=1.0)))
-        crazy = _data(weapon_slots=_rows(Laser=dict(charge_fraction=5.0)))
+        # GIVEN a nonsense charge of 5.0, THEN the panel paints exactly like a
+        # full bar instead of overrunning itself. A weapon's meter cannot
+        # actually exceed its max, but the HUD is the last place that would
+        # notice:
+        sane = _data(current_weapon=_weapon(charge_fraction=1.0))
+        crazy = _data(current_weapon=_weapon(charge_fraction=5.0))
         sane_screen, crazy_screen = _screen(sane), _screen(crazy)
         draw_game_hud(sane_screen, sane)
         draw_game_hud(crazy_screen, crazy)
         assert _painted_pixels(crazy_screen) == _painted_pixels(sane_screen)
 
+    def test_the_charge_bar_should_span_the_panels_inner_width(self):
+        # GIVEN the charge bar's box, THEN it runs the panel's whole content
+        # width: the per-slot table's label and power columns died with
+        # issue #6, and the bar was the first thing to inherit the space:
+        bar = charge_bar_rect(_data())
+        assert bar.x == HUD_TEXT_PADDING
+        assert bar.width == HUD_WIDTH - 2 * HUD_TEXT_PADDING
+
+    def test_the_weapon_in_hand_should_print_at_the_readable_font_size(
+            self):
+        # GIVEN "2 Laser: L2" as the weapon line, THEN the ink painted in its
+        # row is WIDER than the same text rendered at issue #2's shrunken
+        # table font, and no wider than the panel's stat font. Issue #6's
+        # complaint was "too small to read"; this is the pin that says the
+        # line came back at a readable size:
+        data = _data()
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        text = "2 Laser: L2"
+        charge_top = _icons_top(data) - HUD_LINE_SPACING
+        weapon_top = charge_top - HUD_LINE_SPACING
+        # Interior columns only: the panel's cyan border paints every row.
+        columns = [x for x in range(_panel_left() + HUD_BORDER_WIDTH,
+                                    _panel_left() + HUD_WIDTH
+                                    - HUD_BORDER_WIDTH)
+                   if any(screen.get_at((x, y))[:3] != (0, 0, 0)
+                          for y in range(HUD_MARGIN + weapon_top,
+                                         HUD_MARGIN + charge_top))]
+        assert columns, "the weapon line painted nothing"
+        ink_width = max(columns) - min(columns) + 1
+        small = get_font(HUD_FONT_SIZE - 4).size(text)[0]
+        large = get_font(HUD_FONT_SIZE).size(text)[0]
+        assert small < ink_width <= large, (ink_width, small, large)
+
     def test_nothing_should_escape_the_panel(self):
         # GIVEN the full arsenal, THEN every painted pixel is inside the panel's
-        # own box. The weapon table is the widest thing the HUD draws (a name
-        # like "6 Homing missiles" beside a charge bar), so this is where column
-        # widths that do not add up would show up - the long names are exactly
-        # why the label column shrinks its FONT rather than the bar:
+        # own box. The icon row is the widest thing the HUD draws, so this is
+        # where layout arithmetic that does not add up would show up:
         data = _data()
         screen = pygame.Surface((HUD_WIDTH + 2 * HUD_MARGIN,
                                  hud_panel_height(data) + 2 * HUD_MARGIN))
@@ -488,29 +556,42 @@ class TestWeaponTable:
 
 
 class TestLines:
-    def test_the_fuel_bar_should_be_the_last_line(self):
-        # GIVEN a full tank, THEN the fuel green appears in the LAST line slot
-        # of the panel and nowhere above it (spec: "Fuel:" is always the last
-        # line of the HUD, and since issue #2 it sits below the weapon table):
+    def test_the_fuel_line_should_sit_between_the_stats_and_the_weapon_block(
+            self):
+        # GIVEN a full tank, THEN the fuel bar fills the line slot BETWEEN the
+        # stat lines and the "Weapons" header, and no bar-wide row of fuel
+        # green appears anywhere below it. The spec ("The fuel line is always
+        # the last line in the HUD") predates the icon row: a fuel bar
+        # TRAILING the arsenal reads as part of the weapon display, so the
+        # weapon block ends the panel now (recorded in docs/hud_redesign.md).
+        # The Tesla icon is fuel-green too, which is why "the bar did not
+        # drift down" is judged by row WIDTH, not by colour presence:
         data = _data(fuel_fraction=1.0)
         screen = _screen(data)
         draw_game_hud(screen, data)
-
-        def greenish(pixel):
-            return pixel[1] > 100 and 2 * pixel[0] < pixel[1] \
-                and 2 * pixel[2] < pixel[1]
-
-        pixels = _pixels_matching(screen, greenish)
-        assert pixels, "no fuel bar painted at all"
-        panel_bottom = HUD_MARGIN + hud_panel_height(data)
-        last_line_top = panel_bottom - HUD_TEXT_PADDING - HUD_LINE_SPACING
-        in_last_line = {y for _x, y in pixels if y > last_line_top}
-        # The bar itself (all of its rows) lives in the panel's LAST line slot,
-        # and nothing green does anything below it:
-        assert in_last_line, "the fuel bar is not in the last line slot"
-        assert len(in_last_line) >= HUD_CHARGE_BAR_HEIGHT - 2
-        assert max(y for _x, y in pixels) <= panel_bottom - HUD_TEXT_PADDING
         assert FUEL_BAR_FG == (0, 255, 0)
+        fuel_green = _on_panel(FUEL_BAR_FG)  # an exact blend (0, 153, 0)
+
+        fuel_top = (HUD_MARGIN + HUD_TEXT_PADDING
+                    + len(_stat_lines(data)) * HUD_LINE_SPACING)
+        fuel_bottom = fuel_top + HUD_LINE_SPACING
+
+        def green_run(y):
+            row = [x for x in range(_panel_left(), _panel_left() + HUD_WIDTH)
+                   if screen.get_at((x, y))[:3] == fuel_green]
+            return max(row) - min(row) + 1 if row else 0
+
+        bar_rows = [y for y in range(fuel_top, fuel_bottom)
+                    if green_run(y) > 0]
+        assert bar_rows, "no fuel bar in its line slot"
+        assert len(bar_rows) >= HUD_CHARGE_BAR_HEIGHT - 2
+        assert max(green_run(y) for y in bar_rows) > 100, "not bar-sized"
+        # Below the slot only the icon row may wear this green - and an icon
+        # is disc-wide (<= its diameter), never bar-wide:
+        panel_bottom = HUD_MARGIN + hud_panel_height(data)
+        for y in range(fuel_bottom, panel_bottom):
+            assert green_run(y) <= HUD_WEAPON_ICON_MAX_SIZE + 2, (
+                f"a bar-wide fuel row leaked to y={y}")
 
     def test_an_empty_tank_should_still_paint_the_bar_frame(self):
         # GIVEN fuel_fraction 0.0, THEN the fuel line still exists (its label and
@@ -570,9 +651,10 @@ class TestText:
 
     def test_an_unknown_weapon_color_should_still_be_printed(self, surface):
         # GIVEN a weapon colour the palette does not know about, THEN the HUD
-        # paints it anyway. The HUD takes its colours from the weapon object, so
-        # a new weapon cannot make the panel disappear just because nobody added
-        # it to a lookup:
-        draw_game_hud(surface, _data(weapon_slots=_rows(
-            **{"Gravity wells": dict(label_color=(255, 0, 255))})))
+        # paints it anyway. The HUD takes its colours from the weapon object,
+        # so a new weapon cannot make the panel disappear just because nobody
+        # added it to a lookup:
+        data = _data()
+        draw_game_hud(surface, _data(current_weapon=replace(
+            data.current_weapon, label_color=(255, 0, 255))))
         assert _painted_pixels(surface) > 0

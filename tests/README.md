@@ -79,7 +79,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
 | `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
 | `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
-| `weapons/hotkeys.py` (slot hotkeys)          | `test_weapon_hotkeys.py` |
+| `weapons/hotkeys.py` (slot hotkeys, TAB cycle key) | `test_weapon_hotkeys.py` |
 | `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_craft_fate` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, called on `state._field` |
@@ -276,16 +276,17 @@ number, read `constants/`, never `docs/`.
     key-holding state). See `docs/weapon_switching.md`. Pinned in
     `test_weapon_arsenal.py` (the model) and the switching section of
     `test_game_state_weapons.py` (hotkeys, per-frame ticks, the level sweep).
-13. **The HUD has no fixed height any more** (issue #2). The spec's panel is
-    200x220; `HUD_HEIGHT` no longer exists, because the weapon table is one row
-    per weapon type. `hud.hud_panel_height(data)` derives the height from the
-    stat lines + weapon rows + the fuel line, and the spec's "hide the HUD when
-    the window is too small" rule measures that same number. With seven
-    weapons and `HUD_WEAPON_ROW_SPACING = 14` the panel is 276 px (296 with
-    margins) against `MIN_WINDOW_HEIGHT = 300`. The six-row build sat at 294
-    with 6 px of slack, and the seventh weapon spent it: the rows tightened
-    from 16 px to 14 rather than the minimum window growing. Pinned in
-    `test_hud.py` (both the fit and the one-row-per-slot growth).
+13. **The HUD's weapon block is four fixed rows** (issue #6, replacing
+    issue #2's one-row-per-slot table). `hud.hud_panel_height(data)` still
+    derives the panel height and the spec's "hide the HUD when the window is
+    too small" rule still measures that same number - but the weapon block is
+    header / weapon-in-hand / reserved charge line / icon row, so the height
+    no longer depends on the weapon count AT ALL. The panel is 240 px (260
+    with margins) against `MIN_WINDOW_HEIGHT = 300`. `test_hud.py` pins the
+    identical height for three-, seven- and nine-weapon arsenals (the
+    successor to the old "grows by one row per slot" pin), the icon-row gap
+    and bounds, the acquired/unearned icon colours, and the white frame on
+    the icon in hand.
 14. **A saucer is not a one-hit nuisance any more** (issue #3). The spec says
     "player weapon of any type collides with UFO: UFO is destroyed"; the code
     gives a saucer `ufo_armor_for_level(level)` armor points (1 at level 1, +1
