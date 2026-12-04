@@ -59,7 +59,7 @@ from superasteroids.hud import (
     CurrentWeaponStatus,
     HudData,
     WeaponIconStatus,
-    _format_game_time,
+    format_game_time,
     _stat_lines,
     charge_bar_rect,
     draw_game_hud,
@@ -763,7 +763,7 @@ class TestText:
         # GIVEN the game clock in frames-converted seconds, THEN it prints m:ss
         # with the seconds zero-padded (the spec's HUD line). Whole seconds only
         # - the caller does the frame division:
-        assert _format_game_time(seconds) == expected
+        assert format_game_time(seconds) == expected
 
     def test_a_long_nickname_should_shrink_rather_than_escape(self, surface):
         # GIVEN a nickname long enough that the default HUD font would overflow

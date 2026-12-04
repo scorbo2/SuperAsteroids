@@ -156,7 +156,14 @@ class SuperAsteroidsApp:
         else:
             self._sound.play(SFX_SHIP_DESTROYED_ASTEROID)
         self._sound.stop_loops()
-        self._state = GameOverState(self, special_message)
+        # The outgoing mode hands over its run report BEFORE it is replaced
+        # (issue #9) - the same courtesy to_pause() asks of on_pause, and the
+        # only chance there is: the finished GameState is dropped when this
+        # returns, and to_game() builds a brand-new world. Read through the
+        # base hook, so no mode needs an isinstance check, and a mode that never
+        # ran simply reports None.
+        report = self._state.run_report()
+        self._state = GameOverState(self, special_message, report)
 
     def quit(self) -> None:
         """Stop the main loop with exit code 0 (normal termination)."""

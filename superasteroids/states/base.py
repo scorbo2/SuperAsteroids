@@ -23,6 +23,21 @@ class GameModeState(ABC):
         """Process pygame events for this mode. May trigger a mode change
         or terminate the application."""
 
+    def run_report(self):
+        """Hook the app calls when this mode is replaced by Game Over Mode.
+
+        The mirror image of ``on_pause``: the app performs the mode change,
+        and the mode being replaced hands over the one thing ONLY it can say,
+        because it is dropped the moment the transition returns. Game Mode
+        answers with a ``GameOverReport`` (issue #9); a mode with no run in
+        progress answers None, and the Game Over screen then shows the bare
+        heading, message and hints.
+
+        Deliberately untyped: the report type lives in ``states/game_over.py``,
+        which imports THIS module, and no mode should need a cycle just to
+        describe its own hook."""
+        return None
+
     def on_pause(self) -> None:
         """Hook the app calls the moment this state is frozen by
         ``to_pause()`` - whichever path froze it (ESC key or programmatic).

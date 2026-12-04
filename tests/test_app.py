@@ -16,6 +16,7 @@ import pytest
 from superasteroids import app as app_module
 from superasteroids.app import SuperAsteroidsApp
 from superasteroids.constants import (
+    FPS,
     FRIENDLY_FIRE_MESSAGE,
     GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
     MINE_FRIENDLY_FIRE_MESSAGE,
@@ -29,7 +30,7 @@ from superasteroids.sound import (
 )
 from superasteroids.states import GameOverState, GameState, PauseState, TitleScreenState
 
-from fakes import FakeSound
+from fakes import FakeSound, FakeUfo
 
 
 @pytest.fixture
@@ -150,6 +151,59 @@ class TestModeGraph:
         app.to_game_over("You flew into that on purpose.")
         assert isinstance(app.state, GameOverState)
         assert app.state.special_message == "You flew into that on purpose."
+
+    def test_the_game_over_screen_should_carry_the_dying_run_s_numbers(
+            self, app):
+        # GIVEN a run in which the craft fired twice, hit once and killed one
+        # saucer, THEN the Game Over screen holds a report describing THAT run
+        # (issue #9). The hand-off must happen before the state swap: the
+        # finished GameState is dropped here, and to_game() builds a brand-new
+        # world, so a report read afterwards would describe nothing:
+        app.to_game()
+        game = app.state
+        game._score.record_shot("Cannon")
+        game._score.record_shot("Cannon")
+        game._score.record_hit()
+        game._game_time_frames = 5 * FPS
+        saucer = FakeUfo(200.0, 200.0)
+        game._field.ufos = [saucer]
+        game._field.destroy_ufo(saucer)
+
+        app.to_game_over(None)
+
+        report = app.state.report
+        assert (report.shots_fired, report.asteroids_hit,
+                report.ufo_kills) == (2, 1, 1)
+        assert report.game_time_seconds == 5
+        assert report.favorite_weapon == "Cannon"
+
+    def test_a_game_over_from_a_mode_with_no_run_should_report_nothing(
+            self, app):
+        # GIVEN no game in progress (the title screen is the outgoing mode),
+        # THEN the screen still builds, with no report: the app asks whatever
+        # mode it is replacing, so "I have no run" has to be a plain None
+        # rather than an AttributeError on the way out of a mode change:
+        assert isinstance(app.state, TitleScreenState)
+
+        app.to_game_over(None)
+
+        assert isinstance(app.state, GameOverState)
+        assert app.state.report is None
+
+    def test_the_run_report_should_be_replaced_by_the_next_run(self, app):
+        # GIVEN a finished run, THEN restarting hands the NEW game a clean
+        # slate - the old report belongs to the old run only, and a report that
+        # leaked into the next GameState would show last run's score on this
+        # run's HUD:
+        app.to_game()
+        app.state._score.record_shot("Cannon")
+        app.to_game_over(None)
+        first_report = app.state.report
+
+        app.to_game()
+
+        assert first_report.shots_fired == 1
+        assert app.state.run_report().shots_fired == 0
 
     @pytest.mark.parametrize("message", [
         FRIENDLY_FIRE_MESSAGE,

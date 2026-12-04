@@ -55,6 +55,8 @@ from superasteroids.constants.colors import (
 from superasteroids.constants.display import (
     BODY_FONT_SIZE,
     FPS,
+    GAME_OVER_STAT_FONT_SIZE,
+    GAME_OVER_STAT_MIN_FONT_SIZE,
     HEADING_FONT_SIZE,
     INITIAL_WINDOW_SIZE,
     MIN_WINDOW_HEIGHT,
@@ -382,6 +384,8 @@ __all__ = [
     "FUEL_POD_RADIUS",
     "FUEL_POD_SIZE",
     "FUEL_WARNING_REARM_FRACTION",
+    "GAME_OVER_STAT_FONT_SIZE",
+    "GAME_OVER_STAT_MIN_FONT_SIZE",
     "GAME_TITLE",
     "GRAVITY_WELL_COLLAPSE_KICK",
     "GRAVITY_WELL_COLLAPSE_PARTICLE_COUNT",
