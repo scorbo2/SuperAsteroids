@@ -1,6 +1,6 @@
 """How a drop leaves play: collected, shot, or stolen.
 
-Three passes for frame steps 11, 12 and 13 - all three are about the same
+Three passes for frame steps 12, 13 and 14 - all three are about the same
 object's exit, and the order between them is the spec's: the craft collects
 first (a pickup is collectable even during its own grace period, which is the
 whole reason the other two passes have to check grace at all), then a drifting
@@ -15,6 +15,12 @@ the icons' rules (spec: Fuel), and the only difference is what a collection
 does - grow the arsenal, or top the tank up. Those rules live in
 ``weapons/arsenal.py`` and ``entities/player.py``; the destruction cue and the
 impact event are ``GameField`` verbs.
+
+One exit is not in this file: a gravity well's crush core consumes an
+out-of-grace drop too (issue #12), and that rule sits with the rest of the
+well's arbitration in ``states/passes/gravity_wells.py`` - a drop cannot
+dodge the field by being a drop. It still leaves through the same
+``destroy_drop`` verb.
 """
 
 from superasteroids.constants import (

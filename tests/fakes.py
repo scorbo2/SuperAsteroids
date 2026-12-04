@@ -227,16 +227,20 @@ class FakeDrop:
     """A powerup icon or fuel pod: the duck-typed pair both kinds expose.
 
     ``weapon_name`` only matters to the collection pass; the destruction
-    passes never read it.
+    passes never read it. ``vx``/``vy`` are there because the real drops carry
+    their own drift and the gravity-well pass bends it (issue #12) - a drop has
+    no friction, so whatever the field adds is permanent.
     """
 
     def __init__(self, x, y, in_grace=False, radius=20.0,
-                 weapon_name="Cannon"):
+                 weapon_name="Cannon", vx=0.0, vy=0.0):
         self.x = float(x)
         self.y = float(y)
         self.radius = float(radius)
         self.in_grace = in_grace
         self.weapon_name = weapon_name
+        self.vx = float(vx)
+        self.vy = float(vy)
 
     def overlaps_circle(self, cx, cy, radius, width, height):
         from superasteroids.position_utils import torus_distance
@@ -244,7 +248,15 @@ class FakeDrop:
                 <= self.radius + radius)
 
     def update(self, width, height):
-        pass
+        # Drift and wrap like the real thing (issue #12's premise is that a
+        # well can fling a drop, which is only observable if the drop obeys
+        # its own velocity). Grace is a plain bool on this fake, so there is no
+        # counter to tick - tests that need the grace EXPIRY use a real Powerup.
+        from superasteroids.position_utils import wrap_around
+        self.x += self.vx
+        self.y += self.vy
+        self.x, self.y = wrap_around(self.x, self.y, self.radius, width,
+                                     height)
 
 
 class FakeCraft:

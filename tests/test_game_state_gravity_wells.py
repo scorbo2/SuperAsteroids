@@ -12,6 +12,12 @@ accident:
 
 Both passes are `states/passes/gravity_wells.py` functions, driven here as
 `gravity_wells.apply_pull(state._field, ...)` / `.resolve_contacts(...)`.
+
+A third rule lives here since issue #12: drops (icons and pods) are pulled and
+eaten like any other hazard - but ONLY once their grace is spent, which is the
+one clause of that ticket this game deliberately does not implement (the
+reasoning is `passes/gravity_wells._drops_in_play`; the rules are asserted in
+each of the three classes below, wherever the well touches a drop).
 """
 
 import math
@@ -27,9 +33,12 @@ from superasteroids.constants import (
 from superasteroids.sound import (
     SFX_ASTEROID_DESTROYED,
     SFX_GRAVITY_WELL_COLLAPSED,
+    SFX_POWERUP_COLLECTED,
+    SFX_POWERUP_DESTROYED,
     SFX_UFO_DESTROYED,
 )
 from superasteroids.entities.gravity_well import GravityWell
+from superasteroids.entities.powerup import Powerup
 from superasteroids.states.passes import gravity_wells
 from superasteroids.entities.mine import ShrapnelMine
 from superasteroids.weapons import make_weapon
@@ -126,28 +135,79 @@ class TestFieldBendsTheWorld:
         assert math.hypot(rock.vx, rock.vy) == pytest.approx(0.24, rel=0.02)
 
     @pytest.mark.parametrize("list_name", ["_projectiles", "_ufo_projectiles",
-                                           "_mine_projectiles", "_powerups",
-                                           "_fuel_pods"])
-    def test_projectiles_and_drops_should_be_exempt(self, game_state,
-                                                   list_name):
-        # GIVEN the two deliberately exempt groups, THEN a well cannot bend a
-        # shot or fling an icon. Bending a projectile would falsify the
-        # cumulative travel distance the spec counts, and a powerup thrown
-        # around by a singularity turns collection into luck:
-        from fakes import FakeDrop
+                                           "_mine_projectiles"])
+    def test_projectiles_should_be_exempt(self, game_state, list_name):
+        # GIVEN the one deliberately exempt group, THEN a well cannot bend a
+        # shot: bending a projectile would falsify the cumulative travel
+        # distance the spec counts (drops used to be exempt here too - issue
+        # #12 put them in, and the drop tests in each class below are the
+        # other half):
         from superasteroids.entities.projectile import CannonProjectile
-        if "projectile" in list_name:
-            items = [CannonProjectile(x=160.0, y=100.0, vx=0.0, vy=0.0,
-                                      grace_frames=0)]
-        else:
-            items = [FakeDrop(160.0, 100.0, radius=20.0)]
+        items = [CannonProjectile(x=160.0, y=100.0, vx=0.0, vy=0.0,
+                                  grace_frames=0)]
         setattr(game_state, list_name, items)
         game_state._wells = [_well(100.0, 100.0)]
 
         gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert getattr(game_state, list_name) == items, "nothing was eaten"
-        if "projectile" in list_name:
-            assert (items[0].vx, items[0].vy) == (0.0, 0.0)
+        assert (items[0].vx, items[0].vy) == (0.0, 0.0)
+
+    @pytest.mark.parametrize("list_name", ["_powerups", "_fuel_pods"])
+    def test_an_exposed_drop_should_be_pulled_exactly_like_a_rock(
+            self, game_state, list_name):
+        # GIVEN an out-of-grace icon (or pod) 60 px from a level-1 core, THEN
+        # the field bends it by the table's 0.08 px/frame^2 toward the core -
+        # issue #12's whole ask, and the number is the one a rock gets:
+        from fakes import FakeDrop
+        drop = FakeDrop(160.0, 100.0, radius=20.0, in_grace=False)
+        setattr(game_state, list_name, [drop])
+        game_state._wells = [_well(100.0, 100.0)]
+
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+        assert (drop.vx, drop.vy) == pytest.approx((-0.08, 0.0))
+        assert getattr(game_state, list_name) == [drop], "pull eats nothing"
+
+    def test_the_pull_should_clamp_a_drop_at_the_hazard_ceiling(
+            self, game_state, fake_drop):
+        # GIVEN an exposed icon held in a level-1 field for a thousand frames,
+        # THEN its speed tops out at GRAVITY_WELL_MAX_PULLED_SPEED. Drops carry
+        # no friction, so without the clamp a long-lived level-5 field would
+        # loose a flung icon at whatever it lands on:
+        icon = fake_drop(160.0, 100.0, radius=20.0, in_grace=False)
+        game_state._powerups = [icon]
+        game_state._wells = [_well(100.0, 100.0)]
+
+        for _ in range(1000):
+            gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+        assert math.hypot(icon.vx, icon.vy) == pytest.approx(
+            GRAVITY_WELL_MAX_PULLED_SPEED, rel=1e-3)
+
+    def test_a_drop_inside_its_grace_should_never_feel_the_pull(
+            self, game_state, fake_drop):
+        # GIVEN a fresh icon deep in the field, THEN its velocity is untouched.
+        # Grace covers the FIELD as well as the core: an immune icon dragged in
+        # would arrive at the core exactly when it becomes killable, so grace
+        # would be scenery:
+        icon = fake_drop(160.0, 100.0, in_grace=True, radius=20.0)
+        game_state._powerups = [icon]
+        game_state._wells = [_well(100.0, 100.0)]
+
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+        assert (icon.vx, icon.vy) == (0.0, 0.0)
+
+    def test_the_grace_shield_should_be_per_drop_not_per_frame(
+            self, game_state, fake_drop):
+        # GIVEN one fresh and one exposed icon side by side in one field, THEN
+        # only the exposed one moves. The window belongs to the icon, so a well
+        # cannot harvest a whole screen of pickups by catching one early:
+        shielded = fake_drop(160.0, 100.0, in_grace=True, radius=20.0)
+        exposed = fake_drop(160.0, 110.0, in_grace=False, radius=20.0)
+        game_state._powerups = [shielded, exposed]
+        game_state._wells = [_well(100.0, 100.0)]
+
+        gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+        assert (shielded.vx, shielded.vy) == (0.0, 0.0)
+        assert exposed.vx < 0.0
 
     def test_a_saucer_should_be_pushed_rather_than_accelerated(self, game_state,
                                                              fake_ufo):
@@ -355,17 +415,95 @@ class TestCrushCore:
         assert game_state._wells == [well]
         assert well.frames_remaining > 0
 
-    def test_a_powerup_riding_the_field_should_be_uneaten(self, game_state,
-                                                         fake_drop):
-        # GIVEN an icon parked exactly on the core, THEN it survives: drops are
-        # exempt from the pull AND the core (otherwise a well would quietly
-        # delete the game's only weapon supply):
-        drop = fake_drop(100.0, 100.0, in_grace=False, radius=20.0)
+    @pytest.mark.parametrize("list_name", ["_powerups", "_fuel_pods"])
+    def test_the_event_horizon_should_consume_an_exposed_drop(
+            self, game_state, list_name, fake_app):
+        # GIVEN an out-of-grace icon (or pod) parked on a level-1 core, THEN the
+        # core takes it with the one drop cue and NO score - issue #12: a drop
+        # is subject to the same destruction rules as a rock, and the well's hit
+        # rate must not move because it ate a pickup:
+        from fakes import FakeDrop
+        drop = FakeDrop(100.0, 100.0, in_grace=False, radius=20.0)
         game_state._wells = [_well()]
-        game_state._powerups = [drop]
+        setattr(game_state, list_name, [drop])
 
         gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
-        assert game_state._powerups == [drop]
+        assert getattr(game_state, list_name) == []
+        assert fake_app.sound.played.count(SFX_POWERUP_DESTROYED) == 1
+        assert game_state._score.hits == 0
+
+    def test_a_grace_protected_icon_should_ride_the_core_unharmed(
+            self, game_state, fake_drop, fake_app):
+        # GIVEN a fresh icon parked EXACTLY on the core, THEN it survives the
+        # frame silently. This is the deliberate departure from issue #12's
+        # "Ignore the grace period!" - and see
+        # test_loot_minted_on_the_core_should_keep_its_grace for the case that
+        # makes ignoring grace an actual loot incinerator rather than a hazard:
+        icon = fake_drop(100.0, 100.0, in_grace=True, radius=20.0)
+        game_state._wells = [_well()]
+        game_state._powerups = [icon]
+
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert game_state._powerups == [icon]
+        assert SFX_POWERUP_DESTROYED not in fake_app.sound.played
+
+    def test_a_drop_should_be_eaten_the_frame_its_grace_ends(
+            self, game_state, fake_app):
+        # GIVEN a REAL icon on the core with one grace frame left, THEN it
+        # outlives this frame and is gone the next. The grace rule buys a drop
+        # time, never immunity - a well does not stop trying, it starts late:
+        icon = Powerup(100.0, 100.0, "Cannon", grace_frames=1)
+        game_state._wells = [_well()]
+        game_state._powerups = [icon]
+
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert game_state._powerups == [icon]
+
+        # Spends the last grace frame (and drifts the spec's 2 px).
+        icon.update(WIDTH, HEIGHT)
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert game_state._powerups == []
+        assert fake_app.sound.played.count(SFX_POWERUP_DESTROYED) == 1
+
+    def test_the_level_five_perk_should_not_spare_a_drop(self, game_state,
+                                                        fake_drop):
+        # GIVEN the level-5 caster (whose own well cannot touch THE CRAFT) and
+        # an exposed icon on that same core, THEN the icon is still eaten. The
+        # perk knows its OWNER, not its loot: issue #12's rule is that drops
+        # obey the law asteroids obey, and a rock on this core does not get to
+        # survive either - so you cannot fish a pickup off your own horizon:
+        equip(game_state, "Gravity wells", power_level=5)
+        icon = fake_drop(100.0, 100.0, in_grace=False, radius=20.0)
+        game_state._wells = [_well(100.0, 100.0)]
+        game_state._powerups = [icon]
+
+        assert gravity_wells.resolve_contacts(
+            game_state._field, WIDTH, HEIGHT) is True
+        assert game_state._powerups == []
+
+    def test_loot_minted_on_the_core_should_keep_its_grace(
+            self, game_state_factory, fake_asteroid):
+        # GIVEN a well grinding a rock, with the asteroid-impact roll pinned to
+        # ALWAYS drop, THEN the icon is minted at the wreck (inside the horizon)
+        # and this frame's crush loop leaves it alone. This is why issue #12's
+        # "ignore the grace period" is not implemented: `apply_asteroid_impact`
+        # drops loot at the dead rock's centre, so every meal the core takes
+        # would manufacture an icon and vaporise it in the same frame - a sound
+        # for a pickup that never drew a single frame:
+        game_state = game_state_factory(drop_roll=0.0)
+        well = _well()
+        game_state._wells = [well]
+        game_state._asteroids = [fake_asteroid(100.0, 100.0, radius=30.0)]
+
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert game_state._asteroids == [], "the rock was ground as usual"
+        minted = game_state._powerups
+        assert len(minted) == 1
+        # The only thing saving it is grace - the newborn is squarely inside the
+        # reach of the core that just made it:
+        assert well.touching(minted[0].x, minted[0].y, minted[0].radius,
+                             WIDTH, HEIGHT)
+        assert minted[0].in_grace
 
 
 # ----------------------------------------------------------------- collapse
@@ -441,6 +579,33 @@ class TestCollapse:
         assert ufo._push_vx > 0.0
         assert math.hypot(ufo._push_vx, ufo._push_vy) <= UFO_MAX_PUSH_SPEED
 
+    def test_the_collapse_should_evict_an_exposed_drop(self, game_state,
+                                                      fake_drop):
+        # GIVEN an out-of-grace icon 60 px from a dying core, THEN it is shoved
+        # outward like any rock - the field captured it (issue #12), so the
+        # collapse releases it:
+        icon = fake_drop(160.0, 100.0, in_grace=False, radius=5.0)
+        game_state._wells = [_well(frames=0)]
+        game_state._powerups = [icon]
+
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert game_state._powerups == [icon], "a collapse never eats anything"
+        assert icon.vx > 0.0
+        assert icon.vy == pytest.approx(0.0)
+
+    def test_the_collapse_should_not_give_a_grace_icon_a_free_flung(
+            self, game_state, fake_drop):
+        # GIVEN a fresh icon inside a dying field, THEN it keeps the drift it
+        # was born with. The kick exists to release what the field captured,
+        # and the grace rule means this one never was - worse, drops carry no
+        # friction, so an unearned 2 px/frame of speed would be permanent:
+        icon = fake_drop(160.0, 100.0, in_grace=True, radius=5.0, vx=2.0)
+        game_state._wells = [_well(frames=0)]
+        game_state._powerups = [icon]
+
+        gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
+        assert (icon.vx, icon.vy) == (2.0, 0.0)
+
     def test_the_collapse_should_shove_the_craft_even_for_its_owner(
             self, game_state):
         # GIVEN the level-5 caster standing inside their own dying field, THEN
@@ -470,7 +635,7 @@ class TestCollapse:
 
 # ------------------------------------------------------------- frame plumbing
 
-class TestWellLifetimeInFrames:
+class TestWellsInFrames:
     def test_a_wells_lifetime_should_tick_in_the_movement_pass(self,
                                                               game_state):
         # GIVEN a well deployed for 240 frames, THEN a game frame spends exactly
@@ -482,6 +647,24 @@ class TestWellLifetimeInFrames:
 
         game_state.update()
         assert well.frames_remaining == before - 1
+
+    def test_an_icon_on_a_core_should_be_eaten_before_the_ship_can_grab_it(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN the perk-immune caster parked on their own core with a real,
+        # out-of-grace icon on the same pixel, THEN one frame consumes the icon
+        # and the collection pass (frame step 12, well after the crush core at
+        # step 8) never gets the chance to hand it over. Level 5 makes standing
+        # on your own event horizon safe; it does not make it lootable:
+        equip(game_state, "Gravity wells", power_level=5)
+        craft = game_state._craft
+        game_state._wells = [_well(craft.x, craft.y, power_level=5)]
+        game_state._powerups = [Powerup(craft.x, craft.y, "Cannon",
+                                        grace_frames=0)]
+
+        game_state.update()
+        assert game_state._powerups == []
+        assert fake_app.game_over_message is None
+        assert SFX_POWERUP_COLLECTED not in fake_app.sound.played
 
     def test_a_well_should_survive_a_level_advance_only_if_the_field_lets_it(
             self, game_state, fake_asteroid):
