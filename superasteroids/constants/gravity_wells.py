@@ -16,17 +16,26 @@ from superasteroids.constants.colors import CYAN, MAGENTA, ORANGE, WHITE
 #     lands. The well then holds that spot for its whole lifetime, so it is
 #     area denial, not a missile. It has no velocity of its own and is not
 #     affected by other wells;
-#   - it pulls ASTEROIDS, UFOs, MINES and the CRAFT. Projectiles are exempt
-#     (bending one would lie about its cumulative travel budget - the spec
-#     counts pixels flown), and powerup icons / fuel pods are exempt (a
-#     pickup that gets flung around turns collection into luck);
+#   - it pulls ASTEROIDS, UFOs, MINES, the CRAFT and - since issue #12 - the
+#     DROPS: a powerup icon or fuel pod whose POWERUP_GRACE is spent obeys the
+#     same attraction and the same crush core as a rock does. Projectiles stay
+#     exempt (bending one would lie about its cumulative travel budget - the
+#     spec counts pixels flown). A drop still INSIDE its grace window is exempt
+#     from both the pull and the core, because the core mints loot on itself: a
+#     rock ground by the well drops its powerup at the wreck's centre, often
+#     inside the horizon, and a grace-ignoring field would vaporise that icon
+#     on the frame it appeared (the reasoning lives in
+#     passes/gravity_wells._drops_in_play);
 #   - the crush core consumes what touches it: asteroids are destroyed
 #     OUTRIGHT (no split - a well is a grinder, not a mulcher), UFOs die,
-#     mines detonate (so a well is a chain-reaction trigger), and the craft
+#     mines detonate (so a well is a chain-reaction trigger), exposed drops
+#     vanish (no score - the well hits nothing), and the craft
 #     dies unless the ramming shield is raised or the player's own weapon is
 #     a power-5 well (the L5 perk: the singularity knows its owner);
 #   - when a well expires it COLLAPSES: an inward-bursting particle flash and
-#     an outward eviction kick on everything still inside the field. The kick
+#     an outward eviction kick on everything still inside the field (drops
+#     included only once their grace is spent - a grace-protected icon was never
+#     captured, and drops carry no friction to shed a free kick with). The kick
 #     is always away from the core, so it never kills - it clears the board.
 # Deployed 200 px past the TAIL (215 px from the craft's center), not
 # point-blank. Aft, not ahead, so the deployment reads like a mine drop: you

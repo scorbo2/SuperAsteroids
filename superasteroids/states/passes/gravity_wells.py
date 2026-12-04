@@ -6,7 +6,7 @@ documents:
   * ``apply_pull`` - step 2, immediately after everything has moved: every
     live well bends the field, and only velocities change, so the curve shows
     up on the NEXT frame;
-  * ``resolve_contacts`` - step 7: the crush cores consume whatever reached
+  * ``resolve_contacts`` - step 8: the crush cores consume whatever reached
     them, and every well whose lifetime ran out collapses (inward flash, a ring
     of its own colour, and an outward eviction kick).
 
@@ -15,6 +15,10 @@ deltas themselves - is documented in ``entities/gravity_well.py``. Who gets
 pulled, what a core eats, and whether the craft survives any of it is
 arbitration, so it lives here and reaches the world only through
 ``GameField``.
+
+Drops (powerup icons and fuel pods) joined the pulled-and-eaten list with
+issue #12; the one clause of that ticket this pass does NOT implement is
+"ignore the grace period", and ``_drops_in_play`` says why.
 """
 
 import math
@@ -64,17 +68,22 @@ def apply_pull(field, width: int, height: int) -> None:
     pull reads as a curve, not a teleport.
 
     Exempt on purpose: projectiles (bending one would falsify the cumulative
-    travel distance the spec counts) and drops (a powerup icon or fuel pod that
-    gets flung around turns collection into luck). Homing missiles are NOT
-    exempt - the spec singles them out ("not immune to gravity well pull"), and
-    a weapon that steers by velocity is exactly the kind of thing a
-    singularity should be able to ruin.
+    travel distance the spec counts) and the two drop kinds INSIDE their grace
+    window (``_drops_in_play``). Out of grace, an icon or a pod is just another
+    drifting hazard and the field bends it like a rock (issue #12). Homing
+    missiles are NOT exempt - the spec singles them out ("not immune to gravity
+    well pull"), and a weapon that steers by velocity is exactly the kind of
+    thing a singularity should be able to ruin.
 
     The craft feels it too - scaled down and floored by the entity's
     ``craft_pull_toward`` so a well is a threat you fight against rather than a
     vacuum you cannot argue with - but from only ONE well at a time (see
     ``_pull_craft_toward_wells``).
     """
+    # Read once for the whole frame: the pull mutates nothing, and wells are
+    # uncapped at power 4+ (constants/gravity_wells.py), so asking the field to
+    # concatenate its two drop lists per well would be pure churn.
+    drops = _drops_in_play(field)
     for well in field.wells:
         for asteroid in field.asteroids:
             _well_pulls(well, asteroid, asteroid.radius,
@@ -101,7 +110,46 @@ def apply_pull(field, width: int, height: int) -> None:
             # design, so without these the pull looks like random drift and the
             # weapon looks broken rather than strange.
             field.particles.extend(spawn_gravity_well_infall(well))
+        for drop in drops:
+            # Issue #12: an exposed pickup falls in like everything else, at
+            # the pulled-hazard ceiling - a drop's flight law is drift with no
+            # friction, exactly like a rock's.
+            _well_pulls(well, drop, drop.radius,
+                        GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
     _pull_craft_toward_wells(field, width, height)
+
+
+def _drops_in_play(field) -> list:
+    """The drops this pass may lawfully bend, eat or evict: the icons and pods
+    whose ``POWERUP_GRACE`` is SPENT.
+
+    Issue #12 asked for drops to obey "the same attraction and destruction
+    rules as asteroids and UFOs", and they do - but not this ticket's "ignore
+    the grace period!", for two reasons.
+
+    The first is arithmetic the ticket could not have seen: the crush core
+    grinds rocks with ``apply_asteroid_impact``, and that verb rolls the
+    powerup drop at the WRECK'S POSITION (``states/field.py``) - the dead
+    rock's centre, which is inside the crush ring whenever the eaten rock
+    was small (contact reaches one rock radius past the core). Ignoring
+    grace would therefore mint an icon and vaporise it in the SAME frame on
+    every meal the drop roll blesses: a loot incinerator wired into the
+    weapon's normal operation, making a sound for a pickup nobody ever saw.
+
+    The second is that grace has to cover the PULL as well as the core, or it
+    is decoration. A level-5 well's pull radius is 300 px and the field tops
+    out at 9 px/frame, so an icon born at the rim is on the core long before
+    its 90 frames are up; pulling a grace-immune drop would deliver it to
+    the kill zone exactly when it becomes killable. Exempt from both, an
+    icon gets a real 90-frame window in which the craft can still reach it
+    (collection ignores grace always - ``drops.collect_drops``), and a well
+    becomes the hardest place to land a pickup rather than a place where
+    pickups cannot exist.
+
+    The saucer theft in ``drops.steal_drops`` stays the game's one
+    grace-ignoring destroyer, which keeps that exception countable at one.
+    """
+    return [drop for drop in field.drops if not drop.in_grace]
 
 
 def _pull_craft_toward_wells(field, width: int, height: int) -> None:
@@ -160,7 +208,15 @@ def resolve_contacts(field, width: int, height: int) -> bool:
       - mine: detonated, so a well is a chain-reaction trigger. The burst shots
         join the list the very next pass arbitrates;
       - homing missile: shot down - the event horizon swallows it and the well
-        is unaffected (spec: Homing Missiles).
+        is unaffected (spec: Homing Missiles);
+      - drop (icon or pod): consumed, no score and no impact event, through the
+        same ``destroy_drop`` verb every other drop destroyer uses.
+
+    The well is checked against the world lists in this order, and the drops
+    deliberately come LAST: a rock ground this frame has by then already minted
+    its loot on the core, and reading ``field.drops`` afterwards means that
+    newborn is in the list this frame - protected by the grace rule in
+    ``_drops_in_play``, which is exactly what it is there for.
     """
     shield = field.raised_shield()
     self_immune = field.craft_is_immune_to_own_wells()
@@ -206,6 +262,13 @@ def resolve_contacts(field, width: int, height: int) -> bool:
                 # player cannot argue with, since they cannot shoot the well
                 # back.
                 field.destroy_missile(missile)
+        for drop in _drops_in_play(field):
+            if well.touching(drop.x, drop.y, drop.radius, width, height):
+                # Read fresh per well, so the verb mutating the backing lists
+                # mid-loop cannot skip a survivor. Note there is no score and
+                # no impact event here: the well eats the pickup, it does not
+                # "hit" anything, and the player's hit rate must not move.
+                field.destroy_drop(drop)
         if well.expired:
             _collapse_gravity_well(field, well, width, height)
     return True
@@ -246,6 +309,12 @@ def _evict_gravity_well(field, well, width: int, height: int) -> None:
         if well.within_pull_radius(ufo.x, ufo.y, ufo.radius,
                                    width, height):
             ufo.apply_push(*well.push_away(ufo.x, ufo.y, width, height))
+    for drop in _drops_in_play(field):
+        # Only the drops the field actually captured. A grace-protected icon
+        # was never pulled, so releasing it would be a free fling - and drops
+        # have no friction, so that unearned speed is permanent.
+        _well_kicks(well, drop, drop.radius,
+                    GRAVITY_WELL_MAX_PULLED_SPEED, width, height)
     _well_kicks(well, field.craft, PLAYER_RADIUS, PLAYER_MAX_SPEED,
                 width, height)
 

@@ -5,7 +5,10 @@ Per the spec (Weapons -> Powerups):
     craft or in contact with any asteroid (all checks wrap-aware);
   - split/destruction-event spawns DO sit at the event point (exempt);
   - every icon is grace-protected for POWERUP_GRACE frames: it cannot be
-    destroyed by asteroids or weapons, but the CRAFT may still collect it;
+    destroyed by asteroids or weapons - a gravity well's pull and crush core
+    included (issue #12 made icons subject to both, once grace is spent) - but
+    the CRAFT may still collect it. The one destroyer that ignores the window is
+    a saucer's theft;
   - a craft pickup GROWS THE ARSENAL (issue #2): the icon's weapon type gains a
     power level in its own slot, or fills that slot at power 1 if the craft has
     never earned it, and goes into hand either way. The rules themselves are
