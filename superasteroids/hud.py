@@ -213,7 +213,14 @@ def _weapon_icons(arsenal) -> tuple:
     return tuple(icons)
 
 
-def _format_game_time(seconds: int) -> str:
+def format_game_time(seconds: int) -> str:
+    """The run clock as ``m:ss`` (spec: "minutes:seconds", active game time).
+
+    Public and shared (issue #9): the HUD prints this clock while the run is
+    live and the Game Over screen prints it once the run is finished. Those
+    two must never show different numbers for the same run, so there is one
+    formatter and neither screen writes its own.
+    """
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
@@ -302,7 +309,7 @@ def _stat_lines(data: HudData) -> tuple:
         (f"Hit rate: {data.hit_rate_text}", WHITE),
         (f"Nickname: {data.nickname}", WHITE),
         (f"Sound: {'On' if data.sound_on else 'Off'}", WHITE),
-        (f"Game time: {_format_game_time(data.game_time_seconds)}", GREEN),
+        (f"Game time: {format_game_time(data.game_time_seconds)}", GREEN),
     )
 
 

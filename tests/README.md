@@ -84,6 +84,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_craft_fate` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, called on `state._field` |
+| `states/game_over.py` (the run report + layout) | `test_game_over.py`; the mode hand-off (`run_report` -> `to_game_over`) is in `test_app.py` |
 | `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
@@ -312,6 +313,20 @@ number, read `constants/`, never `docs/`.
     Pinned in `test_hud.py` (band edges, the fill/trough pairing, and what
     actually lands on the pixels) and `test_player_craft.py` (the cues and the
     tank floor).
+16. **The Game Over block is measured before it is drawn** (issue #9). The run
+    report is eleven lines tall at the largest, and the window may legally be
+    resized to 400x300 - a screen the HUD can hide from but Game Over cannot.
+    So the stat lines shrink from `GAME_OVER_STAT_FONT_SIZE` toward
+    `GAME_OVER_STAT_MIN_FONT_SIZE` until `GameOverState._block_fits` says yes,
+    and they measure with `font_manager.line_height`/`block_height` - the
+    drawer's OWN row metric - rather than a local copy that could disagree
+    (same reasoning as `hud.hud_panel_height`). Only the report shrinks: the
+    heading and the hints keep their sizes. `test_game_over.py` pins the fit at
+    `MIN_WINDOW_WIDTH`/`MIN_WINDOW_HEIGHT`, the never-below-the-floor rule, the
+    which-lines-shrink rule, and that the measured height bounds what actually
+    lands on the pixels. The stat CONTENT is pinned separately in
+    `report_stat_lines` - labels, order, the shared `hud.format_game_time`
+    clock, and the `"N/A"` weapon answers.
 
 ### Comment/docstring corrections already made
 

@@ -33,16 +33,37 @@ def blit_centered(screen: pygame.Surface, surface: pygame.Surface, center) -> No
     screen.blit(surface, surface.get_rect(center=center))
 
 
+def line_height(size: int) -> int:
+    """How tall ``draw_centered_lines`` will make one line of ``size`` text.
+
+    Public because a screen that has to FIT a block of text inside the window
+    must add up the very same row heights the drawer is going to produce, and
+    the honest way to keep the two agreeing is for the drawer to answer the
+    question (``hud_panel_height`` exists for the identical reason).
+    """
+    return max(get_font(size).get_height(), int(size * _LINE_SPACING_FACTOR))
+
+
+def block_height(sizes) -> int:
+    """The total height of a ``(text, size, color)`` block with these line
+    sizes - what ``draw_centered_lines`` will occupy, measured the same way
+    (spacing included, nothing rendered)."""
+    return sum(line_height(size) for size in sizes)
+
+
 def draw_centered_lines(screen: pygame.Surface, center_x: int, center_y: int,
                         lines: list) -> None:
     """Render and blit a block of ``(text, size, color)`` lines centered on
     ``(center_x, center_y)``. The whole block is vertically centered, so the
     first line starts above ``center_y`` and the last ends below it."""
     rendered = [(render_text(text, size, color), size) for text, size, color in lines]
-    line_heights = [max(surface.get_height(), int(size * _LINE_SPACING_FACTOR))
-                    for surface, size in rendered]
+    line_heights = [line_height(size) for _, size in rendered]
 
     y = center_y - sum(line_heights) // 2
-    for (surface, _), line_height in zip(rendered, line_heights):
+    # row_height, NOT line_height: the loop variable would shadow the module
+    # function of that name, and the comprehension two lines above reads the
+    # function - Python decides the name is local to this function, and the
+    # call site becomes an UnboundLocalError.
+    for (surface, _), row_height in zip(rendered, line_heights):
         screen.blit(surface, (center_x - surface.get_width() // 2, y))
-        y += line_height
+        y += row_height

@@ -131,6 +131,11 @@ from superasteroids.sound import (
 from superasteroids.states.debug import spawn_for_key as debug_spawn_for_key
 from superasteroids.states.base import GameModeState
 from superasteroids.states.field import GameField
+# The Game Over screen's vocabulary, built here and handed over at the
+# transition (see run_report). Imported from the module rather than the
+# package: states/__init__ imports this file, and asking a half-initialised
+# package for a name is how circular imports bite.
+from superasteroids.states.game_over import build_game_over_report
 from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
                                           gravity_wells, mines, missiles,
                                           player_weapons, tesla)
@@ -350,6 +355,23 @@ class GameState(GameModeState):
         # happened to be held when the pause key went down.
         self._held_keys.clear()
         self._space_held = False
+
+    def run_report(self):
+        """This run's numbers, for Game Over Mode (issue #9).
+
+        Built HERE because this state is the only thing holding both halves of
+        the answer: the ``GameField`` whose score, weapon tally and saucer
+        count the report reads, and the run clock, which is a mode's own
+        business (``build_hud_data`` is handed the same clock for the same
+        reason). The app asks for it through ``GameModeState.run_report`` at
+        the moment it replaces this state, which is also the last moment the
+        numbers still exist - ``to_game()`` builds a whole new world.
+
+        Returns a ``GameOverReport``; the type is named in
+        ``states/game_over.py`` rather than in the signature to keep the
+        mode-to-mode hand-off import-free.
+        """
+        return build_game_over_report(self._field, self._game_time_frames)
 
     def _cycle_weapon(self, key: int, mods: int) -> None:
         """Walk the arsenal's ring of EARNED slots one step, in whichever
