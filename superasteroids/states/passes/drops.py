@@ -18,8 +18,9 @@ impact event are ``GameField`` verbs.
 
 One exit is not in this file: a gravity well's crush core consumes an
 out-of-grace drop too (issue #12), and that rule sits with the rest of the
-well's arbitration in ``passes/gravity_wells.py`` - a drop cannot dodge the
-field by being a drop. It still leaves through the same ``destroy_drop`` verb.
+well's arbitration in ``states/passes/gravity_wells.py`` - a drop cannot
+dodge the field by being a drop. It still leaves through the same
+``destroy_drop`` verb.
 """
 
 from superasteroids.constants import (

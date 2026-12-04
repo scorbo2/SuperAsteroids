@@ -25,7 +25,7 @@ from superasteroids.constants.colors import CYAN, MAGENTA, ORANGE, WHITE
 #     rock ground by the well drops its powerup at the wreck's centre, often
 #     inside the horizon, and a grace-ignoring field would vaporise that icon
 #     on the frame it appeared (the reasoning lives in
-#     passes/gravity_wells._drops_in_play);
+#     states/passes/gravity_wells._drops_in_play);
 #   - the crush core consumes what touches it: asteroids are destroyed
 #     OUTRIGHT (no split - a well is a grinder, not a mulcher), UFOs die,
 #     mines detonate (so a well is a chain-reaction trigger), exposed drops
