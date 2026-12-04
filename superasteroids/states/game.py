@@ -479,6 +479,14 @@ class GameState(GameModeState):
         # empty tank does not count, spec: Fuel); that gates both the
         # exhaust puffs and the thruster sound loop.
         thrust_applied = self._craft.update(thrusting, turning, width, height)
+        # Issue #8: the craft reports which fuel warning line this frame's
+        # burn dropped under (it owns the tank, so it owns the crossing and
+        # the cue's repeat-latching); the kernel is where cues get played,
+        # through the field's one door. Empty on every frame that crossed
+        # nothing, and at most one cue on a frame that did - the craft caps it
+        # because SoundManager cuts a voice off when the next one starts.
+        for cue in self._craft.fuel_warnings:
+            self._field.play(cue)
         if thrust_applied:
             # Thruster exhaust (spec: Thrusters): every thrusting frame
             # ejects a random 2-3 puffs. After the craft's motion for this

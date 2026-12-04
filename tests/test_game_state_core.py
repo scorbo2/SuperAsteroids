@@ -17,7 +17,9 @@ import pytest
 import pygame
 
 from superasteroids.constants import (
+    FUEL_CRITICAL_FRACTION,
     FUEL_LEVEL_END_BONUS,
+    FUEL_LOW_FRACTION,
     FUEL_MAX,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_POD_PICKUP,
@@ -30,7 +32,14 @@ from superasteroids.constants import (
 )
 import superasteroids.states.game as game_module
 from superasteroids.hud import build_hud_data
-from superasteroids.sound import SFX_POWERUP_SPAWN, SFX_THRUSTERS, SFX_UFO
+from superasteroids.sound import (
+    SFX_POWERUP_SPAWN,
+    SFX_THRUSTERS,
+    SFX_UFO,
+    SPEECH_FUEL_CRITICAL,
+    SPEECH_FUEL_DEPLETED,
+    SPEECH_FUEL_LOW,
+)
 from superasteroids.states.game import GameState
 from superasteroids.weapons import WEAPON_TYPES
 from weapon_setup import equip
@@ -506,6 +515,17 @@ class TestHudData:
         return next(icon for icon in data.weapon_icons
                     if icon.name == weapon_name)
 
+    def test_the_fuel_fraction_should_clamp_to_the_gauge_bounds(self,
+                                                                game_state):
+        # GIVEN a tank outside a sane tank (the low half is reachable: an
+        # over-drawn burn used to push it negative), THEN HudData still hands
+        # the gauge a 0..1 fraction - the interval HudData documents and
+        # fuel_bar_colors' colour bands are defined on:
+        game_state._craft.fuel = -12.0
+        assert hud_data(game_state).fuel_fraction == 0.0
+        game_state._craft.fuel = 2 * FUEL_MAX
+        assert hud_data(game_state).fuel_fraction == 1.0
+
     def test_only_a_charged_weapon_in_hand_should_offer_a_charge_fraction(
             self, game_state):
         # GIVEN the cannon and the laser both earned and the laser in hand,
@@ -689,3 +709,80 @@ class TestFuelEconomy:
         assert game_state._craft.fuel == 200 + FUEL_POD_PICKUP
         assert game_state._fuel_pods == []
 
+    def test_dropping_below_a_quarter_tank_should_play_the_low_fuel_cue(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN a tank standing exactly on the 25% line and the Up key held,
+        # THEN the frame that burns below it plays "low fuel" exactly once
+        # (issue #8: the kernel relays the craft's crossing report through
+        # the field's play verb):
+        game_state._craft.fuel = FUEL_LOW_FRACTION * FUEL_MAX
+        game_state._held_keys.add(pygame.K_UP)
+        game_state.update()
+        assert fake_app.sound.played.count(SPEECH_FUEL_LOW) == 1
+
+    def test_dropping_below_a_tenth_should_play_the_critical_fuel_cue(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN a tank on the 10% line and a held throttle, THEN the frame
+        # below it plays "critical fuel" - and NOT "low fuel" with it, the
+        # low line being far above and already crossed in any real run:
+        game_state._craft.fuel = FUEL_CRITICAL_FRACTION * FUEL_MAX
+        game_state._held_keys.add(pygame.K_UP)
+        game_state.update()
+        assert fake_app.sound.played.count(SPEECH_FUEL_CRITICAL) == 1
+        assert SPEECH_FUEL_LOW not in fake_app.sound.played
+
+    def test_refuelling_and_dropping_again_should_replay_the_low_fuel_cue(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN the issue's scenario verbatim - cross the 25% line, collect a
+        # pod's worth of fuel while still thrusting, cross the line again -
+        # THEN the cue plays once per crossing, not once per session:
+        game_state._held_keys.add(pygame.K_UP)
+        game_state._craft.fuel = FUEL_LOW_FRACTION * FUEL_MAX
+        game_state.update()  # 150 -> 149: the first "low fuel"
+        game_state._craft.add_fuel(FUEL_POD_PICKUP)  # what a pod hands over
+        for _ in range(FUEL_POD_PICKUP):  # 209 -> 149: across the line again
+            game_state.update()
+        assert fake_app.sound.played.count(SPEECH_FUEL_LOW) == 2
+
+    def test_feathering_the_throttle_over_a_line_should_replay_nothing(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN the low-fuel cue already said, WHEN the tank is nudged back
+        # over the line by less than the re-arm margin and dropped under it
+        # again and again, THEN the cue has still only been played once: issue
+        # #8 wants a warning per CROSSING, and a player wobbling the throttle
+        # on the line gets one (the pod test above covers a real crossing):
+        game_state._craft.fuel = FUEL_LOW_FRACTION * FUEL_MAX
+        game_state._held_keys.add(pygame.K_UP)
+        game_state.update()  # 150 -> 149: "low fuel", and the cue is muted
+        for _ in range(3):
+            game_state._craft.fuel = FUEL_LOW_FRACTION * FUEL_MAX
+            game_state.update()  # 150 -> 149 again, in silence
+        assert fake_app.sound.played.count(SPEECH_FUEL_LOW) == 1
+
+    def test_refuelling_upward_should_play_no_fuel_cue(self, game_state,
+                                                       keep_level_alive,
+                                                       fake_app):
+        # GIVEN a nearly empty tank topped up across every threshold, THEN
+        # the frame plays nothing at all: upward crossings are silent by
+        # design (issue #8):
+        game_state._craft.fuel = 1.0
+        game_state._craft.add_fuel(FUEL_POD_PICKUP)
+        game_state.update()
+        fuel_cues = (SPEECH_FUEL_LOW, SPEECH_FUEL_CRITICAL,
+                     SPEECH_FUEL_DEPLETED)
+        assert not [cue for cue in fake_app.sound.played
+                    if cue in fuel_cues]
+
+    def test_draining_the_whole_tank_should_play_the_three_cues_in_order(
+            self, game_state, keep_level_alive, fake_app):
+        # GIVEN a full tank and a held throttle, WHEN the run goes dry, THEN
+        # exactly the three cues fire - once each, in threshold order, and
+        # nothing fuel-shaped before or after:
+        game_state._held_keys.add(pygame.K_UP)
+        for _ in range(FUEL_MAX + 2):
+            game_state.update()
+        fuel_cues = [cue for cue in fake_app.sound.played
+                     if cue in (SPEECH_FUEL_LOW, SPEECH_FUEL_CRITICAL,
+                                SPEECH_FUEL_DEPLETED)]
+        assert fuel_cues == [SPEECH_FUEL_LOW, SPEECH_FUEL_CRITICAL,
+                             SPEECH_FUEL_DEPLETED]

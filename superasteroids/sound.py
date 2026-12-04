@@ -1,6 +1,7 @@
-"""Sound engine: load every effect from ``assets/sfx/`` and every spoken weapon
-name from ``assets/speech/`` into memory at startup, and play one-shots plus
-the continuous loops (thrusters, UFO hum, mine pulse).
+"""Sound engine: load every effect from ``assets/sfx/`` and every spoken cue
+(weapon names and fuel warnings) from ``assets/speech/`` into memory at
+startup, and play one-shots plus the continuous loops (thrusters, UFO hum,
+mine pulse).
 
 Per the spec (SuperAsteroids2.md -> "Sound"):
   - all effects are loaded into memory when the game starts;
@@ -95,6 +96,15 @@ SPEECH_WELLS = "5-gravity-wells"
 SPEECH_MISSILES = "6-homing-missile"
 SPEECH_TESLA = "7-tesla-arc"
 
+# The fuel warnings (issue #8). Not weapon names - the tank talking about
+# itself - but they are spoken clips from the same directory, so they load,
+# mute and duck exactly like the voices above (see ALL_SPEECH). Their stems
+# carry no slot number because they belong to no slot; the craft's threshold
+# crossings (entities/player.py) are what fire them.
+SPEECH_FUEL_LOW = "fuel_low"
+SPEECH_FUEL_CRITICAL = "fuel_critical"
+SPEECH_FUEL_DEPLETED = "fuel_depleted"
+
 # Every effect the manager loads at startup, from assets/sfx/. Anything missing
 # is skipped with a warning (spec: load failures are not fatal).
 # Note: the per-level tuples above repeat a name across power levels, so this
@@ -125,8 +135,9 @@ ALL_SFX = (
     SFX_THRUSTERS,
 )
 
-# Every spoken cue the manager loads at startup, from assets/speech/, in slot
-# order (the order the files are numbered in, which is WEAPON_TYPES order).
+# Every spoken cue the manager loads at startup, from assets/speech/: the
+# seven weapon names in slot order (the order the files are numbered in,
+# which is WEAPON_TYPES order), then the three fuel warnings (issue #8).
 ALL_SPEECH = (
     SPEECH_CANNON,
     SPEECH_LASER,
@@ -135,6 +146,9 @@ ALL_SPEECH = (
     SPEECH_WELLS,
     SPEECH_MISSILES,
     SPEECH_TESLA,
+    SPEECH_FUEL_LOW,
+    SPEECH_FUEL_CRITICAL,
+    SPEECH_FUEL_DEPLETED,
 )
 
 # Everything the manager can be asked to play, in either directory. Tests that

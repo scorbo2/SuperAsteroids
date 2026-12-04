@@ -25,6 +25,7 @@ from superasteroids.sound import (
     SFX_THRUSTERS,
     SFX_UFO,
     SPEECH_CANNON,
+    SPEECH_FUEL_LOW,
     SPEECH_LASER,
     SoundManager,
 )
@@ -191,6 +192,23 @@ class TestVoices:
         manager.play(SPEECH_LASER)
 
         assert manager._sounds[SPEECH_CANNON].stops == 1
+        assert manager._sounds[SPEECH_LASER].one_shots == 1
+
+    def test_a_fuel_warning_should_duck_voices_like_any_other_voice(
+            self, manager):
+        # GIVEN the issue #8 fuel warnings sharing assets/speech/ with the
+        # weapon names, THEN they obey the same one-at-a-time rule: a
+        # warning cuts a name off mid-sentence, and the next name cuts the
+        # warning off in turn - two spoken clips at once is soup either way
+        # round:
+        _give(manager, SPEECH_CANNON, SPEECH_FUEL_LOW, SPEECH_LASER)
+
+        manager.play(SPEECH_CANNON)
+        manager.play(SPEECH_FUEL_LOW)   # the tank talks over the name
+        manager.play(SPEECH_LASER)      # ...and gets talked over in turn
+
+        assert manager._sounds[SPEECH_CANNON].stops == 1
+        assert manager._sounds[SPEECH_FUEL_LOW].stops == 1
         assert manager._sounds[SPEECH_LASER].one_shots == 1
 
     def test_a_voice_should_cut_itself_off_when_it_is_said_again(self,

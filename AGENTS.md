@@ -56,7 +56,7 @@ bare top level:
 │   ├── position_utils.py   # torus_distance, shortest_delta (screen wrap)
 │   ├── resources.py        # asset paths, relative to the package
 │   ├── score.py            # ScoreTracker: shots, hits, hit rate, nickname
-│   └── sound.py            # SoundManager + the SFX_* name table
+│   └── sound.py            # SoundManager + the SFX_*/SPEECH_* name table
 ├── docs/                   # SuperAsteroids2.md = original spec, plus the
 │                           # per-feature write-ups and known spec disagreements
 └── tests/                  # hermetic pytest suite (see tests/README.md)
@@ -98,6 +98,17 @@ fuse; a missile knows its fuel and lead point. A pass decides *whether* somethin
 dies this frame and calls the owning verb. Conversely, whoever owns an object
 owns the effect on it: a gravity-well core and a mine blast shoot a missile down
 inside their own passes, not in `missiles.py`.
+
+An entity may also report *which* sound cue it owes (issue #8:
+`PlayerCraft.fuel_warnings`). That is a deliberate, recorded exception to
+"the kernel names the sound": the mine-pulse relay reports a boolean
+(`mine.pulse_onset`) and the kernel supplies `SFX_MINE_PULSE`, while the craft
+names its own cue. Cue names are string constants in `sound.py`, the kernel
+still owns the `field.play(...)` call, and a threshold-to-cue table would have
+exactly one caller. Two rules come with it: an entity reports at most ONE cue
+per frame (`SoundManager` cuts a voice off when the next starts, so two queued
+cues means hearing the second), and the report is reset by the entity's own
+`update()` so it cannot outlive the frame that earned it.
 
 **5. No forwarding seams for tests.** `GameState` has no `_damage_ufo`-style
 one-liners onto field verbs, and no world lists of its own. Tests read

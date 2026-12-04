@@ -11,7 +11,12 @@ import pytest
 
 from superasteroids.constants import (
     FUEL_CONSUMPTION_PER_FRAME,
+    FUEL_CRITICAL_FRACTION,
+    FUEL_LOW_FRACTION,
     FUEL_MAX,
+    FUEL_MAX_POWER_REGEN_PER_FRAME,
+    FUEL_POD_PICKUP,
+    FUEL_WARNING_REARM_FRACTION,
     PLAYER_ACCELERATION,
     PLAYER_FRICTION,
     PLAYER_MAX_SPEED,
@@ -20,7 +25,13 @@ from superasteroids.constants import (
     PLAYER_STALL_SPEED,
     PLAYER_START_ANGLE,
 )
+import superasteroids.entities.player as player_module
 from superasteroids.entities.player import PlayerCraft, player_hits_asteroid
+from superasteroids.sound import (
+    SPEECH_FUEL_CRITICAL,
+    SPEECH_FUEL_DEPLETED,
+    SPEECH_FUEL_LOW,
+)
 
 SCREEN = (800, 600)
 WIDTH, HEIGHT = SCREEN
@@ -251,6 +262,190 @@ class TestFuel:
         assert (craft.vx, craft.vy) == (0.0, 0.0)
         assert craft.angle == PLAYER_START_ANGLE
         assert craft.fuel == 42
+
+
+class TestFuelWarnings:
+    """Issue #8: every frame's burn reports the warning cues whose
+    thresholds it dropped through (``craft.fuel_warnings``). The craft owns
+    the tank, so it owns the crossings; playing the cues is the kernel's
+    business (pinned in tests/test_game_state_core.py)."""
+
+    LOW_LINE = FUEL_LOW_FRACTION * FUEL_MAX          # 150 units = 25%
+    CRITICAL_LINE = FUEL_CRITICAL_FRACTION * FUEL_MAX  # 60 units = 10%
+
+    def _burn_one_frame(self, craft):
+        return craft.update(thrusting=True, turning=0, width=WIDTH,
+                            height=HEIGHT)
+
+    def test_a_fresh_tank_burning_should_warn_of_nothing(self):
+        # GIVEN a full tank, WHEN it burns, THEN no threshold is anywhere
+        # near and the report stays empty:
+        craft = PlayerCraft(400.0, 300.0)
+        self._burn_one_frame(craft)
+        assert craft.fuel_warnings == ()
+
+    def test_sitting_on_the_line_is_silent_but_the_next_unit_warns(self):
+        # GIVEN a tank one unit above the 25% line:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = self.LOW_LINE + 1
+        # WHEN the burn lands exactly ON the line, THEN silence: the issue
+        # says the cue fires when fuel "drops BELOW" the threshold (the bar
+        # turns yellow at the line, the voice waits for the first unit
+        # under it):
+        self._burn_one_frame(craft)
+        assert craft.fuel == self.LOW_LINE
+        assert craft.fuel_warnings == ()
+        # WHEN the next unit takes it below, THEN "low fuel" fires - once:
+        self._burn_one_frame(craft)
+        assert craft.fuel_warnings == (SPEECH_FUEL_LOW,)
+        # AND the frames after, while the tank keeps falling toward the
+        # critical line, report nothing more:
+        self._burn_one_frame(craft)
+        assert craft.fuel_warnings == ()
+
+    def test_dropping_below_a_tenth_should_warn_critical(self):
+        # GIVEN a tank one unit above the 10% line:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = self.CRITICAL_LINE + 1
+        # WHEN the burn lands exactly on the line, THEN silence (the band
+        # INCLUDES 10%, the cue does not - the issue's own wording):
+        self._burn_one_frame(craft)
+        assert craft.fuel_warnings == ()
+        # WHEN the next unit takes it below, THEN "critical fuel":
+        self._burn_one_frame(craft)
+        assert craft.fuel_warnings == (SPEECH_FUEL_CRITICAL,)
+
+    def test_the_last_unit_should_warn_depleted(self):
+        # GIVEN one unit of fuel, WHEN the burn takes the tank to zero,
+        # THEN the depletion cue fires - and only that one, since no
+        # threshold line sits between one unit and none:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = FUEL_CONSUMPTION_PER_FRAME
+        assert self._burn_one_frame(craft) is True
+        assert craft.fuel == 0
+        assert craft.fuel_warnings == (SPEECH_FUEL_DEPLETED,)
+        # GIVEN the dry tank the NEXT frame, THEN there is no burn to warn
+        # about and the report is empty:
+        assert self._burn_one_frame(craft) is False
+        assert craft.fuel_warnings == ()
+
+    def test_refuelling_and_dropping_again_should_warn_twice(self):
+        # GIVEN the issue's scenario - drop below 25%, top the tank up while
+        # still thrusting, drop below 25% again - THEN the cue fires once
+        # per downward crossing, not once per session:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = self.LOW_LINE + 1
+        cues = []
+        for _ in range(2):
+            # burn from wherever the tank stands to one unit PAST the line:
+            for _ in range(int(craft.fuel - self.LOW_LINE) + 1):
+                self._burn_one_frame(craft)
+            cues.extend(craft.fuel_warnings)
+            craft.add_fuel(FUEL_POD_PICKUP)  # the pod, mid-thrust
+        assert cues == [SPEECH_FUEL_LOW, SPEECH_FUEL_LOW]
+
+    def test_refuelling_upward_should_warn_nothing(self):
+        # GIVEN a nearly empty tank topped up across every threshold, THEN
+        # the next frame reports nothing: upward crossings are silent by
+        # design (issue #8), and the report resets every frame anyway:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = 1.0
+        craft.add_fuel(FUEL_POD_PICKUP)
+        craft.update(thrusting=False, turning=0, width=WIDTH, height=HEIGHT)
+        assert craft.fuel == 1.0 + FUEL_POD_PICKUP
+        assert craft.fuel_warnings == ()
+
+    def test_draining_a_full_tank_should_warn_each_threshold_in_order(self):
+        # GIVEN a full tank under a held throttle, WHEN it runs dry, THEN
+        # exactly the three cues fire - once each, low, critical, depleted,
+        # and nothing in between or after:
+        craft = PlayerCraft(400.0, 300.0)
+        cues = []
+        while self._burn_one_frame(craft):
+            cues.extend(craft.fuel_warnings)
+        assert cues == [SPEECH_FUEL_LOW, SPEECH_FUEL_CRITICAL,
+                        SPEECH_FUEL_DEPLETED]
+
+    # ------------------------------------------- the tank's floor and latching
+
+    def _burn_under_the_low_line(self, craft):
+        """Burn (one unit per frame) until the tank sits a unit below the 25%
+        line, and return the cues said on the way down."""
+        cues = []
+        while craft.fuel > self.LOW_LINE - 1:
+            self._burn_one_frame(craft)
+            cues.extend(craft.fuel_warnings)
+        return cues
+
+    def test_the_last_burn_of_a_fractional_tank_should_land_on_zero(self):
+        # GIVEN a twelfth of a unit left in the tank (the power-5 regen perk
+        # is the only thing that makes the tank fractional), WHEN it is
+        # burned, THEN the tank lands on exactly 0 instead of overdrawing into
+        # a negative depth - the craft's burn clamps at the floor the way
+        # entities/missile.py's always has:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = FUEL_MAX_POWER_REGEN_PER_FRAME
+        assert self._burn_one_frame(craft) is True
+        assert craft.fuel == 0
+        assert craft.fuel_warnings == (SPEECH_FUEL_DEPLETED,)
+
+    def test_a_burn_through_two_lines_should_report_only_the_lower_one(
+            self, monkeypatch):
+        # GIVEN a burn greedy enough to fall through the 25% AND the 10% lines
+        # in one frame (no legal rate can; the cap is pinned anyway, because a
+        # FUEL_MAX or rate change makes it legal), THEN the report carries only
+        # "critical fuel": two cues queued in one frame is two voices, and
+        # SoundManager cuts the first off unheard - so the cap keeps the band
+        # the tank actually ended up in:
+        monkeypatch.setattr(player_module, "FUEL_CONSUMPTION_PER_FRAME",
+                            int(self.CRITICAL_LINE) + 40)  # 100 units
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = self.LOW_LINE + 1
+        self._burn_one_frame(craft)
+        assert craft.fuel == self.LOW_LINE + 1 - (self.CRITICAL_LINE + 40)
+        assert craft.fuel_warnings == (SPEECH_FUEL_CRITICAL,)
+
+    def test_a_top_up_inside_the_rearm_margin_should_keep_the_cue_muted(self):
+        # GIVEN "low fuel" already said, WHEN the tank is lifted back over the
+        # line but stays inside the re-arm margin and drops under it again,
+        # THEN the way down is SILENT; AND WHEN a pod-sized top-up clears the
+        # margin, THEN the next drop says the cue. This is what turns issue
+        # #8's "each time the threshold is crossed" into a crossing rather
+        # than a wobble:
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = self.LOW_LINE + 1
+        assert self._burn_under_the_low_line(craft) == [SPEECH_FUEL_LOW]
+        craft.fuel = self.LOW_LINE + 1        # a dribble back over the line
+        assert self._burn_under_the_low_line(craft) == []
+        craft.add_fuel(FUEL_POD_PICKUP)       # ...then a real pod
+        assert self._burn_under_the_low_line(craft) == [SPEECH_FUEL_LOW]
+
+    def test_dipping_to_empty_repeatedly_should_say_depleted_once(self):
+        # GIVEN a dry tank topped up only by the regen perk's drip, WHEN the
+        # throttle is tapped over and over, THEN "fuel depleted" is said ONCE:
+        # the drip cannot clear the re-arm margin, so the cue stays muted
+        # however many times the tank touches bottom (it used to re-fire every
+        # few tenths of a second off an overdrawn, negative tank):
+        craft = PlayerCraft(400.0, 300.0)
+        craft.fuel = 0.0
+        cues = []
+        for _ in range(6):
+            for _ in range(8):   # less than one unit of regen: a dribble
+                craft.add_fuel(FUEL_MAX_POWER_REGEN_PER_FRAME)
+                craft.update(thrusting=False, turning=0, width=WIDTH,
+                             height=HEIGHT)
+            self._burn_one_frame(craft)
+            cues.extend(craft.fuel_warnings)
+        assert cues == [SPEECH_FUEL_DEPLETED]
+        assert craft.fuel == 0
+
+    def test_a_pod_should_clear_the_rearm_margin_and_a_regen_drip_not(self):
+        # GIVEN the margin the latching is built on, THEN the issue's own
+        # refuel clears it and the regen perk's drip cannot - the arithmetic
+        # behind the two tests above, pinned where the constant is read:
+        margin = FUEL_WARNING_REARM_FRACTION * FUEL_MAX
+        assert FUEL_POD_PICKUP > margin
+        assert FUEL_MAX_POWER_REGEN_PER_FRAME < margin
 
 
 # ------------------------------------------------------------- ramming bounce

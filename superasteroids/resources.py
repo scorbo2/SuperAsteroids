@@ -18,9 +18,12 @@ ASSET_ROOT: Path = Path(__file__).resolve().parent / "assets"
 # One sub-directory per asset kind. Sound effects are named by file base name,
 # with no extension (see superasteroids/assets/sfx/README.md).
 SFX_DIR: Path = ASSET_ROOT / "sfx"
-# The spoken weapon names (see superasteroids/assets/speech/README.md). Kept
-# apart from the effects because they are a different kind of asset: recorded
-# speech in a different sample format, named after the weapon slot rather than
-# after an event. They still go through the same SoundManager, so the global
-# sound switch and the non-fatal load rules cover them for free.
+# The spoken cues: the seven weapon names and the three fuel warnings (issue
+# #8). See superasteroids/assets/speech/README.md. Kept apart from the effects
+# because they are a different kind of asset: recorded speech in a different
+# sample format, named after a weapon slot or a game state rather than after an
+# event. They still go through the same SoundManager, so the global sound
+# switch, the one-voice-at-a-time rule and the non-fatal load rules cover them
+# for free - which is also why a fuel warning cuts a weapon name off instead of
+# talking over it.
 SPEECH_DIR: Path = ASSET_ROOT / "speech"

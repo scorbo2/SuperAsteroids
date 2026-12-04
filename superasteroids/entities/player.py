@@ -16,7 +16,10 @@ import pygame
 
 from superasteroids.constants import (
     FUEL_CONSUMPTION_PER_FRAME,
+    FUEL_CRITICAL_FRACTION,
+    FUEL_LOW_FRACTION,
     FUEL_MAX,
+    FUEL_WARNING_REARM_FRACTION,
     LIGHT_GRAY,
     PLAYER_ACCELERATION,
     PLAYER_FRICTION,
@@ -31,6 +34,25 @@ from superasteroids.constants import (
     WHITE,
 )
 from superasteroids.position_utils import wrap_around
+from superasteroids.sound import (
+    SPEECH_FUEL_CRITICAL,
+    SPEECH_FUEL_DEPLETED,
+    SPEECH_FUEL_LOW,
+)
+
+# The fuel warnings of issue #8, in SEVERITY order: how full the tank has to
+# be to sit above a line (as a fraction of a full tank) paired with the cue
+# that announces dropping under it. The order is load-bearing twice: it is the
+# order the cues are queued in, and _burn_fuel keeps only the LAST one, so the
+# bottom of the list has to be the worst news. The depleted band's line is 0.0
+# - the floor of the tank rather than a line inside it - which is why
+# _dropped_under closes that one with <= where the other two are strictly
+# below (issue #8: "fuel HITS 0%" versus "drops below 25%").
+_FUEL_WARNING_BANDS = (
+    (FUEL_LOW_FRACTION, SPEECH_FUEL_LOW),
+    (FUEL_CRITICAL_FRACTION, SPEECH_FUEL_CRITICAL),
+    (0.0, SPEECH_FUEL_DEPLETED),
+)
 
 # Vertices relative to the craft's center, defined in the "facing RIGHT"
 # (angle 0) pose: apex forward, base 20 px wide aft. The per-frame rotation
@@ -51,6 +73,18 @@ class PlayerCraft:
         # Fuel intentionally lives OUTSIDE reset(): level starts must not
         # refill the tank, they carry it over (spec: Fuel).
         self.fuel = FUEL_MAX
+        # The fuel warning cue (issue #8) the LAST frame's burn dropped under,
+        # as a one-item tuple - empty whenever a frame crossed no line. The
+        # craft decides WHEN a warning is owed (it owns the tank) but never
+        # makes noise itself: the kernel relays whatever this holds to the
+        # field's play verb.
+        self.fuel_warnings: tuple[str, ...] = ()
+        # The cues already spoken while the tank stayed under their line, and
+        # therefore may not be said again until it climbs back out (see
+        # _rearm_fuel_warnings). Deliberately NOT cleared by reset(): the tank
+        # itself survives a reset, and so does how much of it has already been
+        # announced. A new game builds a new craft, which is the clean slate.
+        self._fuel_cues_said: set[str] = set()
         self.reset(x, y)
 
     def reset(self, x: float, y: float) -> None:
@@ -80,14 +114,19 @@ class PlayerCraft:
         ``turning`` is -1 (left) / 0 (straight) / +1 (right) - the owning
         state decodes held keys into these intents, so the craft never sees
         raw pygame key codes.
+
+        Also reports ``fuel_warnings``: the issue #8 cue (at most one) whose
+        threshold this frame's burn dropped under. Reset every frame, so a
+        warning can never outlive the crossing that earned it.
         """
+        self.fuel_warnings = ()
         self._rotate(turning)
         actually_thrusting = thrusting and self.fuel > 0
         if actually_thrusting:
             self._thrust()
             # Consume after the burn: the frame that empties the tank was
             # still a thrust frame; the NEXT one cannot be (spec: Fuel).
-            self.fuel -= FUEL_CONSUMPTION_PER_FRAME
+            self._burn_fuel()
         else:
             # Friction applies both when the key is released AND when the
             # tank is empty (a held key does not count as thrusting then).
@@ -97,9 +136,15 @@ class PlayerCraft:
         self.x, self.y = wrap_around(self.x, self.y, PLAYER_RADIUS, width, height)
         return actually_thrusting
 
-    def add_fuel(self, amount: int) -> None:
-        """Top up the tank (fuel pod pickup, level-end bonus), clamped at
-        FUEL_MAX (spec: Fuel - both refuels say "max 600 units")."""
+    def add_fuel(self, amount: float) -> None:
+        """Top up the tank (fuel pod pickup, level-end bonus, the power-5
+        regen drip), clamped at FUEL_MAX (spec: Fuel - both refuels say
+        "max 600 units").
+
+        Never warns: issue #8's cues key off downward crossings only, and
+        every refuel in the game comes through here, so upward crossings are
+        silent by construction rather than by a check.
+        """
         self.fuel = min(self.fuel + amount, FUEL_MAX)
 
     def draw(self, screen: pygame.Surface) -> None:
@@ -114,6 +159,75 @@ class PlayerCraft:
         pygame.draw.polygon(screen, WHITE, points, width=PLAYER_OUTLINE_WIDTH)
 
     # ------------------------------------------------------------- internals
+
+    def _burn_fuel(self) -> None:
+        """Spend this frame's unit and report (issue #8) the warning cue the
+        burn earned, if any.
+
+        A cue is earned when the tank stood at or above its line before the
+        burn and under it now, and the cue is not still muted by its last
+        announcement (see _rearm_fuel_warnings). At most ONE cue comes out per
+        frame: two cues queued in one frame means the second cuts the first
+        off unheard (SoundManager's one-voice rule), and a tank that fell
+        through two bands at once is standing in the lower one - so the cap
+        keeps the news that matters. Refuels never warn: the tank only ever
+        falls here.
+        """
+        before = self.fuel
+        # Clamped at the floor: the frame that empties the tank empties it, it
+        # does not overdraw. The subtraction used to be unclamped, which was
+        # harmless while the tank was always whole and quite loud once the
+        # power-5 regen perk started dripping fractions into it: a craft at
+        # 1/12 of a unit finished the frame at -11/12, i.e. "empty" became a
+        # depth you could be deeper in. entities/missile.py has always clamped
+        # its own tank this way.
+        self.fuel = max(0.0, before - FUEL_CONSUMPTION_PER_FRAME)
+        self._rearm_fuel_warnings(before)
+        crossed = []
+        for fraction, cue in _FUEL_WARNING_BANDS:
+            if self._dropped_under(before, fraction):
+                if cue not in self._fuel_cues_said:
+                    crossed.append(cue)
+                self._fuel_cues_said.add(cue)
+        self.fuel_warnings = tuple(crossed[-1:])
+
+    def _dropped_under(self, before: float, fraction: float) -> bool:
+        """True if the burn just taken crossed ``fraction`` of a full tank
+        downward: at or above it before, strictly below it now.
+
+        The 0.0 band is the exception, and deliberately so: zero is the floor
+        of the tank, so "reached it" IS the event, while the two lines inside
+        the tank warn only strictly below them. That is the asymmetry the HUD
+        colour bands rely on too (constants/fuel.py): a tank parked at exactly
+        a quarter reads yellow in silence.
+        """
+        threshold = fraction * FUEL_MAX
+        if fraction <= 0.0:
+            return before > 0.0 and self.fuel <= 0.0
+        return before >= threshold and self.fuel < threshold
+
+    def _rearm_fuel_warnings(self, level: float) -> None:
+        """Forget every announcement the tank has climbed back out of.
+
+        A cue stays muted until the tank stands ``FUEL_WARNING_REARM_FRACTION``
+        of its capacity ABOVE the line it warned about, which is what makes
+        issue #8's "each time the threshold is crossed" mean *crossed* rather
+        than *wobbled on the line*: a 60-unit pod (10% of a fresh tank) re-arms
+        every band it lifts past, while the regen perk's 5/60-of-a-unit-per-
+        frame drip needs 144 frames of coasting - 2.4 s - to climb the margin
+        at all.
+
+        Checked at the start of a burn, against the level BEFORE it - the only
+        moment the tank can have risen since the last check is between burns,
+        and the burn itself can only lower it.
+        """
+        margin = FUEL_WARNING_REARM_FRACTION * FUEL_MAX
+        self._fuel_cues_said = {
+            cue
+            for fraction, cue in _FUEL_WARNING_BANDS
+            if cue in self._fuel_cues_said
+            and level < fraction * FUEL_MAX + margin
+        }
 
     def _rotate(self, turning: int) -> None:
         if turning == 0:

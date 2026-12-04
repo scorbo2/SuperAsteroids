@@ -298,6 +298,19 @@ number, read `constants/`, never `docs/`.
     a gravity well's core still ignores armor entirely. Pinned in
     `test_ufo.py` (the saucer's own math) and `test_game_state_ufos.py` (what
     each attack is worth, and the payout).
+15. **The fuel gauge is a three-band warning light, fill AND trough** (issue #8,
+    the trough added afterwards by hand). The spec's "bright green foreground
+    ... on a dark green background" is now the ABOVE-25% band only:
+    `hud.fuel_bar_colors()` answers with a (fill, trough) pair per band - green
+    on dark green above 25%, yellow on dark yellow from 25% down to 10%
+    inclusive, red on dark red below - keyed on the same `FUEL_LOW_FRACTION` /
+    `FUEL_CRITICAL_FRACTION` the spoken warnings use, each trough being its own
+    fill at 64/255. Two related rules the spec never had: `build_hud_data`
+    clamps the gauge to 0..1, and the craft's burn never takes the tank below 0
+    (see `docs/fuel_warnings.md` for the latching that goes with the cues).
+    Pinned in `test_hud.py` (band edges, the fill/trough pairing, and what
+    actually lands on the pixels) and `test_player_craft.py` (the cues and the
+    tank floor).
 
 ### Comment/docstring corrections already made
 

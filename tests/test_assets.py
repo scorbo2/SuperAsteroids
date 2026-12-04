@@ -25,12 +25,12 @@ from superasteroids.resources import (  # noqa: E402
 from superasteroids.sound import ALL_SFX, ALL_SPEECH  # noqa: E402
 
 # Every declared cue name against the directory it must be found in. Effects
-# and spoken weapon names are two folders on purpose (see assets/speech's
-# README): different recording format, different naming scheme, and
-# SoundManager looks in exactly one directory per kind.
+# and spoken cues (weapon names, fuel warnings) are two folders on purpose (see
+# assets/speech's README): different recording format, different naming scheme,
+# and SoundManager looks in exactly one directory per kind.
 DECLARED_IN = (
     ("effects", ALL_SFX, SFX_DIR),
-    ("spoken weapon names", ALL_SPEECH, SPEECH_DIR),
+    ("spoken cues", ALL_SPEECH, SPEECH_DIR),
 )
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent / "superasteroids"
@@ -46,10 +46,12 @@ class AssetLayoutTests(unittest.TestCase):
         )
 
     def test_speech_directory_exists(self):
-        """The seven spoken weapon names need a home of their own.
+        """The ten spoken cues (seven weapon names, three fuel warnings) need
+        a home of their own.
 
         A missing speech folder is not fatal by design (the game switches
-        weapons in silence), which is exactly why it is asserted here.
+        weapons and reports a dry tank in silence), which is exactly why it is
+        asserted here.
         """
         self.assertTrue(
             SPEECH_DIR.is_dir(),

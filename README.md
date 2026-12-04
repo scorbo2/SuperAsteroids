@@ -182,6 +182,42 @@ period or not, and they will eat your paycheck.
 See [docs/ufo_enhancements.md](docs/ufo_enhancements.md) for the numbers, the
 tuning knobs, and the deliberate weirdnesses.
 
+## Fuel (the gauge, and the tank that talks)
+
+A fresh run starts with **600 units of fuel** and spends one unit for every
+frame you actually thrust. Out of fuel costs you thrust *only*: you can still
+turn, still shoot, and still coast on momentum - you just cannot push your way
+out of a rock field. Pods pay out 60 units each, every level advance tips you
+120 more, and a weapon in hand at power level 5 drips fuel back while you coast
+(all capped at 600).
+
+The HUD's `Fuel:` gauge is a three-band warning light now, and the tank narrates
+it ([issue #8](https://github.com/scorbo2/SuperAsteroids/issues/8)):
+
+| Fuel in the tank | The gauge (fill on its trough) | What you hear |
+| --- | --- | --- |
+| above 25% | green on dark green | nothing |
+| 10% up to 25% | yellow on dark yellow | "Low fuel", as the burn drops you under 25% |
+| under 10% | red on dark red | "Critical fuel" under 10%, "Fuel depleted" at zero |
+
+The whole bar changes together, so a low tank turns the *gauge* yellow rather
+than just the sliver of fuel left in it. Both halves key off the same two
+numbers (`FUEL_LOW_FRACTION` and `FUEL_CRITICAL_FRACTION` in
+`constants/fuel.py`), so the bar cannot look safe while the voice says
+otherwise. The warnings are spoken clips from
+`assets/speech/` - the same folder your weapons talk out of - so one speaks at a
+time and `F2` mutes the lot.
+
+Two small rules make this bearable to listen to. Refuelling is silent, and each
+warning fires per *downward* crossing: drain under a quarter, grab a pod, drain
+under a quarter again, and you hear "Low fuel" twice. But a warning stays quiet
+until the tank has climbed 2% of its capacity back over the line it warned
+about, so feathering the throttle on the 25% line says it once rather than
+clicking along with your right hand.
+
+See [docs/fuel_warnings.md](docs/fuel_warnings.md) for the bands, the latching,
+and where each piece lives.
+
 ## "Debug mode" (cheating)
 
 Starting the game with the `--debug` argument enters "debug mode", where

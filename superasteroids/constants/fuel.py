@@ -14,13 +14,36 @@ FUEL_CONSUMPTION_PER_FRAME = 1             # per thrusting frame
 # it, and missiles cannot refuel - a fuel pod they touch still just
 # detonates both). Lives here rather than in the missile section above
 # because it derives from FUEL_MAX, which this section defines.
-# Integer units on purpose: the craft's tank deals in whole units, and
-# entities/missile clamps every burn at zero, so a fractional tank can never go
-# negative even if FUEL_MAX or the rate stops being even (flooring the spec's
-# FUEL_MAX / 2 is then at most one frame short of an exact half tank).
+# Integer units on purpose: entities/missile clamps every burn at zero, so a
+# fractional tank can never go negative even if FUEL_MAX or the rate stops
+# being even (flooring the spec's FUEL_MAX / 2 is then at most one frame short
+# of an exact half tank). The craft's tank has clamped the same way ever since
+# issue #8 - its burns used to be the only unclamped fuel subtraction in the
+# game, which mattered as soon as the power-5 regen perk made the tank
+# fractional (a dry craft then burned straight past zero into a negative tank).
 MISSILE_FUEL_MAX = FUEL_MAX // 2           # units, per missile at launch
 FUEL_LEVEL_END_BONUS = 120                 # added on every level advance (clamped)
 FUEL_POD_PICKUP = 60                       # added per pod collected (clamped)
+# The two thresholds the whole fuel-warning system shares (issue #8): the
+# HUD bar changes colour AT them and the spoken warnings fire as the tank
+# DROPS THROUGH them (once per crossing, subject to the re-arm margin below).
+# Kept as fractions of the tank so the HUD's 0..1 bar
+# and the craft's unit tank compare against the same numbers however
+# FUEL_MAX changes. Note the deliberate asymmetry the issue spells out:
+# the yellow band INCLUDES its edges (25% and 10% are yellow), while a cue
+# fires only strictly BELOW its threshold - sitting at exactly a quarter
+# tank paints yellow in silence.
+FUEL_LOW_FRACTION = 0.25                   # 25%: yellow band, "low fuel" cue
+FUEL_CRITICAL_FRACTION = 0.10              # 10%: red band, "critical fuel" cue
+# How far ABOVE its line the tank has to climb before a warning cue may be
+# spoken again (issue #8's "each time the threshold is crossed"). The
+# margin is what separates "crossed again" from "wobbled on the line": a fuel
+# pod is +60 units - 10% of a fresh tank, so the issue's refuel-then-drain
+# scenario re-arms every band it lifts past - while the power-5 regen perk
+# drips 5/60 of a unit per coasting frame and cannot lift the tank this far
+# before the next burn. Without it, tapping the throttle on a dry tank with a
+# level-5 weapon in hand said "fuel depleted" several times a second.
+FUEL_WARNING_REARM_FRACTION = 0.02         # 12 units of a 600-unit tank
 # Passive regen granted when the player holds any weapon at power level 5.
 # 5 units/second at 60 FPS = 1/12 unit per frame. The power level that unlocks
 # it is spelled out (like the three own-weapon immunity levels) so the perk

@@ -23,7 +23,14 @@ import pytest
 import pygame
 
 from superasteroids.constants import (
+    FUEL_BAR_BG,
+    FUEL_BAR_BG_CRITICAL,
+    FUEL_BAR_BG_LOW,
     FUEL_BAR_FG,
+    FUEL_BAR_FG_CRITICAL,
+    FUEL_BAR_FG_LOW,
+    FUEL_CRITICAL_FRACTION,
+    FUEL_LOW_FRACTION,
     GRAY,
     HUD_ACTIVE_WEAPON_BORDER_COLOR,
     HUD_ALPHA,
@@ -56,6 +63,7 @@ from superasteroids.hud import (
     _stat_lines,
     charge_bar_rect,
     draw_game_hud,
+    fuel_bar_colors,
     hud_panel_height,
     weapon_icon_layout,
 )
@@ -617,6 +625,128 @@ class TestLines:
         screen = _screen(data)
         draw_game_hud(screen, data)
         assert _painted_pixels(screen) > 0
+
+
+class TestFuelBarColors:
+    """Issue #8: the gauge wears the warning bands - green above 25%, yellow
+    down to 10% inclusive, red below - and the trough shifts WITH the fill, so
+    the bar reads as one warning light rather than a coloured stick in a green
+    groove. The spec's fixed dark green survives only as the green band's
+    trough; tests/README.md records the departure."""
+
+    @pytest.mark.parametrize("fraction, expected", [
+        (1.0, (FUEL_BAR_FG, FUEL_BAR_BG)),
+        (0.26, (FUEL_BAR_FG, FUEL_BAR_BG)),       # above 25%: still green
+        (FUEL_LOW_FRACTION,                      # 25% itself: yellow
+         (FUEL_BAR_FG_LOW, FUEL_BAR_BG_LOW)),
+        (0.2, (FUEL_BAR_FG_LOW, FUEL_BAR_BG_LOW)),
+        (FUEL_CRITICAL_FRACTION,                 # 10% itself: yellow
+         (FUEL_BAR_FG_LOW, FUEL_BAR_BG_LOW)),
+        (0.09, (FUEL_BAR_FG_CRITICAL, FUEL_BAR_BG_CRITICAL)),
+        (0.0, (FUEL_BAR_FG_CRITICAL, FUEL_BAR_BG_CRITICAL)),
+    ])
+    def test_the_bands_should_split_at_the_warning_thresholds(self,
+                                                              fraction,
+                                                              expected):
+        # GIVEN a tank fraction anywhere along the gauge, THEN the band edges
+        # land exactly where the issue (and the spoken warnings) put them -
+        # the yellow band INCLUDES both of its edges - and the answer is always
+        # a (fill, trough) pair from the same band:
+        assert fuel_bar_colors(fraction) == expected
+
+    def test_each_trough_should_be_its_own_band_fill_dimmed(self):
+        # GIVEN the three bands, THEN each trough is that band's fill with its
+        # bright channels taken to 64/255 - the single rule behind
+        # constants/colors.py, and the reason a yellow or red fill stays the
+        # brightest thing in the bar instead of drowning in someone else's
+        # groove:
+        dimmed = 64
+        for fraction in (1.0, 0.2, 0.05):
+            fill, trough = fuel_bar_colors(fraction)
+            assert trough == tuple(dimmed if channel else 0
+                                   for channel in fill)
+
+    def _row_pixels_in(self, screen, data, color):
+        """How many pixels of the fuel line's row slot land on ``color``
+        EXACTLY (as blended onto the panel).
+
+        Exact rather than ``_near``: blended down, the three troughs sit 38
+        units apart in a single channel - well inside ``_near``'s 60-unit
+        tolerance - so a loose match would call any trough a match for all
+        three, which is precisely the thing being asserted here.
+        """
+        target = _on_panel(color)
+        top = (HUD_MARGIN + HUD_TEXT_PADDING
+               + len(_stat_lines(data)) * HUD_LINE_SPACING)
+        return sum(
+            1
+            for y in range(top, top + HUD_LINE_SPACING)
+            for x in range(_panel_left(), _panel_left() + HUD_WIDTH)
+            if screen.get_at((x, y))[:3] == target)
+
+    def _painted_bar_width(self, screen, data, color):
+        """The widest run of ``color`` (as blended onto the panel) across
+        the fuel line's row slot - the bar's own width, or 0 if absent."""
+        matches = _near(color)
+        top = (HUD_MARGIN + HUD_TEXT_PADDING
+               + len(_stat_lines(data)) * HUD_LINE_SPACING)
+        widths = []
+        for y in range(top, top + HUD_LINE_SPACING):
+            run = [x for x in range(_panel_left(),
+                                    _panel_left() + HUD_WIDTH)
+                   if matches(screen.get_at((x, y))[:3])]
+            widths.append(max(run) - min(run) + 1 if run else 0)
+        return max(widths)
+
+    def test_a_low_tank_should_paint_its_bar_yellow(self):
+        # GIVEN a tank at 20% - inside the yellow band - THEN the fuel line
+        # paints a run of yellow (proportionally wide: the fill IS the tank,
+        # the band test is about the hue, not the fill maths) and NEITHER of
+        # the other two band colours shows up on that row at all:
+        data = _data(fuel_fraction=0.2)
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        assert self._painted_bar_width(screen, data,
+                                       FUEL_BAR_FG_LOW) > 10
+        for other in (FUEL_BAR_FG, FUEL_BAR_FG_CRITICAL):
+            assert self._painted_bar_width(screen, data, other) <= 2
+        # ...and the TROUGH moved with it: the groove around that yellow fill
+        # is dark yellow, and no dark green or dark red is anywhere on the row:
+        assert self._row_pixels_in(screen, data, FUEL_BAR_BG_LOW) > 100
+        for other in (FUEL_BAR_BG, FUEL_BAR_BG_CRITICAL):
+            assert self._row_pixels_in(screen, data, other) == 0
+
+    def test_a_critical_tank_should_paint_its_bar_red(self):
+        # GIVEN a tank at 5% - below the critical line - THEN the (narrow,
+        # 5%-wide) fill is red and neither green nor yellow shows up on the
+        # row at all:
+        data = _data(fuel_fraction=0.05)
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        assert self._painted_bar_width(screen, data,
+                                       FUEL_BAR_FG_CRITICAL) > 3
+        for other in (FUEL_BAR_FG, FUEL_BAR_FG_LOW):
+            assert self._painted_bar_width(screen, data, other) <= 2
+        # A 5%-wide fill leaves most of the bar as trough, and all of it is
+        # dark red - the gauge is red even where there is no fuel left:
+        assert self._row_pixels_in(screen, data, FUEL_BAR_BG_CRITICAL) > 100
+        for other in (FUEL_BAR_BG, FUEL_BAR_BG_LOW):
+            assert self._row_pixels_in(screen, data, other) == 0
+
+    def test_a_full_tank_should_still_paint_its_bar_green(self):
+        # GIVEN a full tank (the spec's original bar), THEN green survives
+        # as the above-25% band, and the warning colours stay off the row:
+        data = _data(fuel_fraction=1.0)
+        screen = _screen(data)
+        draw_game_hud(screen, data)
+        assert self._painted_bar_width(screen, data, FUEL_BAR_FG) > 100
+        for other in (FUEL_BAR_FG_LOW, FUEL_BAR_FG_CRITICAL):
+            assert self._painted_bar_width(screen, data, other) <= 2
+        # The spec's own bar, band and all: a full tank still shows the dark
+        # green trough as the 1 px frame the fill leaves around it:
+        assert self._row_pixels_in(screen, data, FUEL_BAR_BG) > 100
+        for other in (FUEL_BAR_BG_LOW, FUEL_BAR_BG_CRITICAL):
+            assert self._row_pixels_in(screen, data, other) == 0
 
 
 class TestText:

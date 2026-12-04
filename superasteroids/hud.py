@@ -38,7 +38,13 @@ from superasteroids.constants import (
     CYAN,
     FPS,
     FUEL_BAR_BG,
+    FUEL_BAR_BG_CRITICAL,
+    FUEL_BAR_BG_LOW,
     FUEL_BAR_FG,
+    FUEL_BAR_FG_CRITICAL,
+    FUEL_BAR_FG_LOW,
+    FUEL_CRITICAL_FRACTION,
+    FUEL_LOW_FRACTION,
     FUEL_MAX,
     GREEN,
     HUD_ACTIVE_WEAPON_BORDER_COLOR,
@@ -115,8 +121,11 @@ class HudData:
     ``weapon_icons`` holds one ``WeaponIconStatus`` per arsenal slot, in
     hotkey order (issue #6's icon row).
 
-    ``fuel_fraction`` (0..1) is the "Fuel:" progress-bar line - bright green
-    on dark green, sitting between the stat lines and the weapon block. The
+    ``fuel_fraction`` (0..1) is the "Fuel:" progress-bar line - fill AND
+    trough wear the issue #8 colour band as a pair (green above 25%, yellow
+    down to 10% inclusive, red below; see ``fuel_bar_colors``), so the gauge
+    reads as one warning light rather than a coloured stick in a green
+    groove. It sits between the stat lines and the weapon block. The
     spec ("The fuel line is always the last line in the HUD") predates the
     icon row; with the arsenal now ending the panel, a trailing fuel bar
     read as part of the weapon display, so the weapon block is last and the
@@ -156,7 +165,11 @@ def build_hud_data(field, sound_on: bool, game_time_frames: int) -> HudData:
         weapon_icons=_weapon_icons(field.arsenal),
         sound_on=sound_on,
         game_time_seconds=game_time_frames // FPS,
-        fuel_fraction=field.craft.fuel / FUEL_MAX,
+        # Clamped to the 0..1 HudData promises: the tank may legitimately read
+        # as empty, never as a negative fraction of itself. (fuel_bar_colors'
+        # bands are only defined on that interval, and a gauge that can be
+        # "more empty than empty" invites a fill width of its own.)
+        fuel_fraction=min(1.0, max(0.0, field.craft.fuel / FUEL_MAX)),
     )
 
 
@@ -259,8 +272,11 @@ def draw_game_hud(screen: pygame.Surface, data: HudData) -> None:
     # Fuel said "always the last line", but the spec's panel had no icon
     # row - a fuel bar trailing the arsenal read as part of it (manual
     # testing, issue #6), so the weapon block is now the panel's last item.
+    # One call picks BOTH halves of the gauge: fill and trough are a pair, and
+    # the pairing is why there is no separate background choice to get wrong.
+    fuel_fill, fuel_trough = fuel_bar_colors(data.fuel_fraction)
     _draw_progress_line(surface, y, "Fuel:", data.fuel_fraction,
-                        FUEL_BAR_FG, FUEL_BAR_BG, available_width)
+                        fuel_fill, fuel_trough, available_width)
     y += HUD_LINE_SPACING
     surface.blit(_fit_render(HUD_WEAPON_TABLE_HEADER, CYAN, available_width),
                  (HUD_TEXT_PADDING, y))
@@ -425,6 +441,31 @@ def _draw_weapon_icon(surface: pygame.Surface, icon: WeaponIconStatus,
             surface, HUD_ACTIVE_WEAPON_BORDER_COLOR,
             pygame.Rect(cx - half, cy - half, 2 * half, 2 * half),
             width=HUD_ACTIVE_WEAPON_BORDER_WIDTH)
+
+
+def fuel_bar_colors(fraction: float) -> tuple[tuple, tuple]:
+    """The fuel gauge's ``(fill, trough)`` for a 0..1 tank fraction (issue #8).
+
+    Green above 25%, yellow from 25% down to 10% (both edges inclusive), red
+    below 10% - the same two thresholds the spoken warnings key off
+    (constants/fuel.py), so the bar and the voice cannot disagree about where
+    "low" starts.
+
+    Both halves of the bar leave this ONE function together because they are a
+    pair, not a colour and a backdrop: every trough is its own band's fill at
+    64/255 (constants/colors.py), which is what keeps the fill the brightest
+    thing in the bar in all three bands. A call site that took the fill from
+    here and the background from a constant could paint a red fill in a green
+    groove, and no test would notice until someone squinted at it.
+
+    Public for the tests: the band edges are the contract, and sampling the
+    function is the honest way to pin them.
+    """
+    if fraction > FUEL_LOW_FRACTION:
+        return FUEL_BAR_FG, FUEL_BAR_BG
+    if fraction >= FUEL_CRITICAL_FRACTION:
+        return FUEL_BAR_FG_LOW, FUEL_BAR_BG_LOW
+    return FUEL_BAR_FG_CRITICAL, FUEL_BAR_BG_CRITICAL
 
 
 def _draw_progress_line(surface: pygame.Surface, y: int, label: str,
