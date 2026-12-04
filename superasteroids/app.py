@@ -160,8 +160,8 @@ class SuperAsteroidsApp:
         # (issue #9) - the same courtesy to_pause() asks of on_pause, and the
         # only chance there is: the finished GameState is dropped when this
         # returns, and to_game() builds a brand-new world. Read through the
-        # base hook, so no mode name an isinstance and a mode that never ran
-        # simply reports None.
+        # base hook, so no mode needs an isinstance check, and a mode that never
+        # ran simply reports None.
         report = self._state.run_report()
         self._state = GameOverState(self, special_message, report)
 
