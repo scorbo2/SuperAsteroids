@@ -316,12 +316,19 @@ class TestCrushCore:
 
     def test_a_saucer_that_reaches_the_core_should_die(self, game_state,
                                                       fake_ufo, fake_app):
+        # GIVEN a saucer that reached the event horizon, THEN it is gone, the
+        # core's cue played - and the run counts it as a destroyed saucer: the
+        # crush is not "damage", but a PLAYER weapon did the killing,
+        # which is the only test issue #9's kill tally applies (this is the one
+        # destruction path that calls destroy_ufo directly, so it counts by
+        # passing through the same verb as every beam and rocket):
         game_state._wells = [_well()]
         game_state._ufos = [fake_ufo(100.0, 100.0)]
 
         gravity_wells.resolve_contacts(game_state._field, WIDTH, HEIGHT)
         assert game_state._ufos == []
         assert SFX_UFO_DESTROYED in fake_app.sound.played
+        assert game_state._field.ufo_kills == 1
 
     def test_a_mine_on_the_core_should_detonate(self, game_state):
         # GIVEN a mine sitting on the core, THEN the well is a chain-reaction

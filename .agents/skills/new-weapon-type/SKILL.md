@@ -52,7 +52,10 @@ use: in-flight caps (cannon/mines/wells), reload cadence + salvo size
 - **Scoring**: one successful press = exactly one "shot" (a multi-rock
   salvo is still one shot). Asteroid destruction via
   `field.apply_asteroid_impact(score=True)` is a "hit"; UFO, drop and
-  own-missile kills are not.
+  own-missile kills are not. `_on_weapon_press` also tallies the shot to
+  `weapon.NAME` (issue #9's favorite/least-favorite stats), so your weapon
+  is tallied by existing code the moment its `NAME` is registered - it
+  needs no scoring row, table, or counter of its own.
 - **Friendly fire**: does it endanger the player's own craft? If yes, it
   needs a grace period and/or a level-5 immunity, and its own pass calls
   `field.game_over(FRIENDLY_FIRE_MESSAGE)` and returns `False`.
@@ -303,6 +306,10 @@ counts sound plays ("exactly once" is testable), no global random seeding.
 - **Blocked presses** must not spawn, score, or sound. Test all three.
 - **One press = one shot** even for salvos; one activation cue even for
   salvos (`_on_weapon_press` runs once per press - keep it that way).
+- **Weapon names are sort keys** (issue #9's favorite/least-favorite
+  pair). `score._alphabetization_key` folds case AND strips accents, so an
+  accented `NAME` (issue #14's "Überraschung!") files under its plain
+  letter. Do not "simplify" that to `sorted()`.
 - **`field.clear_objects()`** forgetting your list leaks this level's
   hazards into next level.
 - **Five rows exactly** in every per-level table (`MAX_WEAPON_POWER`).
