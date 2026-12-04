@@ -6,7 +6,8 @@ input, the HUD, and the literal frame order in ``update()``. Everything with a
 better home has one:
 
   * ``states/field.py`` (``GameField``) owns the world - the twelve object
-    lists, the craft, its arsenal, its score, its level - and the VERBS every
+    lists, the craft, its arsenal, its score, its saucer tally, its level -
+    and the VERBS every
     collision rule shares: asteroid impacts, saucer damage and death, missile
     shoot-downs, mine detonations, drop destruction, the saucer payout, ending
     the run, playing a cue. The questions a pass keeps asking the weapon in

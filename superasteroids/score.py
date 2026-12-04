@@ -10,12 +10,16 @@ Spec ("Scoring the game"):
 Stats carry across levels and reset to zero at the start of a new game's
 level 1 (a fresh GameState builds a fresh tracker).
 
-Issue #9 added the two tallies the Game Over screen reports and the HUD never
-showed: WHICH weapon fired each shot (whence the favorite/least-favorite
-pair and its tie-break rules), and how many saucers the player put in the
-ground. Only the first of those is a scoring number - the per-weapon tally
-shares the shot counter's single counting site precisely so the two can never
-disagree about how many shots the run contained.
+Issue #9 added one run stat here: WHICH weapon fired each shot, which is what
+makes the Game Over screen's favorite/least-favorite pair answerable. It joins
+the shot total rather than standing beside it on purpose - the columns grow in
+``record_shot`` alongside the total, so they can never disagree about how many
+shots the run contained.
+
+Issue #9's other new stat, the count of saucers the player destroyed, is
+deliberately NOT tracked in this module: whoever performs the kill owns the
+count of it, so that number is ``GameField.ufo_kills`` (``states/field.py``),
+written by ``destroy_ufo``. Nothing here knows what a saucer is.
 """
 
 import random
