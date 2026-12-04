@@ -401,11 +401,42 @@ class TestLevelAdvance:
     def test_a_level_advance_should_not_touch_the_score(self, game_state):
         # GIVEN a run in progress, THEN the score carries across levels (the
         # stats are per game, and the hit rate would be nonsense otherwise):
-        game_state._score.record_shot()
+        game_state._score.record_shot("Cannon")
         game_state._score.record_hit()
         game_state._advance_level()
         assert (game_state._score.shots_fired, game_state._score.hits) == (1,
                                                                           1)
+
+    def test_a_level_advance_should_not_touch_the_per_weapon_tally(
+            self, game_state):
+        # GIVEN two weapons that fired during the level just cleared, THEN the
+        # columns still add up to the run's shots after the sweep, so the Game
+        # Over screen's favorite/least-favorite pair describes the whole run
+        # rather than the last level (issue #9):
+        game_state._score.record_shot("Cannon")
+        game_state._score.record_shot("Laser")
+        game_state._score.record_shot("Laser")
+
+        game_state._advance_level()
+
+        assert game_state._score.shots_by_weapon == {"Cannon": 1, "Laser": 2}
+        assert game_state._score.weapon_preferences().favorite == "Laser"
+
+    def test_saucers_swept_by_a_level_advance_should_not_count_as_kills(
+            self, game_state, fake_ufo):
+        # GIVEN three saucers still flying when the last rock cleared, THEN the
+        # level sweep retires them WITHOUT banking a kill each (issue #9: "UFOs
+        # removed from play at the end of a level do not count"). The sweep and
+        # the kill share no code, and this is the test that keeps them from
+        # being merged into one convenient loop:
+        game_state._ufos = [fake_ufo(100.0, 100.0),
+                            fake_ufo(300.0, 100.0),
+                            fake_ufo(500.0, 100.0)]
+
+        game_state._advance_level()
+
+        assert game_state._ufos == []
+        assert game_state._field.ufo_kills == 0
 
 
 # ------------------------------------------------------------ debug hotkeys

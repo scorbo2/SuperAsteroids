@@ -89,6 +89,10 @@ class GameField:
         self.arsenal = arsenal
         self.level = level
         self._score = ScoreTracker()
+        # Saucers the player destroyed this run (issue #9). Lives beside the
+        # score because it follows the same lifetime rule: it survives every
+        # level advance and dies with the game.
+        self._ufo_kills = 0
         self.asteroids: list = []
         self.projectiles: list = []
         # Enemy shots live in a SEPARATE list from the player's: their
@@ -128,10 +132,29 @@ class GameField:
 
     @property
     def score(self) -> ScoreTracker:
-        """Shots, hits and the nickname - written only by the verbs that count
-        a player action (``apply_asteroid_impact``) and by the state's press
-        routing. Read-only here so a pass cannot quietly re-tally itself."""
+        """Shots (total and per weapon), hits and the nickname - written only
+        by the verbs that count a player action (``apply_asteroid_impact``) and
+        by the state's press routing. Read-only here so a pass cannot quietly
+        re-tally itself."""
         return self._score
+
+    @property
+    def ufo_kills(self) -> int:
+        """Saucers the player put in the ground this run (issue #9).
+
+        Written only by ``destroy_ufo``, which is where every player weapon
+        reaches a saucer - including a gravity well's crush, which is a player
+        weapon by any reading of the word. A level advance does NOT add to it:
+        ``clear_objects`` blanks the saucer list without going through the
+        verb, which is how the ticket's "a saucer removed at the end of a level
+        does not count" rule comes for free rather than as a flag every caller
+        has to remember to pass.
+
+        Read-only for the same reason ``score`` is: the tally belongs to the
+        verb that performs the kill, and a pass able to re-tally it is a pass
+        that will.
+        """
+        return self._ufo_kills
 
     @property
     def drops(self) -> list:
@@ -323,7 +346,8 @@ class GameField:
         spawns the new field - nothing from the level just left may survive
         the boundary. The powerup/UFO spawn clocks and the score are
         deliberately NOT here: they persist across levels (spec: Timers /
-        Scoring).
+        Scoring) - and neither is the saucer tally, which is why sweeping this
+        list is not the same thing as a kill (issue #9).
         """
         self.asteroids = []
         self.projectiles = []
@@ -416,6 +440,9 @@ class GameField:
             self.ufos.remove(ufo)
         except ValueError:
             return  # already shredded by another hit this frame
+        # Counted AFTER the removal, so the same one-frame pile-on that the
+        # ValueError guard absorbs cannot bank the kill twice (issue #9).
+        self._ufo_kills += 1
         self.play(SFX_UFO_DESTROYED)
         self.particles.extend(spawn_ufo_explosion(ufo.x, ufo.y))
         self.spawn_ufo_rewards(ufo.x, ufo.y)

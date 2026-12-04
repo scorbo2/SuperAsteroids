@@ -105,9 +105,10 @@ costs avoided, an empty-or-seeded field, and a clock that only moves when a test
 calls `state.update()`.
 
 The world itself lives in `states/field.py` (`GameField`): the twelve object
-lists, the craft, its arsenal, its score, the seven verbs every collision pass
-shares (asteroid impacts, saucer damage and destruction, missile shoot-downs,
-mine detonations, drop destruction, the saucer payout) and the level sweep.
+lists, the craft, its arsenal, its score and saucer tally, the seven verbs
+every collision pass shares (asteroid impacts, saucer damage and destruction,
+missile shoot-downs, mine detonations, drop destruction, the saucer payout)
+and the level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table

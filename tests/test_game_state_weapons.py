@@ -9,6 +9,11 @@ indistinguishable from a frame in which the player never touched the bar.
 Each weapon measures its own press gate against a different in-play list
 (projectiles, mines, wells, or nothing at all), and ``_press_target_list`` is
 the only place that decides who gets what, so that routing is pinned here too.
+
+Issue #9's per-weapon tally rides along here because the very same ``if`` that
+decides whether a press activated also records whose shot it was: a blocked
+press must add nothing to a weapon's column, and no other test file can see
+both halves of that at once.
 """
 
 import pytest
@@ -240,6 +245,54 @@ def test_a_cannon_fan_should_be_one_shot_and_one_cue(game_state, fake_app):
     assert len(game_state._projectiles) == 3
     assert game_state._score.shots_fired == 1
     assert fake_app.sound.played == [SFX_CANNON_BY_LEVEL[1]]
+
+
+# ------------------------------------------- per-weapon shot tally (issue #9)
+
+def test_a_press_should_tally_its_shot_to_the_weapon_in_hand(game_state):
+    # GIVEN the cannon firing three times and the missile weapon once, THEN
+    # each weapon's column holds its own shots and the run's favorite is the
+    # cannon. The column keys are the weapon TYPE names the powerup icons and
+    # the HUD already print, so the Game Over screen can name a favorite
+    # without learning a name table of its own:
+    equip(game_state, "Cannon", power_level=1)
+    for _ in range(3):
+        game_state.handle_events([keydown(pygame.K_SPACE)])
+    equip(game_state, "Homing missiles", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+
+    assert game_state._score.shots_by_weapon == {"Cannon": 3,
+                                                 "Homing missiles": 1}
+    assert game_state._score.weapon_preferences().favorite == "Cannon"
+
+
+def test_a_blocked_press_should_add_nothing_to_its_weapon_tally(game_state):
+    # GIVEN the missile weapon mid-reload (its own press gate), THEN the
+    # refused second press adds no shot to the total AND no entry beyond the
+    # launch that actually happened. A blocked activation is "the player never
+    # touched the bar", and a favorite inflated by presses the weapon refused
+    # would be a lie printed on the Game Over screen:
+    equip(game_state, "Homing missiles", power_level=1)
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+
+    assert game_state._score.shots_fired == 1
+    assert game_state._score.shots_by_weapon == {"Homing missiles": 1}
+
+
+def test_a_multi_projectile_salvo_should_fill_one_column_with_one_shot(
+        game_state):
+    # GIVEN the power-2 cannon's three-shot fan, THEN its column grows by one
+    # however many rocks went up: the tally shares the shot counter's single
+    # counting site, which is the only reason the two can never disagree about
+    # how many shots the run contained:
+    equip(game_state, "Cannon", power_level=2)
+
+    game_state.handle_events([keydown(pygame.K_SPACE)])
+
+    assert len(game_state._projectiles) == 3
+    assert game_state._score.shots_by_weapon == {"Cannon": 1}
 
 
 # --------------------------------------------------- weapon switching (issue #2)

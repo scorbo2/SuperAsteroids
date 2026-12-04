@@ -6,7 +6,8 @@ input, the HUD, and the literal frame order in ``update()``. Everything with a
 better home has one:
 
   * ``states/field.py`` (``GameField``) owns the world - the twelve object
-    lists, the craft, its arsenal, its score, its level - and the VERBS every
+    lists, the craft, its arsenal, its score, its saucer tally, its level -
+    and the VERBS every
     collision rule shares: asteroid impacts, saucer damage and death, missile
     shoot-downs, mine detonations, drop destruction, the saucer payout, ending
     the run, playing a cue. The questions a pass keeps asking the weapon in
@@ -379,10 +380,16 @@ class GameState(GameModeState):
         ONLY a successful activation records a shot (spec: "Weapon
         activation") - or plays its SFX: the firing sounds key off the
         same success, so a blocked press (projectile cap, charge below 20,
-        mine cap reached, well cap reached) is silent and not counted."""
+        mine cap reached, well cap reached) is silent and not counted.
+
+        The recorded shot carries the weapon's TYPE name, which is what makes
+        the Game Over screen's favorite/least-favorite pair answerable (issue
+        #9) - this is the one place in the game that both knows a shot happened
+        and knows who fired it, so it is the one place that says both.
+        """
         weapon = self._arsenal.active
         if weapon.on_press(self._craft, self._press_target_list()):
-            self._score.record_shot()
+            self._score.record_shot(weapon.NAME)
             self._play_weapon_activation_sound()
 
     def _press_target_list(self) -> list:

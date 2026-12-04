@@ -14,6 +14,12 @@ Issue #3 added two more things worth pinning here: a saucer now SOAKS hits (the
 frame decides what each attack is worth against its armor, and a saucer that
 survives stays dangerous), and a saucer that DIES pays out 1-3 drops, which is
 the only guaranteed payout in the game.
+
+Issue #9 added the third number worth pinning: the run's saucer-kills tally, so
+the tests below check it beside the cue, the debris and the payout it shares
+one verb with. `test_game_state_core.py` pins the other half of its lifetime:
+kept across a level advance, and NOT incremented by the sweep that retires the
+saucers still flying when the level ends.
 """
 
 import math
@@ -349,6 +355,48 @@ class TestSaucerDestruction:
         assert fake_app.sound.played == sounds
         assert len(game_state._particles) == particles
         assert len(game_state._field.drops) == drop_count
+        # Issue #9: the same pile-on that pays once must also COUNT once, or
+        # the Game Over screen reports a fleet the player never actually sank:
+        assert game_state._field.ufo_kills == 1
+
+    def test_every_destroyed_saucer_should_count_as_one_kill(self, game_state):
+        # GIVEN three saucers in play and two of them destroyed in turn, THEN
+        # the run's tally is two: one per kill, and nothing for the saucer that
+        # was left flying (issue #9):
+        first, second = _saucer(300.0, 200.0), _saucer(400.0, 200.0)
+        game_state._ufos = [first, second, _saucer(500.0, 200.0)]
+
+        game_state._field.destroy_ufo(first)
+        game_state._field.destroy_ufo(second)
+
+        assert game_state._field.ufo_kills == 2
+
+    def test_a_saucer_still_flying_should_not_be_counted_as_destroyed(
+            self, game_state):
+        # GIVEN a hit worth less than the saucer's armor, THEN it is damaged
+        # and not destroyed, so the tally moves on the KILL rather than on the
+        # attack: an armored saucer that soaked up six hits is ONE kill, not
+        # six (issue #9, sitting on issue #3's armor model):
+        saucer = _saucer(300.0, 200.0, level=3)
+        game_state._ufos = [saucer]
+
+        game_state._field.damage_ufo(saucer)
+
+        assert game_state._ufos == [saucer]
+        assert game_state._field.ufo_kills == 0
+
+    def test_the_armor_point_that_killed_should_be_the_one_that_counts(
+            self, game_state):
+        # GIVEN a saucer on its last armor point, THEN the hit that ends it is
+        # the one the tally banks - exactly once, through damage_ufo rather
+        # than a hand-counted destruction (issue #9):
+        saucer = _saucer(300.0, 200.0, armor=1)
+        game_state._ufos = [saucer]
+
+        game_state._field.damage_ufo(saucer)
+
+        assert game_state._ufos == []
+        assert game_state._field.ufo_kills == 1
 
 
 # --------------------------------------------------------------------- armor
