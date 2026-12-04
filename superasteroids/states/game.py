@@ -304,19 +304,23 @@ class GameState(GameModeState):
                     # Switching is free and instant, and it never fires: the
                     # arsenal refuses an empty slot, so a hotkey for a weapon
                     # the craft has not earned does nothing at all (silently -
-                    # sfx/README.md defines no "denied" cue to invent).
+                    # sfx/README.md defines no "denied" cue to invent). A
+                    # switch that DOES land says the weapon it drew out loud,
+                    # and that announcement is the field verb's business: this
+                    # branch must never learn how to name a weapon, because the
+                    # TAB branch below asks the same field to do the same.
                     if self._phase == self.PHASE_PLAYING:
-                        self._arsenal.select(weapon_slot)
+                        self._field.select_weapon_slot(weapon_slot)
                 elif is_weapon_cycle_key(event.key):
                     # TAB (issue #6): the next EARNED slot comes to hand,
                     # wrapping, and Shift+TAB walks the same ring backwards.
                     # The cycle rule is the arsenal's (it owns slot
                     # selection) and which key means which direction is the
-                    # hotkey table's; this branch only owns the gate, the
-                    # direction lookup and the silence - like a hotkey, a
-                    # switch never fires and never makes noise, and an arsenal
-                    # of one cycles to nothing in either direction. The
-                    # modifier mask comes off the event rather than
+                    # hotkey table's; this branch only owns the gate and the
+                    # direction lookup. Like a hotkey, a cycle never fires, an
+                    # arsenal of one cycles to nothing, and both cases say
+                    # nothing at all. The modifier mask comes off the event
+                    # rather than
                     # ``pygame.key.get_mods()``, and it is only read once the
                     # key is known to be a cycling key.
                     if self._phase == self.PHASE_PLAYING:
@@ -352,9 +356,10 @@ class GameState(GameModeState):
 
         Which key means which direction is the hotkey table's question
         (``hotkeys.weapon_cycle_step``: bare TAB forward, Shift+TAB back), and
-        which slots can be landed on is the arsenal's (``cycle_forward`` /
-        ``cycle_backward``). This only connects the two, so neither the key
-        binding nor the cycling rule ends up duplicated in the frame.
+        which slots can be landed on - and what the switch says out loud - is
+        the field's (``GameField.cycle_weapons``). This only connects the two,
+        so neither the key binding nor the cycling rule ends up duplicated in
+        the frame.
 
         A step of None means the press cycles in no direction - unreachable
         behind the caller's ``is_weapon_cycle_key`` gate, and worth answering
@@ -364,10 +369,7 @@ class GameState(GameModeState):
         step = weapon_cycle_step(key, mods)
         if step is None:
             return
-        if step < 0:
-            self._arsenal.cycle_backward()
-        else:
-            self._arsenal.cycle_forward()
+        self._field.cycle_weapons(step)
 
     def _on_weapon_press(self) -> None:
         """One space press: the cannon spawns projectiles, the charged

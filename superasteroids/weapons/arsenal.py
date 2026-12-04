@@ -22,6 +22,13 @@ What deliberately stays OUT of this class: what a weapon does to the world
 perks the weapon in hand grants. Those read ``active`` and treat it exactly the
 way the single-weapon game treated its one weapon: a power-5 perk belongs to
 the weapon you are holding, and swapping hands hands the old one its teeth back.
+
+Neither does THE ANNOUNCEMENT that belongs to a real switch: a weapon that comes
+to hand says its own name (assets/speech/), and that rule lives with the three
+``GameField`` hand-changing verbs (``select_weapon_slot``, ``cycle_weapons``,
+``acquire_weapon``) - which is why the game goes through THEM rather than
+through ``select`` / ``cycle_forward`` / ``acquire``. Reaching past the verbs to
+the arsenal still works; it just switches in silence.
 """
 
 from typing import Optional

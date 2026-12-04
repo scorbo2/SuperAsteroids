@@ -37,14 +37,24 @@ def collect_drops(field, width: int, height: int) -> None:
     tank (capped at FUEL_MAX). Neither kind has a cap, so several can be
     collected in one frame (each is applied, so the LAST one is what ends up
     in hand; the cue plays per pickup - pygame simply re-fires the channel).
+
+    An icon that draws a weapon the craft was NOT holding also says that
+    weapon's name, ON TOP of the collection cue (two sounds - the icon is the
+    event, the spoken name is the information - and neither replaces the
+    other). That announcement is ``GameField.acquire_weapon``'s, so the only
+    mute pickup left is an icon of the weapon already in hand: a boost is not
+    a switch.
     """
     powerup_survivors = []
     for powerup in field.powerups:
         if powerup.overlaps_circle(field.craft.x, field.craft.y,
                                    PLAYER_RADIUS, width, height):
             # All of the pickup's weapon rules (boost in place vs. fill an
-            # empty slot, and draw what just landed) live in the arsenal.
-            field.arsenal.acquire(powerup.weapon_name)
+            # empty slot, draw what just landed, and voice a real switch) live
+            # behind the field verb, on the arsenal that owns them. The pickup
+            # cue is this pass's own and stays here: the verb adds a name, it
+            # never swallows the bang.
+            field.acquire_weapon(powerup.weapon_name)
             field.play(SFX_POWERUP_COLLECTED)
         else:
             powerup_survivors.append(powerup)

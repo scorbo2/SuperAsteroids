@@ -1,4 +1,5 @@
-"""Game Mode and the seven weapons: firing, scoring, and the sound of each.
+"""Game Mode and the seven weapons: firing, scoring, and the sound of each -
+both the cue a press makes and the name a weapon says when it comes to hand.
 
 The contract these pin is the small one everything else depends on (see
 ``Weapon.on_press``): a press either ACTIVATES the weapon - one recorded shot,
@@ -21,9 +22,11 @@ from superasteroids.sound import (
     SFX_MISSILE_LAUNCH,
     SFX_SHIELD_ACTIVATED,
     SFX_TESLA_ZAP,
+    SPEECH_LASER,
+    SPEECH_SHIELD,
 )
 from superasteroids.states.game import GameState
-from superasteroids.weapons import WEAPON_TYPES
+from superasteroids.weapons import WEAPON_TYPES, WEAPON_VOICES
 from weapon_setup import equip
 
 
@@ -302,7 +305,9 @@ def test_switching_weapons_should_never_fire_the_new_one(game_state, fake_app):
     assert game_state._arsenal.active.NAME == "Laser"
     assert game_state._arsenal.active.firing is False
     assert game_state._score.shots_fired == 1  # the cannon's press, only
-    assert fake_app.sound.played == []
+    # The only noise a switch makes is the weapon's own name: no laser cue,
+    # because nothing fired (the spoken name is pinned in its own section).
+    assert fake_app.sound.played == [SPEECH_LASER]
 
 
 def test_a_hotkey_should_be_dead_during_the_level_intro(game_state):
@@ -371,7 +376,9 @@ def test_tab_should_never_fire_the_new_weapon(game_state, fake_app):
     assert game_state._arsenal.active.NAME == "Laser"
     assert game_state._arsenal.active.firing is False
     assert game_state._score.shots_fired == shots
-    assert fake_app.sound.played == []
+    # ...and the spoken weapon name is the only thing it said: TAB changes
+    # hands, it does not pull the trigger:
+    assert fake_app.sound.played == [SPEECH_LASER]
 
 
 def test_tab_should_be_dead_during_the_level_intro(game_state):
@@ -473,6 +480,128 @@ def test_shift_with_a_slot_hotkey_should_still_select_that_slot(game_state):
     game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
     game_state.handle_events([keydown(_slot_key("Laser"), pygame.KMOD_SHIFT)])
     assert game_state._arsenal.active.NAME == "Laser"
+
+
+# ------------------------------------------- switching says the weapon's name
+# Every change of hands is also an announcement (assets/speech/README.md): the
+# player's eyes are on the rocks, not on the HUD's weapon row. The clip belongs
+# to the EVENT, and the event is "a DIFFERENT weapon came to hand" - so the
+# silent cases below (an unearned slot, a repeat press, a one-weapon cycle) are
+# that one rule, not exceptions to it. They are pinned per hotkey because the
+# three routes into the arsenal (digit, TAB, Shift+TAB) are three branches.
+
+@pytest.mark.parametrize("weapon_name", WEAPON_TYPES)
+def test_a_slot_hotkey_should_say_the_name_of_the_weapon_it_drew(
+        game_state, fake_app, weapon_name):
+    # GIVEN the target weapon and the NEXT weapon in slot order earned, with
+    # that next weapon in hand, THEN the target's digit plays the target's own
+    # clip and nothing else. All seven types are walked so a voice wired to the
+    # wrong slot (or a clip copied from a neighbour) cannot pass:
+    target_index = WEAPON_TYPES.index(weapon_name)
+    other_name = WEAPON_TYPES[(target_index + 1) % len(WEAPON_TYPES)]
+    equip(game_state, weapon_name, power_level=1)
+    equip(game_state, other_name, power_level=1)
+    fake_app.sound.played.clear()  # the two pickups above
+
+    game_state.handle_events([keydown(_slot_key(weapon_name))])
+
+    assert game_state._arsenal.active.NAME == weapon_name
+    assert fake_app.sound.played == [WEAPON_VOICES[weapon_name]]
+
+
+def test_re_pressing_the_slot_already_in_hand_should_say_nothing(
+        game_state, fake_app):
+    # GIVEN the cannon in hand and its own digit pressed again, THEN the frame
+    # is silent. A switch that landed on the weapon you were already holding is
+    # not a change of hands, and a weapon that repeated its name under a held
+    # key would be a nuisance, not an announcement:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(_slot_key("Cannon"))])
+
+    assert game_state._arsenal.active.NAME == "Cannon"
+    assert fake_app.sound.played == []
+
+
+def test_a_hotkey_for_an_unearned_slot_should_say_nothing(game_state,
+                                                         fake_app):
+    # GIVEN a digit for a weapon the craft never earned, THEN the refused
+    # selection is silent as well as inert (the arsenal keeps the cannon in
+    # hand) - a name for a weapon that did not arrive would be a lie:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(_slot_key("Homing missiles"))])
+
+    assert game_state._arsenal.active.NAME == "Cannon"
+    assert fake_app.sound.played == []
+
+
+def test_tab_should_say_the_name_of_the_weapon_that_came_to_hand(
+        game_state, fake_app):
+    # GIVEN the laser and the shield earned with the cannon in hand, THEN each
+    # TAB says the name of the weapon that just arrived, in the order they
+    # arrived - the cycle is a switch, so it is voiced like one:
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(pygame.K_TAB)])
+
+    assert fake_app.sound.played == [SPEECH_LASER]
+    game_state.handle_events([keydown(pygame.K_TAB)])
+    assert fake_app.sound.played == [SPEECH_LASER, SPEECH_SHIELD]
+
+
+def test_shift_tab_should_say_the_name_of_the_weapon_that_came_to_hand(
+        game_state, fake_app):
+    # GIVEN the same three weapons, THEN the reverse cycle voices the weapon it
+    # landed on too: the two cycling keys share the field verb, and a voice on
+    # one leg only would be a half-implemented hotkey:
+    equip(game_state, "Laser", power_level=1)
+    equip(game_state, "Shield", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(pygame.K_TAB, pygame.KMOD_SHIFT)])
+
+    assert game_state._arsenal.active.NAME == "Shield"
+    assert fake_app.sound.played == [SPEECH_SHIELD]
+
+
+def test_two_switches_should_say_two_names(game_state, fake_app):
+    # GIVEN a switch and a second switch straight back, THEN both names are
+    # asked for. Whether the first clip is CUT OFF by the second is the sound
+    # manager's promise (tests/test_sound_manager.py); the game state's job is
+    # to ask once per switch and never twice for one switch:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(_slot_key("Laser"))])
+    game_state.handle_events([keydown(_slot_key("Cannon"))])
+
+    assert fake_app.sound.played == [SPEECH_LASER, WEAPON_VOICES["Cannon"]]
+
+
+def test_a_switch_should_stay_dead_during_the_level_intro(game_state,
+                                                        fake_app):
+    # GIVEN the frozen intro phase and a switch hotkey, THEN nothing is said:
+    # the gate that refuses the switch has to come before the announcement, or
+    # the game would name a weapon the player cannot have yet:
+    equip(game_state, "Laser", power_level=1)
+    game_state._arsenal.select(WEAPON_TYPES.index("Cannon"))
+    game_state._phase = GameState.PHASE_INTRO
+    fake_app.sound.played.clear()
+
+    game_state.handle_events([keydown(_slot_key("Laser"))])
+
+    assert game_state._arsenal.active.NAME == "Cannon"
+    assert fake_app.sound.played == []
 
 
 def test_switching_away_should_end_a_beam_and_keep_its_charge(game_state):

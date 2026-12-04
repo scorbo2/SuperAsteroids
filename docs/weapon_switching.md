@@ -37,6 +37,8 @@ nothing is ever thrown away.
 | Charge/holster state machine | `superasteroids/weapons/base.py` |
 | Hotkey branches, press routing | `superasteroids/states/game.py` |
 | The cycle rule (`cycle_forward`) | `superasteroids/weapons/arsenal.py` |
+| Changing hands + the spoken name that goes with it | `states/field.py` (`select_weapon_slot`, `cycle_weapons`, `acquire_weapon`) |
+| Weapon name -> spoken clip | `superasteroids/weapons/catalogue.py` (`WEAPON_VOICES`), files in `assets/speech/` |
 | The weapon block on screen | `superasteroids/hud.py` (`CurrentWeaponStatus`, `WeaponIconStatus`) |
 | Layout knobs | `superasteroids/constants/ui.py` |
 
@@ -124,6 +126,43 @@ goes out of hand is **holstered**:
   never fires**: the new weapon needs its own press.
 * Re-selecting the slot already in hand is a no-op - it does not interrupt your
   own shot.
+
+## And it says its name
+
+Every switch is also an announcement: the weapon that came to hand says so out
+loud (`assets/speech/`, seven clips, one per type). The rule is one sentence and
+it lives in exactly one place - `GameField._announce_hand`, called by the three
+hand-changing verbs (`select_weapon_slot`, `cycle_weapons`, `acquire_weapon`):
+
+> if the weapon in hand is a DIFFERENT TYPE than it was, play that type's clip.
+
+Which makes the silent cases consequences rather than special cases: a hotkey
+for a slot that was never earned (the arsenal refuses the switch), a digit
+re-pressed for the weapon already held, `TAB` on an arsenal of one, and - the
+subtle one - **an icon of the weapon you are already holding**. That last pickup
+is a power boost, not a switch: the player hears the collection cue and no name.
+
+Two details worth knowing before touching it:
+
+* **A pickup plays two sounds, never one instead of the other.** The
+  `powerup_collected` cue is the event and the spoken name is the information;
+  `collect_drops` plays the cue and the field verb adds the name on top.
+* **The announcement belongs to the field verb, not to the key handler.** That
+  is why `handle_events` calls `field.select_weapon_slot(...)` instead of
+  `arsenal.select(...)`, and why `_cycle_weapon` hands its `+1`/`-1` to
+  `field.cycle_weapons(...)`: three routes into the arsenal (digit, `TAB`,
+  icon) share one implementation of "and say it". `WeaponArsenal` itself stays
+  ignorant of sound, like everything else in the world layer - which also means
+  mutating the arsenal directly skips the announcement, so use the verbs.
+
+The type -> clip mapping is `weapons/catalogue.py::WEAPON_VOICES`, keyed by the
+same `Weapon.NAME` string the icons and the HUD carry. The file stems are slot
+numbers plus a marketing label (`3-ramming-shield` for `NAME = "Shield"`), so
+there is no naming convention to derive - the table is the mapping, and
+`tests/test_weapon_registry.py` pins that every weapon type has a row. Playback
+itself is ordinary `SoundManager.play()`, with one exception: a voice stops the
+voice before it, so rapid switching cannot layer two names into mush (effects
+are never ducked). See `assets/speech/README.md`.
 
 ## Perks still belong to the weapon in hand
 

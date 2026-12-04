@@ -1,5 +1,6 @@
-"""Sound engine: load every effect from ``assets/sfx/`` into memory at startup
-and play one-shots plus the continuous loops (thrusters, UFO hum, mine pulse).
+"""Sound engine: load every effect from ``assets/sfx/`` and every spoken weapon
+name from ``assets/speech/`` into memory at startup, and play one-shots plus
+the continuous loops (thrusters, UFO hum, mine pulse).
 
 Per the spec (SuperAsteroids2.md -> "Sound"):
   - all effects are loaded into memory when the game starts;
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import pygame
 
-from superasteroids.resources import SFX_DIR
+from superasteroids.resources import SFX_DIR, SPEECH_DIR
 
 # -------------------------------------------------------------------- names
 # A sound is referenced by the base name of its file in assets/sfx/, with no
@@ -75,12 +76,31 @@ SFX_THRUSTERS = "thrusters"
 SFX_CANNON_BY_LEVEL = (SFX_CANNON_L1, SFX_CANNON_L2, SFX_CANNON_L3, SFX_CANNON_L3, SFX_CANNON_L3)
 SFX_LASER_BY_LEVEL = (SFX_LASER_L1, SFX_LASER_L2, SFX_LASER_L3, SFX_LASER_L3, SFX_LASER_L3)
 
-# Every sound the manager loads at startup. Anything missing from assets/sfx/
+# ------------------------------------------------------------------- voices
+# Each weapon says its own name when it comes to hand (docs/weapon_switching.md
+# -> "And it says its name"). These seven clips live in assets/speech/, not
+# assets/sfx/, and their file stems are the SLOT NUMBER plus a short label
+# ("6-homing-missile"), which is why they cannot be derived from a weapon's
+# NAME string: weapons/catalogue.py's WEAPON_VOICES is the mapping.
+#
+# They are still just cues as far as playback goes - ``play`` fires them and
+# the F2 switch mutes them - with the one exception spelled out in the ``play``
+# docstring: a voice cuts off the voice before it, so mashing the hotkeys
+# cannot turn seven weapon names into soup.
+SPEECH_CANNON = "1-cannon"
+SPEECH_LASER = "2-laser"
+SPEECH_SHIELD = "3-ramming-shield"
+SPEECH_MINES = "4-shrapnel-mines"
+SPEECH_WELLS = "5-gravity-wells"
+SPEECH_MISSILES = "6-homing-missile"
+SPEECH_TESLA = "7-tesla-arc"
+
+# Every effect the manager loads at startup, from assets/sfx/. Anything missing
 # is skipped with a warning (spec: load failures are not fatal).
 # Note: the per-level tuples above repeat a name across power levels, so this
 # tuple is longer than the set of distinct sounds - the load loop just
 # overwrites the same dict key. Use set(ALL_SOUNDS) when counting assets.
-ALL_SOUNDS = (
+ALL_SFX = (
     SFX_TITLE_SCREEN,
     *SFX_CANNON_BY_LEVEL,
     *SFX_LASER_BY_LEVEL,
@@ -105,10 +125,33 @@ ALL_SOUNDS = (
     SFX_THRUSTERS,
 )
 
-# The bundled effect directory, resolved from the package (see resources.py),
-# NOT from this module's own directory: audio used to break silently whenever
-# this file moved.
+# Every spoken cue the manager loads at startup, from assets/speech/, in slot
+# order (the order the files are numbered in, which is WEAPON_TYPES order).
+ALL_SPEECH = (
+    SPEECH_CANNON,
+    SPEECH_LASER,
+    SPEECH_SHIELD,
+    SPEECH_MINES,
+    SPEECH_WELLS,
+    SPEECH_MISSILES,
+    SPEECH_TESLA,
+)
+
+# Everything the manager can be asked to play, in either directory. Tests that
+# ask "is every declared name loadable (and every file declared)" use this and
+# check each directory in turn (see tests/test_assets.py).
+ALL_SOUNDS = ALL_SFX + ALL_SPEECH
+
+# The cues that may cut off one of their own kind (see
+# ``SoundManager.play``). Derived from the loaded list rather than written out
+# again, so the two cannot disagree about what counts as speech.
+VOICE_NAMES = frozenset(ALL_SPEECH)
+
+# The bundled directories, resolved from the package (see resources.py), NOT
+# from this module's own directory: audio used to break silently whenever this
+# file moved.
 DEFAULT_SFX_DIR = SFX_DIR
+DEFAULT_SPEECH_DIR = SPEECH_DIR
 
 
 class SoundManager:
@@ -119,6 +162,7 @@ class SoundManager:
     """
 
     def __init__(self, sfx_dir: Path = DEFAULT_SFX_DIR,
+                 speech_dir: Path = DEFAULT_SPEECH_DIR,
                  sound_on: bool = True):
         self._sounds: dict = {}
         self._sound_on = sound_on
@@ -126,9 +170,13 @@ class SoundManager:
         # vs. what is actually playing right now.
         self._desired_loops: set = set()
         self._active_loops: set = set()
+        # The clip that is currently saying a weapon's name, if any. Tracked so
+        # the next switch can cut it off (see ``play``); ``None`` until the
+        # first voice of the session.
+        self._voice = None
         self._audio_available = self._ensure_mixer()
         if self._audio_available:
-            self._load_sounds(sfx_dir)
+            self._load_sounds(((sfx_dir, ALL_SFX), (speech_dir, ALL_SPEECH)))
 
     # ------------------------------------------------------------- state API
 
@@ -153,12 +201,25 @@ class SoundManager:
 
     def play(self, name: str) -> None:
         """Fire a one-shot effect. No-ops when sound is off, the device is
-        unavailable, or the file failed to load at startup."""
+        unavailable, or the file failed to load at startup.
+
+        One-shot cues mix: a powerup pickup plays its ``powerup_collected``
+        bang and that weapon's spoken name on top of it, which is the point of
+        a single ``play()`` door. VOICES are the exception - a spoken name is
+        unintelligible under another spoken name, so starting one stops the
+        one still talking. Stopping the previous clip's own ``Sound`` (rather
+        than the Channel it played on) is deliberate: pygame recycles channels,
+        and a channel stopped by name could be carrying an explosion by now.
+        """
         if not (self._sound_on and self._audio_available):
             return
         sound = self._sounds.get(name)
         if sound is None:
             return
+        if name in VOICE_NAMES:
+            if self._voice is not None:
+                self._voice.stop()
+            self._voice = sound
         sound.play()
 
     def set_active_loops(self, names: frozenset) -> None:
@@ -193,19 +254,27 @@ class SoundManager:
                   f"sound: {err}", file=sys.stderr)
             return False
 
-    def _load_sounds(self, sfx_dir: Path) -> None:
-        if not sfx_dir.is_dir():
-            print(f"Warning: sfx directory not found: {sfx_dir}, "
-                  f"continuing without sound", file=sys.stderr)
-            return
-        for name in ALL_SOUNDS:
-            path = sfx_dir / f"{name}.wav"
-            try:
-                self._sounds[name] = pygame.mixer.Sound(str(path))
-            except (pygame.error, OSError) as err:
-                # Spec: warn and proceed without THIS sound; the rest load.
-                print(f"Warning: could not load sound {path}: {err}",
-                      file=sys.stderr)
+    def _load_sounds(self, sources: tuple) -> None:
+        """Load ``((directory, names), ...)`` into the one name->Sound dict.
+
+        Two directories, one dict: a cue is addressed by name everywhere in the
+        game, and no caller should have to know which folder it was recorded
+        into. A missing directory costs that folder's cues and nothing else -
+        the other folder still loads (spec: load failures are not fatal).
+        """
+        for directory, names in sources:
+            if not directory.is_dir():
+                print(f"Warning: sound directory not found: {directory}, "
+                      f"continuing without those sounds", file=sys.stderr)
+                continue
+            for name in names:
+                path = directory / f"{name}.wav"
+                try:
+                    self._sounds[name] = pygame.mixer.Sound(str(path))
+                except (pygame.error, OSError) as err:
+                    # Spec: warn and proceed without THIS sound; the rest load.
+                    print(f"Warning: could not load sound {path}: {err}",
+                          file=sys.stderr)
 
     def _sync_loops(self) -> None:
         """Reconcile playing loops with the desired set (iff sound is on)."""

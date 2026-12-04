@@ -13,9 +13,24 @@ import order.
 weapon that cannot drop cannot be collected, and the collected set and the
 dropped set must be one table, not two that drift (see
 tests/test_weapon_registry.py, which asserts they already agree).
+
+One more name-keyed table lives here for the same reason: ``WEAPON_VOICES``,
+the clip each weapon says when it comes to hand. A new weapon type registers
+its class, its slot and its voice in this one file.
 """
 
+from typing import Optional
+
 from superasteroids.constants import POWERUP_TYPES
+from superasteroids.sound import (
+    SPEECH_CANNON,
+    SPEECH_LASER,
+    SPEECH_MINES,
+    SPEECH_MISSILES,
+    SPEECH_SHIELD,
+    SPEECH_TESLA,
+    SPEECH_WELLS,
+)
 from superasteroids.weapons.base import ChargedWeapon, Weapon
 from superasteroids.weapons.cannon import Cannon
 from superasteroids.weapons.gravity_well import GravityWells
@@ -43,6 +58,24 @@ _WEAPONS = {
 # get its own slot, hotkey and HUD row.
 WEAPON_TYPES = tuple(name for name, _color, _letter in POWERUP_TYPES)
 
+# Each weapon's spoken name, played whenever it COMES TO HAND (a hotkey, a
+# TAB cycle, or an icon that draws a different type - see GameField's
+# hand-changing verbs). The keys are the same NAME strings the icons and the
+# HUD carry; the values are the clips in assets/speech/, whose stems are slot
+# numbers plus a short label, so this table (not a filename convention) is the
+# mapping. ``tests/test_weapon_registry.py`` pins that every weapon type in
+# WEAPON_TYPES has a row here.
+WEAPON_VOICES = {
+    Cannon.NAME: SPEECH_CANNON,
+    Laser.NAME: SPEECH_LASER,
+    RammingShield.NAME: SPEECH_SHIELD,
+    ShrapnelMines.NAME: SPEECH_MINES,
+    GravityWells.NAME: SPEECH_WELLS,
+    HomingMissiles.NAME: SPEECH_MISSILES,
+    TeslaArcs.NAME: SPEECH_TESLA,
+}
+
+
 # What a brand-new craft is holding (spec: Powerups - "the player starts with
 # the cannon at level 1").
 DEFAULT_WEAPON_NAME = Cannon.NAME
@@ -64,6 +97,16 @@ def weapon_class(weapon_name: str) -> type:
 def make_weapon(weapon_name: str, power_level: int = 1) -> Weapon:
     """A fresh weapon of ``weapon_name`` type at ``power_level``."""
     return weapon_class(weapon_name)(power_level)
+
+
+def weapon_voice(weapon_name: str) -> Optional[str]:
+    """The clip that says ``weapon_name`` out loud, or None if it has no voice.
+
+    Unlike ``weapon_class`` this does NOT fall back to the cannon on an
+    unknown name: a weapon nobody recorded a voice for should switch in
+    silence, not announce "Cannon" every time the player draws something else.
+    """
+    return WEAPON_VOICES.get(weapon_name)
 
 
 def weapon_is_charged(weapon_name: str) -> bool:

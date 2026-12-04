@@ -228,6 +228,16 @@ enforced by `tests/test_pass_contract.py` reading the AST) is strict:
   authority on which events get cues. Precedent: inventing no cue is
   legitimate (missile shoot-downs are deliberately silent *because* the
   README defines no sample for them).
+- **The eighth weapon also needs a voice**, and it is three separate
+  registrations: the clip in `superasteroids/assets/speech/`, its
+  `SPEECH_*` name in `sound.py` **plus `ALL_SPEECH`** (not `ALL_SFX` -
+  the loader reads two directories, and a name in the wrong one loads
+  nothing), and the `WEAPON_VOICES[<NAME>]` row in
+  `weapons/catalogue.py`. Nothing crashes if you skip it: the weapon
+  switches in silence, and `tests/test_weapon_registry.py` is the only
+  thing that notices. The switch cue itself is already wired -
+  `GameField`'s hand-changing verbs voice any type that has a row, so
+  no new call site is needed.
 - New continuous loops go through `set_active_loops()` in
   `GameState._sync_sound_loops`, not `play()`.
 

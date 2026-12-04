@@ -1,10 +1,12 @@
 """The sound manager: the global switch, the loop ledger, and graceful ruin.
 
-Spec: SuperAsteroids2.md -> "Sound". Two behaviours are the reason this class
+Spec: SuperAsteroids2.md -> "Sound". Three behaviours are the reason this class
 exists instead of a dict of Sounds: (a) a machine with no audio - or a missing
-sfx/ directory - must degrade to silence with a warning rather than crash, and
+assets/ directory - must degrade to silence with a warning rather than crash,
 (b) the per-frame `set_active_loops` call must only touch loops that CHANGED, or
-the saucer hum would stutter 60 times a second.
+the saucer hum would stutter 60 times a second, and (c) the spoken weapon names
+in `assets/speech/` must not talk over each other while still mixing with the
+effects they fire alongside.
 
 These tests never load the shipped WAVs: the whole point is the manager's own
 bookkeeping, so the "device" and the "sounds" are both faked.
@@ -16,9 +18,14 @@ import pytest
 
 import superasteroids.sound as sound_module
 from superasteroids.sound import (
+    ALL_SFX,
     ALL_SOUNDS,
+    ALL_SPEECH,
+    SFX_POWERUP_COLLECTED,
     SFX_THRUSTERS,
     SFX_UFO,
+    SPEECH_CANNON,
+    SPEECH_LASER,
     SoundManager,
 )
 
@@ -105,20 +112,114 @@ class TestUnknownAndUnavailable:
         manager.play("no_such_sound")
         assert manager.has_sound("no_such_sound") is False
 
-    def test_a_missing_sfx_directory_should_cost_silence_not_a_crash(
+    def test_a_missing_sound_directory_should_cost_silence_not_a_crash(
             self, monkeypatch, capsys):
-        # GIVEN a manager pointed at a directory that does not exist, THEN the
-        # manager still constructs, warns once, and knows no sounds. The spec
-        # makes audio failures non-fatal; this is the whole game running on a
-        # checkout without the sfx/ folder:
+        # GIVEN a manager pointed at BOTH of its directories and neither of
+        # them existing, THEN the manager still constructs, warns once per
+        # directory, and knows no cues. The spec makes audio failures
+        # non-fatal; this is the whole game running on a checkout with no
+        # assets/ folder at all:
         monkeypatch.setattr(SoundManager, "_ensure_mixer",
                             staticmethod(lambda: True))
-        manager = SoundManager(sfx_dir=pathlib.Path("/no/such/sfx_directory"))
+        manager = SoundManager(sfx_dir=pathlib.Path("/no/such/sfx_directory"),
+                               speech_dir=pathlib.Path("/no/such/speech_dir"))
         warnings = capsys.readouterr().err
         assert manager.sound_on is True
         assert manager._sounds == {}
-        assert "sfx directory not found" in warnings
+        assert warnings.count("sound directory not found") == 2
         manager.play(SFX_UFO)  # must not raise
+
+    def test_each_cue_should_load_from_its_own_directory(self, monkeypatch,
+                                                        tmp_path):
+        # GIVEN two real (empty) directories and a stand-in for the loader,
+        # THEN every effect name is looked up under the sfx directory and every
+        # spoken name under the speech one. The manager keeps ONE name->Sound
+        # dict so no call site has to know which folder a cue was recorded
+        # into - which also means a cue declared as the wrong kind loads
+        # nothing and fails silently, so the routing is pinned here:
+        monkeypatch.setattr(SoundManager, "_ensure_mixer",
+                            staticmethod(lambda: True))
+        sfx_dir = tmp_path / "sfx"
+        speech_dir = tmp_path / "speech"
+        sfx_dir.mkdir()
+        speech_dir.mkdir()
+        loaded = []
+        monkeypatch.setattr(sound_module.pygame.mixer, "Sound",
+                            lambda path: loaded.append(path) or object())
+
+        SoundManager(sfx_dir=sfx_dir, speech_dir=speech_dir)
+
+        home = {pathlib.Path(path).stem: pathlib.Path(path).parent
+                for path in loaded}
+        assert set(home) == set(ALL_SOUNDS)
+        assert all(home[name] == sfx_dir for name in set(ALL_SFX)), \
+            "an effect must live in the sfx directory"
+        assert all(home[name] == speech_dir for name in ALL_SPEECH), \
+            "a spoken weapon name must live in the speech directory"
+
+
+class TestVoices:
+    """The spoken weapon names: one at a time, but never alone.
+
+    A voice is an ordinary one-shot cue in every other respect (the F2 switch
+    mutes it, a missing file mutes it), so these tests only pin the two rules
+    the speech pack actually needs: a voice mixes with an effect, and it does
+    not mix with another voice.
+    """
+
+    def test_a_voice_should_mix_with_an_effect_cue(self, manager):
+        # GIVEN a weapon name and the pickup cue of the same frame, THEN both
+        # are fired and the voice is left alone. The pairing IS the feature -
+        # the bang says "you got it", the name says "got what" - so an effect
+        # must never be able to duck a voice (or vice versa):
+        _give(manager, SPEECH_CANNON, SFX_POWERUP_COLLECTED)
+
+        manager.play(SPEECH_CANNON)
+        manager.play(SFX_POWERUP_COLLECTED)
+
+        assert manager._sounds[SPEECH_CANNON].one_shots == 1
+        assert manager._sounds[SFX_POWERUP_COLLECTED].one_shots == 1
+        assert manager._sounds[SPEECH_CANNON].stops == 0
+
+    def test_a_newer_voice_should_cut_off_the_one_before_it(self, manager):
+        # GIVEN one weapon name still talking and a second switch, THEN the
+        # first clip is stopped before the second starts. Two names at once is
+        # not a faster announcement, it is two names nobody can make out:
+        _give(manager, SPEECH_CANNON, SPEECH_LASER)
+
+        manager.play(SPEECH_CANNON)
+        manager.play(SPEECH_LASER)
+
+        assert manager._sounds[SPEECH_CANNON].stops == 1
+        assert manager._sounds[SPEECH_LASER].one_shots == 1
+
+    def test_a_voice_should_cut_itself_off_when_it_is_said_again(self,
+                                                                manager):
+        # GIVEN a switch away and back inside one clip's length, THEN the name
+        # restarts rather than being swallowed by the copy already playing -
+        # the player asked to hear it twice, they hear it twice:
+        _give(manager, SPEECH_CANNON)
+
+        manager.play(SPEECH_CANNON)
+        manager.play(SPEECH_CANNON)
+
+        assert manager._sounds[SPEECH_CANNON].stops == 1
+        assert manager._sounds[SPEECH_CANNON].one_shots == 2
+
+    def test_a_voice_should_stay_silent_while_the_switch_is_off(self, manager):
+        # GIVEN F2 muted and a weapon switch, THEN the clip is not even started
+        # (and so cannot cut off the previous one). The global switch covers
+        # the speech pack exactly as it covers the effects - the spoken names
+        # are not a separate volume:
+        _give(manager, SPEECH_CANNON, SPEECH_LASER)
+        manager.toggle()
+
+        manager.play(SPEECH_CANNON)
+        manager.play(SPEECH_LASER)
+
+        assert manager._sounds[SPEECH_CANNON].one_shots == 0
+        assert manager._sounds[SPEECH_LASER].one_shots == 0
+        assert manager._sounds[SPEECH_CANNON].stops == 0
 
     def test_a_dead_audio_device_should_be_survivable(self, monkeypatch,
                                                    capsys):

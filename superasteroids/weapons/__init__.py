@@ -6,9 +6,10 @@ by powerup pickups. Since issue #2 the craft CARRIES all of them: ``WeaponArsena
 the slots and which one is in hand, while ``make_weapon`` materializes a single
 weapon from its spec name (what powerup icons carry).
 
-The catalogue (name -> class, and the slot order) lives in
-``weapons/catalogue.py`` and the slot hotkeys in ``weapons/hotkeys.py``; both
-are re-exported here so callers keep importing from the package.
+The catalogue (name -> class, the slot order, and the spoken name each weapon
+says when it comes to hand) lives in ``weapons/catalogue.py`` and the slot
+hotkeys in ``weapons/hotkeys.py``; both are re-exported here so callers keep
+importing from the package.
 """
 
 from superasteroids.weapons.arsenal import WeaponArsenal
@@ -17,10 +18,12 @@ from superasteroids.weapons.cannon import Cannon
 from superasteroids.weapons.catalogue import (
     DEFAULT_WEAPON_NAME,
     WEAPON_TYPES,
+    WEAPON_VOICES,
     _WEAPONS,
     make_weapon,
     weapon_class,
     weapon_is_charged,
+    weapon_voice,
 )
 from superasteroids.weapons.gravity_well import GravityWells
 from superasteroids.weapons.hotkeys import (
@@ -51,6 +54,7 @@ __all__ = [
     "ShrapnelMines",
     "TeslaArcs",
     "WEAPON_TYPES",
+    "WEAPON_VOICES",
     "Weapon",
     "WeaponArsenal",
     "_WEAPONS",
@@ -60,4 +64,5 @@ __all__ = [
     "weapon_cycle_step",
     "weapon_is_charged",
     "weapon_slot_for_key",
+    "weapon_voice",
 ]

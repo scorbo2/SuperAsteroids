@@ -17,8 +17,21 @@ from pathlib import Path
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-from superasteroids.resources import ASSET_ROOT, SFX_DIR  # noqa: E402
-from superasteroids.sound import ALL_SOUNDS  # noqa: E402
+from superasteroids.resources import (  # noqa: E402
+    ASSET_ROOT,
+    SFX_DIR,
+    SPEECH_DIR,
+)
+from superasteroids.sound import ALL_SFX, ALL_SPEECH  # noqa: E402
+
+# Every declared cue name against the directory it must be found in. Effects
+# and spoken weapon names are two folders on purpose (see assets/speech's
+# README): different recording format, different naming scheme, and
+# SoundManager looks in exactly one directory per kind.
+DECLARED_IN = (
+    ("effects", ALL_SFX, SFX_DIR),
+    ("spoken weapon names", ALL_SPEECH, SPEECH_DIR),
+)
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent / "superasteroids"
 
@@ -32,6 +45,17 @@ class AssetLayoutTests(unittest.TestCase):
             f"live inside the superasteroids package",
         )
 
+    def test_speech_directory_exists(self):
+        """The seven spoken weapon names need a home of their own.
+
+        A missing speech folder is not fatal by design (the game switches
+        weapons in silence), which is exactly why it is asserted here.
+        """
+        self.assertTrue(
+            SPEECH_DIR.is_dir(),
+            f"weapon voice directory not found at {SPEECH_DIR}",
+        )
+
     def test_assets_stay_inside_the_package(self):
         """Assets must ship with the package, not sit at the repo root.
 
@@ -41,21 +65,32 @@ class AssetLayoutTests(unittest.TestCase):
                         f"{ASSET_ROOT} is not inside {PACKAGE_DIR}")
 
     def test_every_declared_sound_has_a_file(self):
-        """Every name the game can ask to play must exist on disk.
+        """Every name the game can ask to play must exist in ITS OWN folder.
 
-        ALL_SOUNDS may repeat a name (the per-level cannon/laser tuples reuse
-        one file across several power levels), so compare as sets.
+        Both declared tuples may repeat a name (the per-level cannon/laser
+        tables reuse one file across several power levels), so compare as sets.
+        Checking per folder rather than against the union matters: a voice
+        declared as an effect (or shipped into the wrong folder) loads nothing,
+        and the loader only warns.
         """
-        present = {path.stem for path in SFX_DIR.glob("*.wav")}
-        missing = set(ALL_SOUNDS) - present
-        self.assertFalse(missing, f"no .wav file for sound(s): {sorted(missing)}")
+        for kind, declared, directory in DECLARED_IN:
+            present = {path.stem for path in directory.glob("*.wav")}
+            missing = set(declared) - present
+            self.assertFalse(
+                missing,
+                f"no .wav in {directory} for {kind}: {sorted(missing)}",
+            )
 
     def test_no_unreferenced_sound_files(self):
         """Catches a renamed constant leaving an orphaned file behind."""
-        present = {path.stem for path in SFX_DIR.glob("*.wav")}
-        orphans = present - set(ALL_SOUNDS)
-        self.assertFalse(orphans,
-                         f"sound file(s) nothing can play: {sorted(orphans)}")
+        for kind, declared, directory in DECLARED_IN:
+            present = {path.stem for path in directory.glob("*.wav")}
+            orphans = present - set(declared)
+            self.assertFalse(
+                orphans,
+                f"{kind} file(s) nothing can play in {directory}: "
+                f"{sorted(orphans)}",
+            )
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ from superasteroids.constants import (
 )
 from superasteroids.sound import (
     ALL_SOUNDS,
+    ALL_SPEECH,
     SFX_CANNON_BY_LEVEL,
     SFX_CANNON_L1,
     SFX_CANNON_L3,
@@ -44,6 +45,7 @@ from superasteroids.sound import (
     SoundManager,
 )
 from superasteroids.weapons import (
+    WEAPON_VOICES,
     Cannon,
     ChargedWeapon,
     GravityWells,
@@ -161,6 +163,18 @@ class TestCatalogue:
         # intentional (sfx/README.md ships three cannon and three laser fires).
         assert len(set(SFX_CANNON_BY_LEVEL)) == 3
         assert len(set(SFX_LASER_BY_LEVEL)) == 3
+
+    def test_every_weapon_should_have_a_spoken_name_of_its_own(self):
+        # GIVEN the voice table (the clip a weapon says when it COMES TO HAND,
+        # pinned behaviourally in tests/test_game_state_weapons.py), THEN it
+        # covers exactly the catalogued weapons, one distinct clip each, and
+        # every clip is registered in the sound bank. A weapon that forgot its
+        # row is not broken - it switches in silence, which is the kind of
+        # nothing-nobody-can-see bug this file exists to catch:
+        assert set(WEAPON_VOICES) == set(EXPECTED_CATALOGUE)
+        assert len(set(WEAPON_VOICES.values())) == len(EXPECTED_CATALOGUE)
+        voices = set(WEAPON_VOICES.values())
+        assert voices <= set(ALL_SPEECH) <= set(ALL_SOUNDS)
 
     def test_the_sound_bank_should_register_every_cue_the_weapons_ask_for(
             self):

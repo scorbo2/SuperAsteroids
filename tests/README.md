@@ -43,7 +43,8 @@ Consequences worth knowing:
   `set_mode`/`flip`, because there the question is *which* mode the app asked
   for, not what it looked like.
 * `pygame.mixer.init()` succeeds against the dummy driver, so `SoundManager`
-  really loads the 26 shipped WAVs. Tests that care about *decisions* use
+  really loads the 33 shipped WAVs (26 effects in `assets/sfx/`, 7 spoken weapon
+  names in `assets/speech/`). Tests that care about *decisions* use
   `fakes.FakeSound`, which records a list of names (`played`, not `played_set`:
   how **many** times one event made noise is load-bearing here).
 * Full-screen requests fail under the dummy driver. `tests/test_app.py` pins the
@@ -67,7 +68,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `app.py`                                      | `test_app.py` |
 | `hud.py` (drawing + `build_hud_data`)         | `test_hud.py`, plus `test_game_state_core.py`'s `TestHudData` for the data builder |
 | `score.py`                                    | `test_score.py` |
-| `sound.py` + `assets/sfx/`                    | `test_sound_manager.py`, `test_assets.py` |
+| `sound.py` + `assets/sfx/` + `assets/speech/` | `test_sound_manager.py`, `test_assets.py` |
 | `entities/asteroid.py`                        | `test_asteroid.py` |
 | `entities/player.py`                          | `test_player_craft.py` |
 | `entities/ufo.py`                             | `test_ufo.py` |

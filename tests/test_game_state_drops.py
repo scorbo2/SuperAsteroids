@@ -26,7 +26,10 @@ from superasteroids.sound import (
     SFX_POWERUP_COLLECTED,
     SFX_POWERUP_DESTROYED,
     SFX_POWERUP_SPAWN,
+    SPEECH_LASER,
+    SPEECH_SHIELD,
 )
+from superasteroids.weapons import WEAPON_VOICES
 from weapon_setup import equip
 from superasteroids.states.passes import drops
 from superasteroids.states.passes import enemy_fire
@@ -188,6 +191,59 @@ class TestCollectingIcons:
         assert laser.power() == 3
         assert laser.charge == charge_before
 
+    # ---------------------------- the spoken weapon name that a switch adds
+    # (assets/speech/: a pickup that changes hands also SAYS the weapon it
+    # drew, on top of the collection cue - two sounds for one event.)
+
+    def test_an_icon_that_changed_hands_should_say_its_name_too(
+            self, game_state, fake_app, fake_drop):
+        # GIVEN the cannon in hand and a laser icon on the nose, THEN the frame
+        # makes exactly TWO sounds - the collection cue AND the weapon's name.
+        # Neither replaces the other: the bang is the event, the name is the
+        # information the player asked for:
+        craft = game_state._craft
+        game_state._powerups = [fake_drop(craft.x, craft.y,
+                                         weapon_name="Laser")]
+
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
+
+        assert fake_app.sound.count(SFX_POWERUP_COLLECTED) == 1
+        assert fake_app.sound.count(SPEECH_LASER) == 1
+        assert len(fake_app.sound.played) == 2
+
+    def test_an_icon_of_the_weapon_already_in_hand_should_say_no_name(
+            self, game_state, fake_app, fake_drop):
+        # GIVEN the laser already in hand and a second laser icon, THEN only
+        # the collection cue plays. That pickup is a power boost, not a change
+        # of hands - and the player already knows what they are holding:
+        laser = equip(game_state, "Laser", power_level=1)
+        craft = game_state._craft
+        game_state._powerups = [fake_drop(craft.x, craft.y,
+                                         weapon_name="Laser")]
+
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
+
+        assert laser.power() == 2  # the boost happened, silently
+        assert fake_app.sound.played == [SFX_POWERUP_COLLECTED]
+
+    def test_a_cluster_should_name_only_the_weapons_that_really_arrived(
+            self, game_state, fake_app, fake_drop):
+        # GIVEN three icons stacked on the ship (Cannon, Laser, Shield), the
+        # cannon in hand, THEN the cue plays three times but only TWO names are
+        # spoken: the cannon icon merely boosted what was already held. "One
+        # name per icon" would be the wrong rule; "one name per switch" is the
+        # right one:
+        craft = game_state._craft
+        game_state._powerups = [fake_drop(craft.x, craft.y, weapon_name=name)
+                                for name in ("Cannon", "Laser", "Shield")]
+
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
+
+        voiced = [name for name in fake_app.sound.played
+                  if name in WEAPON_VOICES.values()]
+        assert voiced == [SPEECH_LASER, SPEECH_SHIELD]
+        assert fake_app.sound.count(SFX_POWERUP_COLLECTED) == 3
+
     def test_the_icon_should_reach_the_ship_through_the_screen_wrap(
             self, game_state, fake_drop):
         # GIVEN the ship 5 px inside the left edge and an icon 5 px inside the
@@ -257,6 +313,19 @@ class TestCollectingFuelPods:
         drops.collect_drops(game_state._field, WIDTH, HEIGHT)
         assert game_state._fuel_pods == []
         assert game_state._craft.fuel == pytest.approx(FUEL_MAX)
+
+    def test_a_pod_should_never_say_a_weapon_name(self, game_state, fake_app,
+                                                 fake_drop):
+        # GIVEN a fuel pod on the nose (pods share every collection rule an
+        # icon has), THEN the only sound is the pickup cue. A pod touches no
+        # slot, so a spoken weapon name after one would be a promise the HUD
+        # cannot keep:
+        craft = game_state._craft
+        game_state._fuel_pods = [fake_drop(craft.x, craft.y, radius=12.0)]
+
+        drops.collect_drops(game_state._field, WIDTH, HEIGHT)
+
+        assert fake_app.sound.played == [SFX_POWERUP_COLLECTED]
 
     def test_a_pod_should_never_change_the_ships_weapon(self, game_state,
                                                        fake_drop):

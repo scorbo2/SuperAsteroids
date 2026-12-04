@@ -54,3 +54,13 @@ synthesized in-project the same way the gravity-well cues were: stdlib
 |Source|SuperAsteroids filename|Purpose|
 | --- | --- | --- |
 |synthesized (descending buzz + noise crackle + retrace ticks)|tesla\_zap|A tesla bolt is cast at any power level (play once per space bar press, NOT once per struck hazard)|
+
+
+## Not in this folder: the spoken weapon names
+
+This folder is effects - the sound an EVENT makes. The seven clips that say a
+weapon's name when it comes to hand are a different kind of asset (recorded
+speech, 24000 Hz, named after the weapon slot rather than after an event), so
+they live in [`../speech/`](../speech/) and are registered separately in
+`sound.py`'s `ALL_SPEECH`. Same loader, same `play()` call, same `F2` switch -
+a powerup pickup plays one cue from each folder, together.

@@ -13,6 +13,11 @@ destruction sound. That shared kernel was the only real coupling inside the old
 "the ``ValueError`` guard matters" idempotence rule every one of them depends
 on (several passes may reach the same object in one frame).
 
+The weapon in hand is part of the world too, so the three verbs that change it
+(``select_weapon_slot``, ``cycle_weapons``, ``acquire_weapon``) live here for the
+same reason: they are the only way to change hands, and the spoken weapon name
+that goes with a real switch is part of that event.
+
 What deliberately stays in the game state: the frame order (which pass runs
 first decides who survives, so that pipeline belongs in one readable place and
 nowhere else), the level flow, the input, and the HUD. This is the same split
@@ -65,7 +70,8 @@ from superasteroids.sound import (
 )
 from superasteroids.weapons import (ChargedWeapon, GravityWells,
                                     HomingMissiles, RammingShield,
-                                    ShrapnelMines, WeaponArsenal)
+                                    ShrapnelMines, WeaponArsenal,
+                                    weapon_voice)
 
 
 class GameField:
@@ -231,6 +237,78 @@ class GameField:
         layer ever reaches into `Game.to_game_over` itself.
         """
         self.app.to_game_over(special_message=special_message)
+
+    # ------------------------------------------------------ changing weapons
+    # The three verbs below are the ONLY way anything outside
+    # ``weapons/arsenal.py`` changes which weapon is in hand, because the
+    # spoken name is part of the event and not an optional extra: a switch
+    # nobody voiced is a bug nobody hears. Each one is a thin wrapper over the
+    # arsenal (which owns the rules - an empty slot is refused, a cycle skips
+    # what was never earned), and the arsenal itself stays ignorant of sound
+    # exactly like every other part of the world layer.
+
+    def select_weapon_slot(self, index: int) -> None:
+        """Put the weapon in arsenal slot ``index`` in hand, and say its name.
+
+        ``index`` is the hotkey's slot number, and the arsenal's own refusal
+        rule applies: an empty or nonexistent slot changes nothing at all,
+        voice included.
+        """
+        previous = self.arsenal.active.NAME
+        self.arsenal.select(index)
+        self._announce_hand(previous)
+
+    def cycle_weapons(self, step: int) -> None:
+        """Walk the EARNED slots ``step`` positions around the ring (TAB is +1,
+        Shift+TAB is -1) and voice whatever came to hand.
+
+        The direction branch lives here rather than at the key handler so the
+        two cycling keys cannot drift into voicing one direction and not the
+        other. Which slots are landable is the arsenal's business.
+        """
+        previous = self.arsenal.active.NAME
+        if step < 0:
+            self.arsenal.cycle_backward()
+        else:
+            self.arsenal.cycle_forward()
+        self._announce_hand(previous)
+
+    def acquire_weapon(self, weapon_name: str) -> None:
+        """A powerup icon of ``weapon_name`` reached the craft: grow the
+        arsenal, draw the icon's weapon, and voice it (issue #2).
+
+        This is the rule the pickup is NOT allowed to break: the collection cue
+        and the spoken name are two separate sounds and BOTH play (the icon is
+        the event, the weapon name is the information), so this never replaces
+        ``SFX_POWERUP_COLLECTED`` - the caller still plays it.
+        """
+        previous = self.arsenal.active.NAME
+        self.arsenal.acquire(weapon_name)
+        self._announce_hand(previous)
+
+    def _announce_hand(self, previous_name: str) -> None:
+        """Say the name of the weapon in hand - but only if the hand changed.
+
+        Every switch in the game shares this "did the TYPE change?" test, and
+        the cases it has to get right are all real gameplay:
+
+          * a hotkey for a slot that was never earned: the arsenal refuses the
+            selection, the hand is unchanged, silence;
+          * re-pressing the digit already in hand: no-op, silence;
+          * TAB with an arsenal of one: it cycles to itself, silence;
+          * an icon of the weapon already in hand: that is a power boost, not a
+            switch - the player hears the pickup cue and no spoken name.
+
+        A type with no recorded clip is silent rather than an error (see
+        ``weapons/catalogue.py::weapon_voice``).
+        """
+        weapon_name = self.arsenal.active.NAME
+        if weapon_name == previous_name:
+            return
+        voice = weapon_voice(weapon_name)
+        if voice is not None:
+            self.play(voice)
+
     # ------------------------------------------------------------- level sweep
 
     def clear_objects(self) -> None:

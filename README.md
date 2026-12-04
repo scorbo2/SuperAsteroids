@@ -23,7 +23,8 @@ python -m superasteroids
 ```
 
 Flags: `--test` (boot the title screen, exit after 250 ms with code 0), `--debug`
-(cheat hotkeys), `--nosound` (start muted; `F2` toggles sound at any time).
+(cheat hotkeys), `--nosound` (start muted; `F2` toggles sound - including the
+weapons' spoken names - at any time).
 
 ## Tests
 
@@ -88,6 +89,11 @@ Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
   so switching back never lands on a dead meter.
 * Switching never pulls the trigger for you: the new weapon needs its own space
   press.
+* Each weapon **says its own name** when it comes to hand - on a number key, on
+  `TAB`, or when you pick up an icon that draws something different. A pickup
+  plays its usual chime *and* the name (two sounds, one event); an icon of the
+  weapon you already hold just powers it up and stays quiet. Muted by `F2` like
+  everything else.
 * Perks belong to the weapon **in hand**. Want the level-5 immunity to your own
   mines? Hold the mine weapon.
 * The HUD's weapon block (issue
