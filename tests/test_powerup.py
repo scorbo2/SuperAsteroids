@@ -70,6 +70,38 @@ class TestPowerupConstruction:
             assert math.hypot(icon.vx, icon.vy) == pytest.approx(
                 POWERUP_SPEED)
 
+    def test_with_an_explicit_heading_should_drift_without_a_dice_roll(
+            self, stub_random):
+        # GIVEN an icon built to be LOOKED AT rather than collected (the Help
+        # screen's legend paints icons, and hands one a heading), THEN its
+        # drift is exactly that heading and the module's RNG was never asked.
+        # The constructor's roll belongs to SPAWNING; a picture is not a spawn,
+        # and drawing a legend must not advance the stream the rest of the
+        # suite draws from:
+        rng = stub_random(powerup_module)
+        untouched = rng.getstate()
+
+        icon = Powerup(0.0, 0.0, "Cannon", heading=0.0)
+
+        assert icon.vx == pytest.approx(POWERUP_SPEED)
+        assert icon.vy == pytest.approx(0.0)
+        assert rng.getstate() == untouched
+
+    def test_with_no_heading_should_still_roll_one_as_spawns_always_have(
+            self, stub_random):
+        # GIVEN an icon built the way every spawner builds one, THEN the RNG is
+        # still consulted exactly once per icon - the new optional argument
+        # must not have quietly stilled the drift for ordinary call sites (the
+        # placement-roll spies in this file still count that 2*pi roll as the
+        # one call that is not a screen coordinate):
+        rng = stub_random(powerup_module)
+        before = rng.getstate()
+
+        icon = Powerup(400.0, 300.0, "Cannon")
+
+        assert rng.getstate() != before
+        assert math.hypot(icon.vx, icon.vy) == pytest.approx(POWERUP_SPEED)
+
     def test_with_an_unknown_weapon_name_should_raise(self):
         # GIVEN a name no powerup type carries, THEN construction fails loudly
         # rather than drawing a colorless circle (POWERUP_COLORS is keyed by

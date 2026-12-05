@@ -38,7 +38,14 @@ from superasteroids.sound import (
     SFX_SHIP_DESTROYED_FRIENDLY_FIRE,
     SoundManager,
 )
-from superasteroids.states import GameModeState, GameOverState, GameState, PauseState, TitleScreenState
+from superasteroids.states import (
+    GameModeState,
+    GameOverState,
+    GameState,
+    HelpScreenState,
+    PauseState,
+    TitleScreenState,
+)
 
 
 class SuperAsteroidsApp:
@@ -122,6 +129,15 @@ class SuperAsteroidsApp:
         self._paused_state = None
         self._sound.stop_loops()
         self._state = GameState(self)
+
+    def to_help(self) -> None:
+        # Issue #10: Help is reachable from ONE place - the title screen -
+        # and by the time it is asked for, to_title() has already dropped any
+        # frozen game and silenced the loops. So unlike its four siblings this
+        # transition has nothing to preserve and nothing to mute: it just
+        # changes the mode. (If Help ever grows a second door, THIS is the
+        # comment that has to answer what that door leaves behind.)
+        self._state = HelpScreenState(self)
 
     def to_pause(self) -> None:
         # Freeze: the running GameState is saved and restored AS-IS on

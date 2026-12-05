@@ -89,6 +89,12 @@ is the drop table, the slot order, and (indirectly) the hotkey order:
 - Badge letters C/L/S/M/G/H/T are claimed; pick a free one (and see step
   7's debug key). `tests/test_weapon_hotkeys.py` pins that no debug
   letter is ever a slot hotkey.
+- **Same name, one more table**: `constants/ui.py::WEAPON_HELP_LINES` needs
+  your row or `help_rows()` raises `KeyError` while painting the Help screen
+  - the one screen a player opens to learn what your weapon does.
+  `test_every_weapon_type_should_have_a_help_line_of_its_own` fails first.
+  Mind the block's headroom too (docs/help_screen.md): one row more than
+  the nine it has now overflows the 400x300 minimum window by 3 px.
 
 Nothing else needed for drops to work: the powerup spawner, collection,
 UFO payouts and debug cheats all read `POWERUP_TYPES`.

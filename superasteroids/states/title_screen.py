@@ -3,8 +3,9 @@
 The background shows a subtle field of 3-6 large asteroids gently tumbling
 with screen wrap over the starfield - cosmetic only: they do not collide or
 split, and they are discarded whenever a new game starts (a fresh Game Mode
-state spawns its own field). Enter starts Game Mode at level 1; ESC exits
-the application with exit code 0 (normal termination).
+state spawns its own field). Enter starts Game Mode at level 1; H opens the
+Help screen (issue #10); ESC exits the application with exit code 0 (normal
+termination).
 """
 
 import pygame
@@ -18,6 +19,7 @@ from superasteroids.constants import (
     RED,
     TITLE_FONT_SIZE,
     TITLE_SCREEN_CONTROL_LINES,
+    TITLE_SCREEN_HELP_PROMPT,
     TITLE_SCREEN_START_PROMPT,
     WHITE,
 )
@@ -42,6 +44,11 @@ class TitleScreenState(GameModeState):
                 # the title screen); level advances do not re-play it.
                 self.app.sound.play(SFX_TITLE_SCREEN)
                 self.app.to_game()
+            elif event.key == pygame.K_h:  # K_h covers both 'h' and 'H'
+                # Issue #10. No cue here: sfx/README.md defines no "screen
+                # opened" sample, and the title sting belongs to the
+                # title -> GAME transition alone (see above).
+                self.app.to_help()
             elif event.key == pygame.K_ESCAPE:
                 self.app.quit()  # spec: exit with code 0
 
@@ -72,7 +79,13 @@ class TitleScreenState(GameModeState):
             [(line, BODY_FONT_SIZE, WHITE) for line in TITLE_SCREEN_CONTROL_LINES],
         )
 
-        # Start prompt lower down.
-        blit_centered(screen,
-                      render_text(TITLE_SCREEN_START_PROMPT, BODY_FONT_SIZE, WHITE),
-                      (width // 2, height * 3 // 4))
+        # The two prompts, lower down: "Press H for help" directly above
+        # "Press Enter to start" (issue #10). They travel as ONE centred block
+        # rather than two fixed offsets, because the help offer did not exist
+        # when the start prompt's position was picked and a second blit at a
+        # second magic offset is how screens drift apart on a resized window.
+        draw_centered_lines(
+            screen, width // 2, height * 3 // 4,
+            [(TITLE_SCREEN_HELP_PROMPT, BODY_FONT_SIZE, WHITE),
+             (TITLE_SCREEN_START_PROMPT, BODY_FONT_SIZE, WHITE)],
+        )

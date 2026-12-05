@@ -19,6 +19,7 @@ bushwhacking.
 
 import math
 import random
+from typing import Optional
 
 import pygame
 
@@ -45,14 +46,25 @@ def spawn_fuel_pod(x: float, y: float) -> "FuelPod":
 class FuelPod:
 
     def __init__(self, x: float, y: float,
-                 grace_frames: int = POWERUP_GRACE):
+                 grace_frames: int = POWERUP_GRACE,
+                 heading: Optional[float] = None):
+        """A drifting pod at ``(x, y)``; ``heading`` (radians) is the icon's
+        rule restated - random when it spawns, explicit when it is only being
+        drawn.
+
+        The pod carries the knob for the same reason and in the same shape as
+        ``Powerup``, because these two duck-type one interface and a legend
+        painter has to be able to build either without asking the shared RNG
+        for anything (``states/help_screen.py::_paint_glyph``).
+        """
         self.x = float(x)
         self.y = float(y)
         # The drawn square is 20px, but collision uses the spec's 12px
         # bounding circle (spec: "Collision detection").
         self.radius = FUEL_POD_RADIUS
         self.grace_frames = grace_frames
-        heading = random.uniform(0.0, 2.0 * math.pi)
+        if heading is None:
+            heading = random.uniform(0.0, 2.0 * math.pi)
         self.vx = math.cos(heading) * POWERUP_SPEED
         self.vy = math.sin(heading) * POWERUP_SPEED
         # Fill green channel ping-pongs FUEL_POD_GREEN_MIN -> FUEL_POD_GREEN_MAX

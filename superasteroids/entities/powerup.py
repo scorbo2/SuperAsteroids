@@ -17,6 +17,7 @@ Per the spec (Weapons -> Powerups):
 
 import math
 import random
+from typing import Optional
 
 import pygame
 
@@ -89,14 +90,29 @@ def _spot_is_clear(x: float, y: float, ship_position: tuple, asteroids,
 class Powerup:
 
     def __init__(self, x: float, y: float, weapon_name: str,
-                 grace_frames: int = POWERUP_GRACE):
+                 grace_frames: int = POWERUP_GRACE,
+                 heading: Optional[float] = None):
+        """A drifting icon of ``weapon_name`` at ``(x, y)``.
+
+        ``heading`` is the drift direction in RADIANS and defaults to a random
+        one, because pickups that all slid the same way would line themselves
+        up on a bearing. Pass it explicitly when the icon is built to be LOOKED
+        AT rather than collected: the Help screen paints its legend from this
+        class's own ``draw()`` (``states/help_screen.py``), and a picture is
+        not a roll. The unconditional ``uniform`` this constructor used to make
+        meant that drawing a legend advanced the global RNG - so whichever test
+        happened to paint one first silently shifted the single stream every
+        other test in the suite draws from. The fix belongs HERE, not in a
+        getstate/setstate sandwich at the drawing site.
+        """
         self.x = float(x)
         self.y = float(y)
         self.weapon_name = weapon_name
         self.grace_frames = grace_frames
         self.radius = POWERUP_RADIUS
         self.fill = POWERUP_COLORS[weapon_name]
-        heading = random.uniform(0.0, 2.0 * math.pi)
+        if heading is None:
+            heading = random.uniform(0.0, 2.0 * math.pi)
         self.vx = math.cos(heading) * POWERUP_SPEED
         self.vy = math.sin(heading) * POWERUP_SPEED
 

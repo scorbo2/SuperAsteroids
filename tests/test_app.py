@@ -28,7 +28,13 @@ from superasteroids.sound import (
     SFX_SHIP_DESTROYED_FRIENDLY_FIRE,
     SFX_TITLE_SCREEN,
 )
-from superasteroids.states import GameOverState, GameState, PauseState, TitleScreenState
+from superasteroids.states import (
+    GameOverState,
+    GameState,
+    HelpScreenState,
+    PauseState,
+    TitleScreenState,
+)
 
 from fakes import FakeSound, FakeUfo
 
@@ -96,6 +102,21 @@ class TestModeGraph:
         assert isinstance(app.state, GameState)
         assert app.state is not first
         assert app._paused_state is None
+
+    def test_to_help_should_swap_the_mode_and_leave_the_world_alone(self, app):
+        # GIVEN the title screen, THEN to_help() installs the Help mode and
+        # touches nothing else: no frozen game to keep or drop (to_title()
+        # already discarded one), and no loop to silence (issue #10's screen
+        # is reachable from this one door only):
+        app.sound.active_loops.add("engine_loop")
+
+        app.to_help()
+
+        assert isinstance(app.state, HelpScreenState)
+        assert app._paused_state is None
+        # The loops were already stopped on the way INTO the title screen, so
+        # this transition neither starts nor stops any - it only changes mode.
+        assert app.sound.active_loops == {"engine_loop"}
 
     def test_to_pause_should_freeze_the_current_game(self, app):
         # GIVEN a running game, THEN Pause saves that exact GameState object for
@@ -442,6 +463,39 @@ class TestModeHotkeys:
         app.state.handle_events([_key(pygame.K_ESCAPE)])
         assert app._running is False
         assert isinstance(app.state, TitleScreenState)
+
+    def test_h_on_the_title_screen_should_open_the_help_screen(self, app):
+        # GIVEN the title screen, THEN H opens the Help screen (issue #10) and
+        # does NOT start a game or play the title sting - the sting belongs to
+        # the title -> game transition, and a screen with nothing to hear
+        # needs no cue (sfx/README.md defines none for it either):
+        app.state.handle_events([_key(pygame.K_h)])
+        assert isinstance(app.state, HelpScreenState)
+        assert app.sound.played == []
+
+    def test_escape_on_the_help_screen_should_return_to_the_title_screen(
+            self, app):
+        # GIVEN the Help screen, THEN ESC is the only door: back to the title,
+        # where ENTER still starts a game and ESC still quits. The round trip
+        # must leave the title screen fully functional, or browsing the help
+        # strands the player:
+        app.state.handle_events([_key(pygame.K_h)])
+        app.state.handle_events([_key(pygame.K_ESCAPE)])
+        assert isinstance(app.state, TitleScreenState)
+        app.state.handle_events([_key(pygame.K_RETURN)])
+        assert isinstance(app.state, GameState)
+
+    def test_the_help_screen_should_ignore_every_key_but_escape(self, app):
+        # GIVEN the Help screen, THEN the keys the OTHER read-only modes answer
+        # do nothing here: no R (Game Over's restart), no X (Pause's abandon),
+        # no ENTER (the title's start), and no second H. Issue #10 is explicit
+        # that ESC is the only option on this screen:
+        app.state.handle_events([_key(pygame.K_h)])
+        help_state = app.state
+        help_state.handle_events([_key(pygame.K_r), _key(pygame.K_x),
+                                  _key(pygame.K_RETURN), _key(pygame.K_h)])
+        assert app.state is help_state
+        assert isinstance(app.state, HelpScreenState)
 
     def test_the_title_screen_should_not_respond_to_game_keys(self, app):
         # GIVEN the title screen, THEN the gameplay keys do nothing at all. Without

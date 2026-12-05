@@ -113,6 +113,9 @@ class FakeApp:
     def to_title(self):
         self.transitions.append(("to_title", None))
 
+    def to_help(self):
+        self.transitions.append(("to_help", None))
+
     def to_game(self):
         self.transitions.append(("to_game", None))
 

@@ -85,6 +85,7 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_craft_fate` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, called on `state._field` |
 | `states/game_over.py` (the run report + layout) | `test_game_over.py`; the mode hand-off (`run_report` -> `to_game_over`) is in `test_app.py` |
+| `states/help_screen.py` (issue #10's tour + block fit) | `test_help_screen.py`; the two mode changes (title -> help on `H`, help -> title on ESC) are in `test_app.py` |
 | `states/passes/gravity_wells.py`              | no file of its own yet: both passes are driven directly by `test_game_state_gravity_wells.py` (and two rules in `test_homing_missiles.py`) |
 | `states/passes/mines.py`                      | no file of its own yet: both passes are driven directly by `test_game_state_mines.py` (and two rules in `test_homing_missiles.py`, one in `test_game_state_ufos.py`) |
 | `states/passes/player_weapons.py`             | no file of its own yet: the three sub-passes are driven directly by `test_game_state_projectiles.py` and `test_game_state_laser_shield.py` (plus one missile shoot-down rule in each from `test_homing_missiles.py`) |
@@ -313,7 +314,35 @@ number, read `constants/`, never `docs/`.
     Pinned in `test_hud.py` (band edges, the fill/trough pairing, and what
     actually lands on the pixels) and `test_player_craft.py` (the cues and the
     tank floor).
-16. **The Game Over block is measured before it is drawn** (issue #9). The run
+16. **The Help screen draws its pictures with the entities themselves** (issue
+    #10). Every row's art is that entity's own `draw()` call, painted once onto
+    a scratch surface, cropped by `Surface.get_bounding_rect()` and cached
+    (`states/help_screen.py::_paint_glyph`) - so a weapon's icon colour, its
+    badge letter, a saucer's rim lights and a fuel pod's 20 px footprint cannot
+    drift from the field, because none of them is copied into the screen. The
+    pictures are scaled DOWN only (the crop IS the in-game footprint), and the
+    one sizing knob is the row font: heading, row pitch, gaps and pictures all
+    key off it, which is what lets the block fit the 400x300 minimum window at
+    `HELP_ROW_MIN_FONT_SIZE`. `test_help_screen.py` pins the row table (one row
+    per weapon in slot order, then the saucer, then the pod - and no asteroid
+    ROW, which is not the same rule as "the word appears nowhere": the Shield's
+    description names asteroids because ramming them is the weapon), that
+    `WEAPON_HELP_LINES` and `WEAPON_TYPES` cover the same names (the new-weapon
+    pin), that each picture carries its entity's own colour, the fit at the
+    minimum window, and the never-below-the-floor rule. Because `draw()` re-asks
+    the whole sizing question every frame, the answers are memoised per window
+    size and per `(glyph, row_font_size)`, and `TestCaches` pins the keys: same
+    window in, the same `_Block` object out; a smaller window after a bigger one
+    gets the floor rather than the stale answer; a different row font is a
+    different picture surface; and the per-window table stays bounded. Painting
+    an entity is also NOT spawning one: `_paint_glyph` hands all three a
+    `heading`, which is why `Powerup`/`FuelPod` take an optional one (radians,
+    random when omitted, same shape on both because they duck-type one
+    interface). That pin is split three ways - `test_help_screen.py` asserts a
+    cold repaint leaves the GLOBAL RNG stream untouched, while `test_powerup.py`
+    and `test_fuel_pod.py` each hold both halves (explicit heading spends no
+    roll; omitted heading still rolls, as every spawner has always done).
+17. **The Game Over block is measured before it is drawn** (issue #9). The run
     report is eleven lines tall at the largest, and the window may legally be
     resized to 400x300 - a screen the HUD can hide from but Game Over cannot.
     So the stat lines shrink from `GAME_OVER_STAT_FONT_SIZE` toward

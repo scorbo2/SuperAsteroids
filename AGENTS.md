@@ -40,8 +40,9 @@ bare top level:
 │   ├── entities/           # one file per thing that moves: asteroid,
 │   │                       # player, ufo, projectile, mine, missile,
 │   │                       # gravity_well, tesla_arc, powerup, fuel_pod
-│   ├── states/             # title_screen, pause, game_over, base, and
-│   │   │                   #   game.py = Game Mode's kernel (frame order)
+│   ├── states/             # title_screen, help_screen, pause, game_over,
+│   │   │                   #   base, and game.py = Game Mode's kernel
+│   │   │                   #   (frame order)
 │   │   ├── field.py        #   GameField: the 12 object lists, the craft,
 │   │   │                   #   its arsenal, score, level + the world VERBS
 │   │   ├── debug.py        #   the --debug cheat spawns
@@ -137,6 +138,7 @@ a helper there when a second guard would otherwise parse the same file.
 | change the order passes run in | `states/game.py`, `update()` - and expect the guards to argue |
 | change what the HUD shows | `hud.py` (`build_hud_data` reads the world; `HudData` is its vocabulary) |
 | change what Game Over shows | `states/game_over.py` (`build_game_over_report` reads the finished world; `GameOverReport` is its vocabulary, and `run_report` is how it crosses the transition) |
+| change what the Help screen says | `constants/ui.py` (`WEAPON_HELP_LINES`, the two hazard lines); `states/help_screen.py` owns the row order, the pictures and the block's one sizing knob |
 | change a tunable | `constants/<domain>.py`, never a literal in a pass |
 | add a cheat key | `states/debug.py` (+ its gate in `game.handle_events`) |
 | add a sound | `sound.py` name table, `assets/sfx/`, then `field.play(...)` from the owner |

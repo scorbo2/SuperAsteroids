@@ -1,4 +1,5 @@
-"""Text and layout for the title, pause, level-intro, debug and HUD screens."""
+"""Text and layout for the title, help, pause, level-intro, debug and HUD
+screens."""
 
 from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
 
@@ -10,6 +11,71 @@ TITLE_SCREEN_CONTROL_LINES = (
     "ESC: exit",
 )
 TITLE_SCREEN_START_PROMPT = "Press Enter to start"
+# Issue #10: the help offer sits directly above the start prompt (see
+# states/title_screen.py, which draws the two as one centred block).
+TITLE_SCREEN_HELP_PROMPT = "Press H for help"
+
+# ------------------------------------------------------------- help screen
+# Issue #10: "Press H" opens a read-only tour of everything in the field the
+# player can interact with (asteroids excepted - they need no introduction).
+# The pictures are painted by the real entities; these are the WORDS beside
+# them, one per weapon type, keyed by the weapon NAME strings that
+# weapons/catalogue.py's WEAPON_TYPES carries (itself derived from the
+# POWERUP_TYPES drop table, so one name rules all three tables).
+#
+# Keyed rather than positional on purpose: WEAPON_TYPES' order IS the slot
+# order, so the number this screen prints beside an icon is its hotkey, while
+# a description follows the WEAPON it belongs to even if the slot order ever
+# has to move. tests/test_help_screen.py pins that every weapon type has a
+# row - a new weapon with no line here is a KeyError in the one screen the
+# player opens to find out what your weapon does.
+#
+# The Shield line names asteroids and stays that way: ramming into them is
+# what the shield IS, and the screen's "no asteroids here" rule is about the
+# row table (asteroids get no row of their own), never about the vocabulary.
+# tests/test_help_screen.py::test_asteroids_get_no_row_of_their_own says so.
+WEAPON_HELP_LINES = {
+    "Cannon": "Conventional projectiles. Simple but effective.",
+    "Laser": "A laser beam with a short range but immense power.",
+    "Shield": "Hold space to raise the shield and ram into asteroids!",
+    "Shrapnel mines": "Dangerous mines with a proximity sensor.",
+    "Gravity wells": "Plants a singularity that drags objects into it.",
+    "Homing missiles": "Fire-and-forget rockets that hunt the nearest target",
+    "Tesla arcs": "Instant chain lightning to the hazards around you",
+}
+# The two hazards, each on its own row (issue #10's wording for the saucer,
+# with the one habit the ticket left out that a first run cannot guess at).
+HELP_UFO_LINE = "Enemy UFOs will attack you on sight - and steal powerups!"
+HELP_FUEL_POD_LINE = "Fuel pod: pick them up to refuel!"
+
+# Layout. The row font is the block's ONLY sizing knob: the heading, the row
+# pitch and the pictures all scale with it (see states/help_screen.py), so
+# the fit test and the pixels cannot disagree about the answer. Preferred at
+# the 800x600 default, where the pictures are drawn at exactly their in-game
+# footprints; only a squeezed window pays in points, and below the floor the
+# block overflows - the same surrender game_over.py documents.
+HELP_ROW_FONT_SIZE = 20                  # preferred row font
+HELP_ROW_MIN_FONT_SIZE = 10              # floor (HUD_MIN_FONT_SIZE's shape)
+HELP_HEADING_MIN_FONT_SIZE = 24          # the heading shrinks, never that far
+HELP_ROW_GAP = 8                         # px between rows at the preferred
+                                         # size - the row gap shrinks with the
+                                         # block (states/help_screen.py)
+HELP_TEXT_GAP = 12                       # px between the picture column and
+                                         # the (left-aligned) text column.
+                                         # Fixed rather than scaled: today the
+                                         # block's binding axis is the HEIGHT
+                                         # at both the 800x600 default (73% of
+                                         # the usable width) and the 400x300
+                                         # floor (64%), so points spent here
+                                         # buy nothing. _fits still checks both
+                                         # axes, and a two-column layout would
+                                         # make width the tight one - revisit
+                                         # this constant in that change, not
+                                         # before it
+# A fit CHECK margin, not a layout offset: the block is centred, so this only
+# decides when the rows have to start shrinking (GameOverState's BLOCK_MARGIN
+# argument, unchanged).
+HELP_BLOCK_MARGIN = 8
 
 # -------------------------------------------------------------- debug
 # --debug hotkeys: C/L/S/M/G/H spawn a powerup of that type (no cap), F

@@ -126,6 +126,7 @@ class TestBoot:
             GameModeState,
             GameOverState,
             GameState,
+            HelpScreenState,
             PauseState,
             TitleScreenState,
         )
@@ -134,7 +135,7 @@ class TestBoot:
         for cls in (SuperAsteroidsApp, Asteroid, UFO, CannonProjectile,
                     ExplosionParticle, Starfield, SoundManager, ScoreTracker,
                     GameModeState, GameState, TitleScreenState, PauseState,
-                    GameOverState):
+                    GameOverState, HelpScreenState):
             assert isinstance(cls, type), cls
         assert callable(parse_args) and callable(draw_game_hud)
         assert callable(make_weapon)

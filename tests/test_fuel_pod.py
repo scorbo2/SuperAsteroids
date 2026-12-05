@@ -12,6 +12,7 @@ import math
 import pytest
 import pygame
 
+import superasteroids.entities.fuel_pod as fuel_pod_module
 from superasteroids.constants import (
     FUEL_POD_BORDER_WIDTH,
     FUEL_POD_GREEN_MAX,
@@ -63,6 +64,23 @@ class TestFuelPodGeometry:
         for _ in range(5):
             pod = FuelPod(0.0, 0.0)
             assert math.hypot(pod.vx, pod.vy) == pytest.approx(POWERUP_SPEED)
+
+    def test_should_drift_without_a_roll_when_its_heading_is_given(
+            self, stub_random):
+        # GIVEN a pod built to be LOOKED AT rather than spawned - the Help
+        # screen's legend paints this pod, and hands it a heading - THEN its
+        # drift is that heading and the module's RNG was never consulted.
+        # The pod carries the icon's rule in the same shape because the two
+        # duck-type one interface, and a legend painter must be able to build
+        # either without touching the shared stream:
+        rng = stub_random(fuel_pod_module)
+        untouched = rng.getstate()
+
+        pod = FuelPod(0.0, 0.0, heading=0.0)
+
+        assert pod.vx == pytest.approx(POWERUP_SPEED)
+        assert pod.vy == pytest.approx(0.0)
+        assert rng.getstate() == untouched
 
     def test_should_duck_type_exactly_like_a_powerup_icon(self):
         # GIVEN the game state's collision passes treat both drop kinds

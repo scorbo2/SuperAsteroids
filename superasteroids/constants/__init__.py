@@ -12,7 +12,7 @@ caller.
   colors.py - The palette: every RGB tuple the game draws with.
   display.py - Window, frame-rate and font-sizing parameters.
   audio.py - Mixer format for loading the bundled .wav effects.
-  ui.py - Text and layout for the title, pause, level-intro, debug and HUD screens.
+  ui.py - Text and layout for the title, help, pause, level-intro, debug and HUD screens.
   asteroids.py - Asteroid counts, radii, speeds, splitting and polygon shape.
   player.py - The player craft: shape, and its full movement model.
   weapons.py - Shared weapon-system budget plus the cannon, laser and shield weapons.
@@ -73,6 +73,14 @@ from superasteroids.constants.audio import (
 from superasteroids.constants.ui import (
     DEBUG_SPAWN_ATTEMPTS,
     GAME_TITLE,
+    HELP_BLOCK_MARGIN,
+    HELP_FUEL_POD_LINE,
+    HELP_HEADING_MIN_FONT_SIZE,
+    HELP_ROW_FONT_SIZE,
+    HELP_ROW_GAP,
+    HELP_ROW_MIN_FONT_SIZE,
+    HELP_TEXT_GAP,
+    HELP_UFO_LINE,
     HUD_ACTIVE_WEAPON_BORDER_COLOR,
     HUD_ACTIVE_WEAPON_BORDER_WIDTH,
     HUD_ALPHA,
@@ -97,7 +105,9 @@ from superasteroids.constants.ui import (
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
     TITLE_SCREEN_CONTROL_LINES,
+    TITLE_SCREEN_HELP_PROMPT,
     TITLE_SCREEN_START_PROMPT,
+    WEAPON_HELP_LINES,
 )
 from superasteroids.constants.asteroids import (
     ASTEROID_LARGEST_RADIUS,
@@ -410,6 +420,14 @@ __all__ = [
     "GRAY",
     "GREEN",
     "HEADING_FONT_SIZE",
+    "HELP_BLOCK_MARGIN",
+    "HELP_FUEL_POD_LINE",
+    "HELP_HEADING_MIN_FONT_SIZE",
+    "HELP_ROW_FONT_SIZE",
+    "HELP_ROW_GAP",
+    "HELP_ROW_MIN_FONT_SIZE",
+    "HELP_TEXT_GAP",
+    "HELP_UFO_LINE",
     "HOSTILE_FIRE_MESSAGE",
     "HUD_ACTIVE_WEAPON_BORDER_COLOR",
     "HUD_ACTIVE_WEAPON_BORDER_WIDTH",
@@ -535,6 +553,7 @@ __all__ = [
     "TITLE_ASTEROID_COUNT_RANGE",
     "TITLE_FONT_SIZE",
     "TITLE_SCREEN_CONTROL_LINES",
+    "TITLE_SCREEN_HELP_PROMPT",
     "TITLE_SCREEN_START_PROMPT",
     "UFO_BASE_HITS",
     "UFO_BODY_COLOR",
@@ -579,6 +598,7 @@ __all__ = [
     "UFO_SPEED_INCREMENT_PER_LEVEL",
     "UFO_TURN_MAX_DEGREES",
     "WEAPON_CHARGE_MAX",
+    "WEAPON_HELP_LINES",
     "WEAPON_MIN_ACTIVATE_CHARGE",
     "WHITE",
     "WRECKAGE_BRIGHTNESS_RANGE",

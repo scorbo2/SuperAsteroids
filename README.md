@@ -56,6 +56,26 @@ run from this project's root, or `PYTHONPATH` must point at it.
 order stays in one function), and a "where to look first" table. Human or robot,
 you will want it before touching `superasteroids/states/`.
 
+## Help screen (press `H` on the title screen)
+
+The title screen offers two keys: `Enter` starts a game, and `H` opens a
+one-screen tour of everything out there that you can shoot, collect, or regret
+bumping into (issue
+[#10](https://github.com/scorbo2/SuperAsteroids/issues/10)):
+
+* one row per weapon icon, in hotkey order - the icon, its number, and a
+  one-line description (that number is the key you press in game, same as the
+  HUD's `2 Laser: L2` style numbering);
+* the enemy saucer, on its own row, with the warning it deserves;
+* the fuel pod, on its own row, with what it does to your tank.
+
+Asteroids get no row: you meet those first, and they need no introduction. The
+starfield keeps twinkling behind the list, `ESC` returns you to the title
+screen, and that is the only other thing this screen does - nothing moves,
+nothing shoots, nothing dies. Every picture is drawn by the same code that draws the real object in Game
+Mode, so the icon you read about is the icon you pick up. See
+[docs/help_screen.md](docs/help_screen.md) for how that screen is put together.
+
 ## Weapons (seven, and you keep them all)
 
 There are seven weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
