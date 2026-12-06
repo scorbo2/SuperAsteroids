@@ -11,3 +11,6 @@ dist/
 htmlcov/
 .ruff_cache/
 .mypy_cache/
+
+# Custom start script
+play
