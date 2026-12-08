@@ -24,7 +24,7 @@ Three contracts worth knowing before tuning anything here:
 
 Geometry: there is none. The only thing this weapon puts on screen is the
 flash - a solid overlay whose alpha falls linearly to zero over
-``TIME_FREEZE_FLASH_FRAMES``, fired at the moment of activation only.
+``TIME_FREEZE_FLASH_FRAMES``, fired at both ends of the freeze.
 """
 
 from superasteroids.constants.colors import CYAN
