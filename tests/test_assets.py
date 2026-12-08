@@ -46,8 +46,8 @@ class AssetLayoutTests(unittest.TestCase):
         )
 
     def test_speech_directory_exists(self):
-        """The ten spoken cues (seven weapon names, three fuel warnings) need
-        a home of their own.
+        """The twelve spoken cues (eight weapon names, ``STOP``, three fuel
+        warnings) need a home of their own.
 
         A missing speech folder is not fatal by design (the game switches
         weapons and reports a dry tank in silence), which is exactly why it is

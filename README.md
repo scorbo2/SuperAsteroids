@@ -76,9 +76,9 @@ nothing shoots, nothing dies. Every picture is drawn by the same code that draws
 Mode, so the icon you read about is the icon you pick up. See
 [docs/help_screen.md](docs/help_screen.md) for how that screen is put together.
 
-## Weapons (seven, and you keep them all)
+## Weapons (eight, and you keep them all)
 
-There are seven weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
+There are eight weapon types in the game. Each has five power levels. The player starts with the Cannon on power level 1.
 
 | Hotkey | Weapon | Icon | What it does |
 | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ There are seven weapon types in the game. Each has five power levels. The player
 | `5` | Gravity wells | white **G** on magenta | plants a singularity that drags the field into it |
 | `6` | Homing missiles | white **H** on dodger blue | fire-and-forget rockets that hunt the nearest rock or saucer and detonate on it |
 | `7` | Tesla arcs | white **T** on green | instant chain lightning: one bolt strikes the 1-4 hazards nearest the spot it was cast from, on a reload cadence |
+| `8` | Time freeze | white **F** on cyan | no projectile at all: the world stops moving for 3-8 seconds while yours keeps flying |
 
 ### The arsenal: pick up everything, lose nothing
 
@@ -98,10 +99,10 @@ Your ship carries an **arsenal** - one slot per weapon type, one weapon in hand
 * Picking up an icon **never costs you anything**. A type you already own gains
   a power level in its own slot; a new type arrives at level 1 in its own slot.
   Either way it goes into hand automatically.
-* `1`-`7` (numpad included) switch to any weapon you have earned, and `TAB`
+* `1`-`8` (numpad included) switch to any weapon you have earned, and `TAB`
   cycles through the weapons you have earned (skipping the ones you have not,
-  and wrapping around) - `SHIFT`+`TAB` cycles the same list backwards. `8` and
-  `9` are reserved for future weapons. A digit for a weapon you have not found
+  and wrapping around) - `SHIFT`+`TAB` cycles the same list backwards. `9` is
+  reserved for a future weapon. A digit for a weapon you have not found
   yet is a harmless miss; `TAB` never misses - with only one weapon earned it
   simply does nothing, in either direction.
 * You can't un-learn a weapon: switching just puts one down. A weapon you put
@@ -173,6 +174,26 @@ Homing missiles have limited fuel. If they run out of fuel, they coast to
 a stop and become dangerous mines - warheads still active, will explode
 on contact with any ship, projectile, or asteroid.
 
+### Time freeze
+
+The one weapon that fires nothing. Press space with a full charge bar and the
+whole world stops: rocks, saucers, enemy shots, icons and fuel pods hold station
+while the screen flashes cyan and the world's clock starts ticking.
+
+**You** do not stop. You can turn, thrust, shoot and switch weapons all the way
+through, so a freeze is how you get out of a corner or line up a shot - not a
+pause button. Everything you set in motion before the freeze keeps going, and so
+do your mines, wells, arcs and missiles.
+
+The charge bar IS the cooldown: activating empties it, it refills over 20 seconds
+at power 1 down to 10 at power 5, and the weapon only fires again at a full bar.
+Grabbing another freeze icon refills it on the spot, which is the only way to
+freeze twice in a row. A freeze does not count as a "shot" on the Game Over
+stats, and when it wears off the world says **STOP**.
+
+See [docs/time_freeze.md](docs/time_freeze.md) for the numbers and the rules the
+ticket left open.
+
 ## Enemy saucers (they bite back)
 
 A saucer is not the one-hit nuisance the original arcade game handed you. Each
@@ -243,8 +264,13 @@ and where each piece lives.
 Starting the game with the `--debug` argument enters "debug mode", where
 you can try all the different weapon types easily.
 
-`C`/`L`/`S`/`M`/`G`/`H` spawn Cannon/Laser/Shield/Mines/Wells/Missile icons,
-`F` spawns a fuel pod, `U` spawns an enemy UFO (at the current level, armor and
-all - which makes it the quickest way to try the armored saucers).
+`C`/`L`/`S`/`M`/`G`/`H`/`T`/`Z` spawn Cannon/Laser/Shield/Mines/Wells/Missile/
+Tesla/Time-freeze icons, `F` spawns a fuel pod, `U` spawns an enemy UFO (at the
+current level, armor and all - which makes it the quickest way to try the armored
+saucers).
+
+`Z` rather than `F` for the Time freeze: the weapon's icon badge is `F`, but `F`
+is the fuel pod's cheat key from the original spec's debug option, and the two
+would fight over one key.
 
 

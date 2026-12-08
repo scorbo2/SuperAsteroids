@@ -168,6 +168,12 @@ class WeaponArsenal:
         their power, and the icon's weapon ends up in hand (issue #2's "just
         switch; the player can switch back with the number keys").
 
+        ``on_pickup`` is the weapon's own last word on coming to hand: the
+        arsenal asks, the weapon answers, and only the Time freeze says
+        anything (issue #13 wants an icon that resets its cooldown on the spot).
+        It runs AFTER the boost so a hook cannot have to know whether this was
+        a new slot or a grown one.
+
         A name with no slot boosts the weapon in hand instead of crashing:
         slots and icon types come from the same table (see
         weapons/catalogue.py), so the only way to get here is for those tables
@@ -181,6 +187,7 @@ class WeaponArsenal:
             self._slots[index] = weapon = make_weapon(weapon_name)
         else:
             weapon.boost()
+        weapon.on_pickup()
         self.select(index)
         return weapon
 

@@ -4,6 +4,7 @@ from superasteroids.constants.colors import BROWN, LIGHT_BLUE, RED, YELLOW
 from superasteroids.constants.gravity_wells import GRAVITY_WELL_LABEL_COLOR
 from superasteroids.constants.missiles import MISSILE_LABEL_COLOR
 from superasteroids.constants.tesla import TESLA_LABEL_COLOR
+from superasteroids.constants.time_freeze import TIME_FREEZE_LABEL_COLOR
 
 POWERUP_RADIUS = 20                    # px
 POWERUP_SPEED = 2                      # px/frame drift
@@ -27,6 +28,12 @@ POWERUP_TYPES = (
     # slot/hotkey order). Green circle, white "T". The name matches
     # TeslaArcs.NAME, as above.
     ("Tesla arcs", TESLA_LABEL_COLOR, "T"),
+    # Eighth weapon (issue #13), appended like every one before it: a cyan
+    # circle with a white "F". The name matches TimeFreeze.NAME, as above.
+    # F is claimed here and ONLY here as a badge - the --debug fuel-pod cheat
+    # keeps F (see states/debug.py, which spells out why the eighth weapon's
+    # cheat key had to be a different letter).
+    ("Time freeze", TIME_FREEZE_LABEL_COLOR, "F"),
 )
 POWERUP_COLORS = {name: color for name, color, _letter in POWERUP_TYPES}
 POWERUP_LETTERS = {name: letter for name, _color, letter in POWERUP_TYPES}

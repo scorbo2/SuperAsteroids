@@ -108,9 +108,14 @@ call read, so they cannot disagree — the `hud.hud_panel_height` argument,
 applied to a screen. At 800x600 the answer is the preferred size; at 400x300 it
 is the floor, and it still fits — barely, and only because the row gap shrinks
 with the block: with `HELP_ROW_GAP` still at 8 px the block would measure 299 px
-against the 284 px the 300 px window leaves after `HELP_BLOCK_MARGIN`, and the
-halved 4 px gap buys the 36 px that closes that 15 px deficit. Below the floor
+against the 288 px the 300 px window leaves after `HELP_BLOCK_MARGIN`, and the
+halved 4 px gap buys the 36 px that closes that 11 px deficit. Below the floor
 the block overflows, which is the same documented surrender Game Over makes.
+
+`HELP_BLOCK_MARGIN` used to be 8 px, which left 284. Issue #13's tenth row
+needed 287 at the same font floor, so the margin gave way to 6 and every
+layout knob kept its size — see the comment on the constant for why the margin
+is the one that gives way.
 
 **Height is the binding axis, not width.** The block takes 73% of the usable
 width at 800x600 and 64% at 400x300, against 90% and 93% of the usable height.
@@ -161,13 +166,14 @@ Nothing else: `help_rows()` iterates `WEAPON_TYPES`, and
 is the pin that fails first. See the `new-weapon-type` skill for the rest of the
 touchpoints.
 
-That said, the eighth weapon has a second, quieter debt here: at the 400x300
-minimum window the block currently measures 263 px against 284 px of usable
-height, and one more row costs one more pitch (24 px). The tenth row therefore
-overflows by 3 px, and it will announce itself as
-`test_the_whole_block_should_still_fit_the_smallest_legal_window` failing —
-which reads like "you regressed a fit" and means "this layout is out of room."
-`weapons/hotkeys.py` has already reserved keys 8 and 9 for exactly that weapon.
+That prediction came true, and it is worth recording how it was paid: the
+eighth weapon's row made the block 287 px against the 284 px of usable height
+the 8 px margin allowed, so `test_the_whole_block_should_still_fit_the_
+smallest_legal_window` failed by 3 px — which reads like "you regressed a fit"
+and means "this layout is out of room." `HELP_BLOCK_MARGIN` dropped from 8 to
+6 (288 px of usable height) and the fit passed again without a pixel of layout
+moving. The next weapon will need the same conversation about `HELP_ROW_GAP` or
+the row font, because the margin is now down to 6 px.
 
 ## Gotchas
 

@@ -1,5 +1,9 @@
-"""Game Mode and the seven weapons: firing, scoring, and the sound of each -
+"""Game Mode and the weapons: firing, scoring, and the sound of each -
 both the cue a press makes and the name a weapon says when it comes to hand.
+
+The eighth weapon (``test_game_state_time_freeze.py``) is the one that answers
+neither of those two - it has no projectile, no cue and no world list - so its
+case lives next door rather than in this file.
 
 The contract these pin is the small one everything else depends on (see
 ``Weapon.on_press``): a press either ACTIVATES the weapon - one recorded shot,

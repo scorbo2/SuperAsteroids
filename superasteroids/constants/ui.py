@@ -6,7 +6,7 @@ from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
 GAME_TITLE = "SuperAsteroids"
 TITLE_SCREEN_CONTROL_LINES = (
     "Left/Right: rotate  |  Up: thrust  |  Space: weapon",
-    "1-7 or TAB: switch weapon  |  Shift+TAB: reverse",
+    "1-8 or TAB: switch weapon  |  Shift+TAB: reverse",
     "F11: full screen  |  F2: sound on/off",
     "ESC: exit",
 )
@@ -42,6 +42,7 @@ WEAPON_HELP_LINES = {
     "Gravity wells": "Plants a singularity that drags objects into it.",
     "Homing missiles": "Fire-and-forget rockets that hunt the nearest target",
     "Tesla arcs": "Instant chain lightning to the hazards around you",
+    "Time freeze": "Stop the world in its tracks - then shoot what is left",
 }
 # The two hazards, each on its own row (issue #10's wording for the saucer,
 # with the one habit the ticket left out that a first run cannot guess at).
@@ -75,7 +76,15 @@ HELP_TEXT_GAP = 12                       # px between the picture column and
 # A fit CHECK margin, not a layout offset: the block is centred, so this only
 # decides when the rows have to start shrinking (GameOverState's BLOCK_MARGIN
 # argument, unchanged).
-HELP_BLOCK_MARGIN = 8
+#
+# 8 px, not the 10 this screen shipped with: issue #13's eighth weapon adds a
+# tenth row, and at the font floor the block measures 287 px against the 300 px
+# minimum window - 8 px of margin on each side leaves 284, and the row that
+# fits nine weapons no longer fits ten (docs/help_screen.md predicted this to
+# the pixel). The margin is the only number here that moves NO pixel of layout
+# at any window size, so it is the one that gives way; the row font, the gap
+# and the pictures all keep their sizes.
+HELP_BLOCK_MARGIN = 6
 
 # -------------------------------------------------------------- debug
 # --debug hotkeys: C/L/S/M/G/H spawn a powerup of that type (no cap), F

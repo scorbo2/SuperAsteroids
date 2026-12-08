@@ -2,18 +2,18 @@
 
 The arsenal binds slot N to one weapon type in catalogue order, so the hotkeys
 fall straight out of ``WEAPON_TYPES``: 1 Cannon, 2 Laser, 3 Ramming shield,
-4 Shrapnel mines, 5 Gravity wells, 6 Homing missiles, 7 Tesla arcs. This
-table lives here so the game state's input handling can ask one question -
-"what slot does this key draw?" - instead of owning the mapping, and so an
-eighth weapon's hotkey is a row added HERE rather than a branch nobody
+4 Shrapnel mines, 5 Gravity wells, 6 Homing missiles, 7 Tesla arcs, 8 Time
+freeze. This table lives here so the game state's input handling can ask one
+question - "what slot does this key draw?" - instead of owning the mapping, and
+so a ninth weapon's hotkey is a row added HERE rather than a branch nobody
 remembered to write.
 
-Keys 8 and 9 are deliberately CLAIMED AND EMPTY (key 7 was reserved the same
-way until the seventh weapon landed and spent the reservation - exactly how
-it was engineered to work). Pressing an empty one today is a harmless miss
-(the arsenal refuses an empty slot, silently - sfx/README.md defines no
-"denied" cue to invent). Leaving digits unclaimed instead would mean a
-future weapon could be quietly reassigned under a player's fingers.
+Key 9 is deliberately CLAIMED AND EMPTY (key 8 was reserved the same way until
+the eighth weapon landed and spent the reservation - exactly how it was
+engineered to work). Pressing an empty one today is a harmless miss (the
+arsenal refuses an empty slot, silently - sfx/README.md defines no "denied"
+cue to invent). Leaving digits unclaimed instead would mean a future weapon
+could be quietly reassigned under a player's fingers.
 
 The cycling bindings at the bottom of the module (issue #6's TAB and its
 Shift+TAB mirror) live here for the same reason: the game state asks "which

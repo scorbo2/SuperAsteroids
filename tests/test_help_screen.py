@@ -98,7 +98,7 @@ class TestHelpRows:
             tuple(WEAPON_TYPES) + (GLYPH_UFO, GLYPH_FUEL_POD))
 
     def test_the_weapon_rows_should_open_with_their_slot_number(self):
-        # GIVEN the seven weapon rows, THEN each opens with its slot number
+        # GIVEN the weapon rows, THEN each opens with its slot number
         # and name - the same number the HUD prints and the same key that
         # draws the slot (weapons/hotkeys.py), because a help screen that
         # numbers its list differently from the game teaches the wrong key:

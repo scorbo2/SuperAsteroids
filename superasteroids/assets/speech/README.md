@@ -25,6 +25,7 @@ is the name. Neither replaces the other.
 |`5-gravity-wells.wav`|5|Gravity wells|1.10 s|
 |`6-homing-missile.wav`|6|Homing missiles|1.20 s|
 |`7-tesla-arc.wav`|7|Tesla arcs|0.92 s|
+|`8-time-freeze.wav`|8|Time freeze|0.88s|
 
 ## The fuel warnings
 
@@ -52,11 +53,27 @@ The craft decides all of that (`PlayerCraft._burn_fuel`,
 `play` verb. See [docs/fuel_warnings.md](../../../docs/fuel_warnings.md) for
 the bands, the latching, and the reasoning.
 
-All ten clips are mono, 24000 Hz, signed 16-bit PCM. `pygame.mixer.Sound`
+All twelve clips are mono, 24000 Hz, signed 16-bit PCM. `pygame.mixer.Sound`
 resamples them to the mixer's 44100 Hz at load time, so they sit at the same
 level as the 44.1 kHz effects in [`../sfx/`](../sfx/) - no conversion step is
 needed here (and none is wanted: the clips are voice, and resampling
 artifacts in a voice are what make it sound like a voice).
+
+## Freezing time
+
+|File|Cue|Fires when (issue #13)|Length|
+| --- | --- | --- | --- |
+|`STOP.wav`|"Stop"|the freeze countdown reaches zero|0.46 s|
+
+One clip, one moment: the world THAWING, not freezing. Activation is
+announced by `ticktock.wav` on loop from `../sfx/` plus a cyan screen flash,
+and `STOP.wav` is the countdown ending - the two ends of the effect, in the two
+families that fit them (an event makes an effect; a voice says what happened).
+
+The kernel plays it, and the stopwatch reports it: `TimeFreeze.thawed` is true
+on exactly one frame, and `TimeFreeze.update()` clears it, so a thaw cannot be
+re-announced later (AGENTS.md rule 4, the same exception `fuel_warnings` is).
+See [docs/time_freeze.md](../../../docs/time_freeze.md).
 
 ## The gotchas
 

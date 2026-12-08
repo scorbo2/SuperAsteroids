@@ -1,6 +1,6 @@
 """The ``--debug`` cheat spawns (spec: "Debug option").
 
-``C/L/S/M/G/H/T`` drop a weapon icon, ``F`` a fuel pod, ``U`` a saucer. Only Game
+``C/L/S/M/G/H/T/Z`` drop a weapon icon, ``F`` a fuel pod, ``U`` a saucer. Only Game
 Mode can honour them (every one of them needs the craft's position as its spawn
 anchor) and only with ``--debug`` on - both of those are INPUT rules, so they
 stay in ``GameState.handle_events`` while the spawns themselves live here.
@@ -13,9 +13,8 @@ lap. Both rules are the ones the honest spawners follow, and keeping them next
 to each other is what stops a cheat path from drifting away from the real one.
 
 The letters are not invented here: they are the one-letter badges of the
-seven weapons (``POWERUP_TYPES``, which ``tests/test_weapon_registry.py``
-pins), so the map below reads as weapon names and an eighth weapon has to
-say out loud that it claimed a key.
+weapons (``POWERUP_TYPES``, which ``tests/test_weapon_registry.py`` pins), so
+the map below reads as weapon names.
 """
 
 import random
@@ -43,6 +42,12 @@ WEAPON_ICON_KEYS = (
     (pygame.K_g, "Gravity wells"),
     (pygame.K_h, "Homing missiles"),
     (pygame.K_t, "Tesla arcs"),
+    # The eighth weapon's badge letter is F (issue #13), and F is ALREADY the
+    # fuel-pod cheat from the original spec - so this one gets the next free
+    # letter instead of a fight. ``spawn_for_key`` checks this table before
+    # FUEL_POD_KEY, so claiming F here would silently delete the pod cheat
+    # rather than both of them working (docs/time_freeze.md records the call).
+    (pygame.K_z, "Time freeze"),
 )
 FUEL_POD_KEY = pygame.K_f
 SAUCER_KEY = pygame.K_u

@@ -17,6 +17,7 @@ from superasteroids.entities.powerup import (
 )
 from superasteroids.entities.projectile import CannonProjectile
 from superasteroids.entities.tesla_arc import TeslaArc
+from superasteroids.entities.time_freeze import TimeFreeze
 from superasteroids.entities.ufo import UFO, player_hits_ufo, spawn_ufo
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "Powerup",
     "ShrapnelMine",
     "TeslaArc",
+    "TimeFreeze",
     "UFO",
     "player_hits_asteroid",
     "player_hits_ufo",

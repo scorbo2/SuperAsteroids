@@ -20,6 +20,7 @@ caller.
   gravity_wells.py - Gravity wells: placement, pull falloff and collapse.
   missiles.py - Homing missiles: airframe, fuel, guidance and per-level specs.
   tesla.py - Tesla arcs: the chain-lightning bolt, its budget and cadence.
+  time_freeze.py - Time freeze: the world-wide hold, its duration and cooldown.
   powerups.py - Powerup icons: types, spawn cadence and lifetimes.
   fuel.py - Fuel pods and the fuel budget they replenish.
   ufo.py - Enemy UFOs: movement, shooting, armor, payouts, lights, spawning.
@@ -237,6 +238,13 @@ from superasteroids.constants.tesla import (
     TESLA_ARC_WIDTH,
     TESLA_LABEL_COLOR,
     TESLA_LEVEL_SPECS,
+)
+from superasteroids.constants.time_freeze import (
+    TIME_FREEZE_COOLDOWN_BY_LEVEL,
+    TIME_FREEZE_FLASH_ALPHA,
+    TIME_FREEZE_FLASH_FRAMES,
+    TIME_FREEZE_FRAMES_BY_LEVEL,
+    TIME_FREEZE_LABEL_COLOR,
 )
 from superasteroids.constants.powerups import (
     POWERUP_COLORS,
@@ -550,6 +558,11 @@ __all__ = [
     "THRUSTER_COLORS",
     "THRUSTER_PUFFS_PER_FRAME_RANGE",
     "THRUSTER_PUFF_RADIUS_RANGE",
+    "TIME_FREEZE_COOLDOWN_BY_LEVEL",
+    "TIME_FREEZE_FLASH_ALPHA",
+    "TIME_FREEZE_FLASH_FRAMES",
+    "TIME_FREEZE_FRAMES_BY_LEVEL",
+    "TIME_FREEZE_LABEL_COLOR",
     "TITLE_ASTEROID_COUNT_RANGE",
     "TITLE_FONT_SIZE",
     "TITLE_SCREEN_CONTROL_LINES",

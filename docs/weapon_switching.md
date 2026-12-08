@@ -59,14 +59,14 @@ icon without touching any of the three files that display them.
 
 | Key | Weapon | Key | Weapon |
 | --- | --- | --- | --- |
-| `1` | Cannon | `4` | Shrapnel mines |
-| `2` | Laser | `5` | Gravity wells |
-| `3` | Ramming shield | `6` | Homing missiles |
-| `7` | Tesla arcs | `8`-`9` | reserved (bound, no weapon yet) |
+| `1` | Cannon | `6` | Homing missiles |
+| `2` | Laser | `7` | Tesla arcs |
+| `3` | Ramming shield | `8` | Time freeze |
+| `4` | Shrapnel mines | `9` | reserved (bound, no weapon yet) |
+| `5` | Gravity wells | | |
 
-The numpad digits are aliases (`K_KP_1`... `K_KP_9`). Keys `8` and `9` are
-claimed now so that the eighth weapon does not have to share or steal a
-binding later.
+The numpad digits are aliases (`K_KP_1`... `K_KP_9`). Key `9` is claimed now so
+that a ninth weapon does not have to share or steal a binding later.
 
 **TAB** (issue #6) cycles the EARNED slots in order, wrapping, and **Shift+TAB**
 walks the same ring backwards. Unearned slots are skipped, never landed on, so
@@ -130,9 +130,10 @@ goes out of hand is **holstered**:
 ## And it says its name
 
 Every switch is also an announcement: the weapon that came to hand says so out
-loud (`assets/speech/`, seven clips, one per type). The rule is one sentence and
-it lives in exactly one place - `GameField._announce_hand`, called by the three
-hand-changing verbs (`select_weapon_slot`, `cycle_weapons`, `acquire_weapon`):
+loud (`assets/speech/`, one clip per type - eight of them). The rule is one
+sentence and it lives in exactly one place - `GameField._announce_hand`,
+called by the three hand-changing verbs (`select_weapon_slot`,
+`cycle_weapons`, `acquire_weapon`):
 
 > if the weapon in hand is a DIFFERENT TYPE than it was, play that type's clip.
 

@@ -43,10 +43,11 @@ Consequences worth knowing:
   `set_mode`/`flip`, because there the question is *which* mode the app asked
   for, not what it looked like.
 * `pygame.mixer.init()` succeeds against the dummy driver, so `SoundManager`
-  really loads the 33 shipped WAVs (26 effects in `assets/sfx/`, 7 spoken weapon
-  names in `assets/speech/`). Tests that care about *decisions* use
-  `fakes.FakeSound`, which records a list of names (`played`, not `played_set`:
-  how **many** times one event made noise is load-bearing here).
+  really loads the 39 shipped WAVs (27 effects in `assets/sfx/`, 12 spoken cues
+  in `assets/speech/`: eight weapon names, `STOP`, three fuel warnings). Tests
+  that care about *decisions* use `fakes.FakeSound`, which records a list of
+  names (`played`, not `played_set`: how **many** times one event made noise is
+  load-bearing here).
 * Full-screen requests fail under the dummy driver. `tests/test_app.py` pins the
   fallback (warn on stderr, stay windowed) instead of skipping it.
 * Nothing reads the wall clock or `time.monotonic()` in a test. Frame counts are
@@ -77,12 +78,13 @@ Each test file mirrors one source module (or one cross-cutting rule), so
 | `entities/gravity_well.py`                    | `test_gravity_well.py` |
 | `entities/tesla_arc.py`                       | `test_tesla_arc.py` |
 | `entities/missile.py` (+ its targeting pass)  | `test_homing_missiles.py` |
+| `entities/time_freeze.py` (the world's stopwatch) | `test_time_freeze.py`, plus `test_game_state_time_freeze.py` for the frame order and `test_homing_missiles.py` for the frozen lead point |
 | `entities/powerup.py`, `entities/fuel_pod.py` | `test_powerup.py`, `test_fuel_pod.py` |
-| `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py` |
+| `weapons/` (base, factory, per-weapon tables) | `test_weapon_base.py`, `test_weapon_registry.py`, `test_cannon_weapon.py`, `test_laser_weapon.py`, `test_shield_mine_well_weapons.py`, `test_time_freeze_weapon.py` |
 | `weapons/arsenal.py`, `weapons/catalogue.py` (issue #2) | `test_weapon_arsenal.py` |
 | `weapons/hotkeys.py` (slot hotkeys, TAB cycle key) | `test_weapon_hotkeys.py` |
 | `states/debug.py` (`--debug` cheat spawns)   | `test_debug_spawns.py` (the gates are in `test_game_state_core.py`) |
-| `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_craft_fate` |
+| `states/game.py`                              | `test_game_state_core.py` plus one file per subsystem: `_weapons`, `_projectiles`, `_laser_shield`, `_mines`, `_gravity_wells`, `_ufos`, `_drops`, `_time_freeze`, `_craft_fate` |
 | `states/field.py` (the world + its verbs)     | no file of its own yet: every verb is covered through those same `test_game_state_*` files, called on `state._field` |
 | `states/game_over.py` (the run report + layout) | `test_game_over.py`; the mode hand-off (`run_report` -> `to_game_over`) is in `test_app.py` |
 | `states/help_screen.py` (issue #10's tour + block fit) | `test_help_screen.py`; the two mode changes (title -> help on `H`, help -> title on ESC) are in `test_app.py` |
@@ -109,8 +111,9 @@ calls `state.update()`.
 The world itself lives in `states/field.py` (`GameField`): the twelve object
 lists, the craft, its arsenal, its score and saucer tally, the seven verbs
 every collision pass shares (asteroid impacts, saucer damage and destruction,
-missile shoot-downs, mine detonations, drop destruction, the saucer payout)
-and the level sweep.
+missile shoot-downs, mine detonations, drop destruction, the saucer payout), the
+world's stopwatch (`freeze_time` / `cancel_time_freeze`, issue #13) and the
+level sweep.
 `GameState` still owns the frame order, the level flow, the input and the HUD.
 Two input-side slices have also left the file: the `--debug` cheat spawns
 (`states/debug.py`, tested by `test_debug_spawns.py`) and the slot hotkey table
@@ -269,7 +272,7 @@ number, read `constants/`, never `docs/`.
     weapon is replaced at power 1" - i.e. an accidental pickup could cost you a
     level-5 cannon. The code gives the craft an **arsenal** (`weapons/arsenal.py`):
     one permanent slot per weapon type in `WEAPON_TYPES` order, one weapon in
-    hand, number keys (and numpad) `1`-`6` switching hands, `7`-`9` reserved. An
+    hand, number keys (and numpad) `1`-`8` switching hands, `9` reserved. An
     icon boosts its own slot in place or fills it at power 1, and either way goes
     into hand; nothing is ever removed or downgraded. Power-5 perks (own-mine
     immunity, own-well immunity, own-missile pass-through, the passive fuel
@@ -356,6 +359,33 @@ number, read `constants/`, never `docs/`.
     lands on the pixels. The stat CONTENT is pinned separately in
     `report_stat_lines` - labels, order, the shared `hud.format_game_time`
     clock, and the `"N/A"` weapon answers.
+18. **The eighth weapon freezes the world instead of shooting** (issue #13).
+    The spec has no time-freeze weapon at all, so three rules here are the
+    code's own and are worth knowing before you touch it:
+    * It is **not a `ChargedWeapon` firing a projectile**: `TimeFreezeWeapon`
+      owns the meter and nothing else, and the stopwatch itself is
+      `entities/time_freeze.py::TimeFreeze`, a plain entity on `GameField`.
+      That split is what lets a freeze outlive the weapon in hand - switching
+      away mid-freeze does not thaw the world.
+    * `Weapon.COUNTS_AS_SHOT` is `False` for it, so a press is not a shot:
+      no `shots_fired`, no activation cue, no entry in `_press_target_list`.
+      The announcement is the tick-tock **loop** (`SFX_TIME_FREEZE_TICK`,
+      started and stopped by `_sync_sound_loops`) plus a cyan screen flash,
+      and `SPEECH_STOP` is played once by the kernel when the countdown hits
+      zero - reported by `TimeFreeze.thawed`, the same one-cue-per-frame
+      exception `PlayerCraft.fuel_warnings` uses (AGENTS.md rule 4).
+    * The **cooldown overlaps the freeze**, so power 5 is an 8 s freeze with a
+      2 s gap rather than 8 s plus 10 s. The bar is counted in frames and
+      divided once per frame; adding `CHARGE_MAX / 1200` repeatedly left it at
+      `99.99999999999854` and made the full-bar press gate unreachable.
+    Frozen: rocks, powerups, fuel pods, saucers (no drift, no fire, no timer) and
+    enemy projectiles - which stay in `_ufo_projectiles` and stay lethal. Not
+    frozen: the craft, its projectiles, mines, mine projectiles, wells, arcs,
+    missiles (a frozen target collapses a missile's lead point onto the target's
+    own position, so it hits what it sees), particles and the spawn clocks.
+    Pinned in `test_time_freeze.py` (the stopwatch), `test_time_freeze_weapon.py`
+    (the meter) and `test_game_state_time_freeze.py` (what the frame order
+    actually does with it); see `docs/time_freeze.md`.
 
 ### Comment/docstring corrections already made
 
@@ -399,6 +429,12 @@ pass without an edit.
   legitimately hangs off-screen.
 * `SoundManager._ensure_mixer` only calls `pygame.mixer.init()` when
   `pygame.mixer.get_init()` is falsy — patch **both** when testing the loader.
+* **Freeze tests need a rock in frame**, not just `keep_level_alive`: the
+  stopwatch is ticked after the spawn clocks, so a frame that empties the field
+  also advances the level, and `clear_objects()` cancels the freeze.
+* `FakeAsteroid`/`FakeUfo` are stationary and have no `draw()`, so they cannot
+  assert "it did not move" on their own - use a real entity when the motion IS
+  the assertion.
 * Test methods inside a class still need `self`. (`pytest` will happily report
   the resulting failure as a missing attribute on the *test object*.)
 
