@@ -61,9 +61,9 @@ files. The numbering matches ``update()`` during the playing phase:
      frozen, so a freeze cannot be spent waiting for a saucer to arrive - then
      the world's STOPWATCH ticks (issue #13: last of all, so the freeze holds
      the movers, the clocks and the sound loops for the same whole N frames,
-     and the frame it runs out on is the frame STOP belongs to), then the
-     arsenal's charge tick - all before the passes, so a beam that runs dry this
-     frame is already down when its hits are resolved.
+     and the frame it runs out on is the frame the thaw's flash is painted on),
+     then the arsenal's charge tick - all before the passes, so a beam that runs
+     dry this frame is already down when its hits are resolved.
   4. ``player_weapons``: shots, then the beam, then the ring. Saucer armor
      damage and a kill's drop payout happen here, and so does the player
      shooting down their own missile.
@@ -234,6 +234,11 @@ class GameState(GameModeState):
         self._space_held = False
         self._phase = self.PHASE_INTRO
         self._intro_frame = 0
+        # The time freeze's full-screen tint, painted once per window size and
+        # re-tinted per frame (``_draw_time_freeze_flash``). None until the
+        # first freeze needs one, so a run that never fires the weapon never
+        # holds a screen-sized surface.
+        self._flash_overlay = None
         self._asteroids = self._spawn_level_field(width, height)
 
     # ------------------------------------------------------- world (GameField)
@@ -491,12 +496,14 @@ class GameState(GameModeState):
             # once-per-press rule, for the same reason (spec: Audio).
             name = SFX_TESLA_ZAP
         elif isinstance(weapon, TimeFreezeWeapon):
-            # The freeze has no launch cue either (issue #13): it announces
-            # itself as the tick-tock loop ``_sync_sound_loops`` starts on the
-            # first frozen frame, the flash over the screen, and STOP spoken
-            # when the countdown runs out. A fourth sound at the moment of the
-            # fire would be the loudest nothing in the game.
-            return
+            # The freeze says STOP the moment it lands (issue #13: "activation
+            # should play a sound effect"). At the START, not at the end: the
+            # word is the announcement that the world has just been told to
+            # hold still, and the tick-tock loop ``_sync_sound_loops`` starts on
+            # the first frozen frame to keep saying it. A frozen saucer, a
+            # frozen rock and a frozen slug all obey, which is the only reading
+            # of "STOP" that matches a screen that just stopped moving.
+            name = SPEECH_STOP
         else:
             # The mine weapon has no activation cue of its own: its sounds
             # are the pulse/arm/detonate events the mines themselves make.
@@ -638,14 +645,10 @@ class GameState(GameModeState):
             self._tick_ufo_timer(width, height)
         # Issue #13: the world's stopwatch ticks LAST of the world's own clocks,
         # so a freeze of N frames holds the movers (step 1), the spawn clocks and
-        # the sound loops for the same N whole frames - and the frame it runs out
-        # on is the frame STOP belongs to, one beat before the world moves.
+        # the sound loops for the same N whole frames. Nothing is played here:
+        # the crossing re-arms the thaw's flash inside the stopwatch (which owns
+        # that overlay), and the freeze's spoken word was spent at the press.
         self._field.time_freeze.update()
-        if self._field.time_freeze.thawed:
-            # The entity reports the crossing (its own arithmetic, its own one
-            # frame); the kernel names the cue - AGENTS rule 4, the mine-pulse
-            # pattern.
-            self._field.play(SPEECH_STOP)
         # Charge drain/recharge before collision passes so a beam that
         # depletes this frame is already down when it is (not) resolved. The
         # whole arsenal ticks: the weapon in hand drains or recharges, and the
@@ -763,10 +766,16 @@ class GameState(GameModeState):
         """Drift the saucers and let the ready ones shoot.
 
         Both halves stop with the freeze (issue #13): a stopped saucer neither
-        moves nor fires, and because its fire timer is not ticked either, it does
-        not answer the freeze the instant it lifts. The shots a saucer DID make
-        before the freeze are a different question - those keep flying, because
-        a hostile slug in the air is still a bullet.
+        moves nor fires. The fire timer is part of ``ufo.update``, so it waits
+        with the saucer rather than burning down behind the freeze: a saucer
+        that was mid-cadence when the world stopped resumes mid-cadence instead
+        of getting a free reload out of the pause. One consequence worth
+        knowing - a saucer that was ALREADY due to fire is still due the moment
+        the world moves again, so it shoots on the first unfrozen frame (which
+        ``test_a_frozen_saucer_should_fire_the_frame_the_world_thaws`` pins).
+        The shots a saucer DID make before the freeze are a different
+        question - those keep flying, because a hostile slug in the air is
+        still a bullet.
         """
         if self._field.frozen:
             return
@@ -837,26 +846,34 @@ class GameState(GameModeState):
         # Last, and over the HUD: issue #13 asks for "the screen" to flash, and
         # a tint that stops short of the score readout is a rectangle rather
         # than a blink. It draws nothing at all on the frames that have no
-        # flash to draw, so the cost is 30 frames per freeze and no allocation
-        # anywhere else in the run.
+        # flash to draw, so the cost is the freeze's two 30-frame fades and
+        # nothing on every other frame of the run.
         self._draw_time_freeze_flash(screen)
         if self._phase == self.PHASE_INTRO:
             self._draw_level_intro(screen)
 
     def _draw_time_freeze_flash(self, screen: pygame.Surface) -> None:
-        """The activation tint (issue #13), at the alpha the stopwatch owns.
+        """The freeze tint (issue #13), at the alpha the stopwatch owns - the
+        same overlay at both ends of the effect.
 
-        A per-surface alpha rather than an SRCALPHA fill: the overlay is one flat
-        colour, so pygame can composite it whole instead of writing a screen's
-        worth of pixels every frame of a 30-frame fade.
+        A per-surface alpha rather than an SRCALPHA fill: the overlay is one
+        flat colour, so pygame can composite it whole instead of writing a
+        screen's worth of pixels every frame of a 30-frame fade. It is also
+        built once and kept, because a 1080p freeze is thirty of these blits
+        and a plain local would allocate a screen's worth of pixels at each
+        one; a resize is the only event that can make the kept one the wrong
+        shape.
         """
         alpha = self._field.time_freeze.flash_alpha
         if alpha <= 0:
             return
-        overlay = pygame.Surface(screen.get_size())
-        overlay.fill(TIME_FREEZE_LABEL_COLOR)
-        overlay.set_alpha(alpha)
-        screen.blit(overlay, (0, 0))
+        size = screen.get_size()
+        if (self._flash_overlay is None
+                or self._flash_overlay.get_size() != size):
+            self._flash_overlay = pygame.Surface(size)
+            self._flash_overlay.fill(TIME_FREEZE_LABEL_COLOR)
+        self._flash_overlay.set_alpha(alpha)
+        screen.blit(self._flash_overlay, (0, 0))
 
     def _draw_level_intro(self, screen: pygame.Surface) -> None:
         # Full opacity during the hold, then a linear per-frame fade

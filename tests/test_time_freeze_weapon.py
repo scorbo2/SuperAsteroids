@@ -149,7 +149,8 @@ class TestPickupAndSweep:
         weapon.on_pickup()
 
         assert weapon.charge == weapon.CHARGE_MAX
-        assert weapon.power() == 3
+        assert weapon._frames_recharging == 0  # the count the bar is derived
+        assert weapon.power() == 3             # from, refilled with it
 
     def test_a_level_sweep_should_hand_the_bar_back(self):
         # GIVEN a spent weapon, WHEN the level advances, THEN the inherited
@@ -161,6 +162,13 @@ class TestPickupAndSweep:
 
         weapon.reset_active()
 
+        assert weapon.charge == weapon.CHARGE_MAX
+        # The sweep refills the bar, so it owes the frame count that derives it
+        # a reset too: the two fields are one fact and they move together, or
+        # the next freeze's bar starts out already part-way down.
+        assert weapon._frames_recharging == 0
+        weapon.on_press(FakeCraft(), [])
+        _recharged(weapon, weapon.cooldown_frames)
         assert weapon.charge == weapon.CHARGE_MAX
 
 
@@ -186,3 +194,15 @@ class TestIdentity:
         # answers zero rather than raising: there is no firing state and no
         # held key, so a caller that asks must not get a NotImplementedError:
         assert make_weapon("Time freeze").drain_rate == 0.0
+
+    def test_the_meter_should_answer_its_own_recharge_rate(self):
+        # GIVEN the other half of that abstract pair - which the base class
+        # DOES answer with NotImplementedError - THEN the freeze derives a
+        # rate from its cooldown instead of waiting to blow up the first time
+        # a HUD asks a charged weapon how fast it refills. Nothing adds this
+        # per frame (update counts frames and divides once); it exists so the
+        # inherited API is answered rather than ducked:
+        weapon = make_weapon("Time freeze", power_level=3)
+
+        assert weapon.recharge_rate == pytest.approx(
+            weapon.CHARGE_MAX / weapon.cooldown_frames)

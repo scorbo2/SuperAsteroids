@@ -400,19 +400,22 @@ class GameField:
         restarts the countdown instead of stacking: it costs the whole
         cooldown again, so it is never free, and a player can predict it.
 
-        No cue here: the freeze announces itself as the tick-tock loop the
-        frame's sound sync starts while ``frozen`` is true, and it ends by
-        saying STOP (the kernel's business, like every other cue).
+        No cue here: the freeze's word is part of the PRESS, so the kernel
+        plays it in its activation-sound hook alongside every other weapon's
+        cue, and the tick-tock loop is the frame's sound sync's business while
+        ``frozen`` is true. What this verb does light is the flash, at both
+        ends of the freeze (``TimeFreeze`` owns that overlay).
         """
         self.time_freeze.begin(frames)
 
     def cancel_time_freeze(self) -> None:
-        """Start the world moving again, silently: the level boundary and a
-        brand-new run both come through here.
+        """Start the world moving again, silently: what a level boundary owes
+        the next level (``clear_objects``).
 
         A weapon switch deliberately does NOT - the ticket allows a freeze to
         be carried across one, which is exactly why the stopwatch lives on the
-        field instead of on the weapon in hand.
+        field instead of on the weapon in hand. A brand-new run needs neither
+        door: it builds a whole new field, stopwatch included.
         """
         self.time_freeze.cancel()
 

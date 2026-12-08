@@ -102,9 +102,10 @@ SPEECH_TESLA = "7-tesla-arc"
 SPEECH_TIME_FREEZE = "8-time-freeze"
 
 # Not a weapon name but a state cue from the same directory (issue #13): the
-# TICKET asks for "some kind of alarm going off" when the freeze wears off, so
-# the world stops and starts with a spoken word. It belongs to no slot and its
-# stem carries no number, like the fuel warnings below.
+# word the Time freeze says as it lands, so the world is told to hold still in
+# the same voice that names every weapon. It belongs to no slot and its stem
+# carries no number, like the fuel warnings below. docs/time_freeze.md records
+# why the word belongs at the START of the freeze rather than the end.
 SPEECH_STOP = "STOP"
 
 # The fuel warnings (issue #8). Not weapon names - the tank talking about
@@ -149,7 +150,7 @@ ALL_SFX = (
 
 # Every spoken cue the manager loads at startup, from assets/speech/: the
 # eight weapon names in slot order (the order the files are numbered in,
-# which is WEAPON_TYPES order), then the freeze's end-of-freeze alarm, then
+# which is WEAPON_TYPES order), then the freeze's activation word, then
 # the three fuel warnings (issue #8).
 ALL_SPEECH = (
     SPEECH_CANNON,

@@ -11,14 +11,19 @@ What it owns:
   - ``_frames_frozen`` - frozen time left, counting down once per playing
     frame. It never goes negative and it is the ONLY thing the frame's motion
     rules read (``states/game.py`` asks ``field.frozen``);
-  - ``_flash_frames`` - the activation overlay's own, shorter countdown. A
-    separate clock because the two lengths differ: the ticket wants the screen
-    to flash when the weapon fires, and a flash that lasted the whole freeze
-    would be a stain rather than an announcement;
-  - ``thawed`` - a one-frame report that the countdown just ran out, which is
-    how the kernel learns to say STOP out loud without owning the arithmetic.
-    Same shape as ``ShrapnelMine.pulse_onset`` (AGENTS rule 4): the entity
-    reports, the kernel names the cue.
+  - ``_flash_frames`` - the overlay's own, much shorter countdown, armed at
+    BOTH ends of the freeze: once by ``begin`` (issue #13's "the screen should
+    flash") and once by ``update`` on the frame the world starts moving again
+    ("at the end of the freeze time effect, the screen flashes again"). A
+    separate clock because the two lengths differ: a flash that lasted the
+    whole freeze would be a stain rather than an announcement.
+
+The two flashes are the same overlay and the same countdown, and nothing else
+in the game asks whether this stopwatch has run out: the flash is armed here,
+the kernel's draw pass reads ``flash_alpha`` and never cares which end of the
+freeze lit it. (Issue #13's spoken word belongs to the ACTIVATION, so the
+kernel plays it where it performs the freeze - see ``states/game.py`` - and
+this entity has no cue to report and no one-frame flag about it.)
 
 What it does NOT own: the meter that gates the next freeze (that is the weapon,
 ``weapons/time_freeze.py`` - a freeze the player switched away from still has
@@ -43,7 +48,6 @@ class TimeFreeze:
     def __init__(self):
         self._frames_frozen = 0
         self._flash_frames = 0
-        self._thawed = False
 
     # --------------------------------------------------------------- reading
 
@@ -59,13 +63,6 @@ class TimeFreeze:
         return self._frames_frozen
 
     @property
-    def thawed(self) -> bool:
-        """True on the ONE frame the countdown ran out (and only then): the
-        kernel turns it into ``SPEECH_STOP``. Cleared by every ``update``, so
-        it cannot outlive the frame that earned it."""
-        return self._thawed
-
-    @property
     def flashing(self) -> bool:
         """True while the overlay still has something to draw."""
         return self._flash_frames > 0
@@ -73,9 +70,9 @@ class TimeFreeze:
     @property
     def flash_alpha(self) -> int:
         """The overlay's opacity, falling linearly to zero over
-        ``TIME_FREEZE_FLASH_FRAMES`` (issue #13's own words). Zero means "draw
-        nothing", which is how the kernel skips the blit on every other frame
-        of the run."""
+        ``TIME_FREEZE_FLASH_FRAMES`` (issue #13's own words), restarted at each
+        of the two ends of the freeze. Zero means "draw nothing", which is how
+        the kernel skips the blit on every other frame of the run."""
         if self._flash_frames <= 0:
             return 0
         return (TIME_FREEZE_FLASH_ALPHA * self._flash_frames
@@ -93,7 +90,6 @@ class TimeFreeze:
         is empty, which is why this is a restart and not a cap."""
         self._frames_frozen = max(0, int(frames))
         self._flash_frames = TIME_FREEZE_FLASH_FRAMES
-        self._thawed = False
 
     def cancel(self) -> None:
         """End the freeze with no cue and no flash: what a level boundary or a
@@ -104,20 +100,31 @@ class TimeFreeze:
         level ended is not a debt."""
         self._frames_frozen = 0
         self._flash_frames = 0
-        self._thawed = False
 
     # ------------------------------------------------------------ simulation
 
     def update(self) -> None:
-        """Tick one frame of playing time.
+        """Tick one frame of playing time, and flash on the frame the freeze
+        runs out.
 
         The kernel calls this AFTER every mover has had its (possibly skipped)
         frame, so a freeze of N frames really is N frames of stopped world, and
-        BEFORE the sound-loop sync, so the tick-tock stops and STOP is spoken on
-        the very frame the world starts moving again."""
-        self._thawed = False
-        if self._frames_frozen > 0:
-            self._frames_frozen -= 1
-            self._thawed = self._frames_frozen == 0
+        before the draw pass, so the thaw's flash is on screen on the very frame
+        the world starts moving again rather than a frame late.
+
+        The crossing re-arms the SAME overlay the activation lit, because the
+        ticket wants the screen to flash at both ends of the effect and a player
+        cannot tell a freeze starting from a freeze ending any other way - the
+        tick-tock loop is already stopping on this frame, and nothing is said
+        out loud here (the freeze's word is spent at the press).
+        """
+        # Order IS the off-by-one: the old flash ages first, so a crossing can
+        # hand the overlay back at full strength. Re-arm first and the thaw's
+        # first drawn frame is 123/128 instead of the peak the activation got,
+        # and the two ends of the effect visibly do not match.
         if self._flash_frames > 0:
             self._flash_frames -= 1
+        if self._frames_frozen > 0:
+            self._frames_frozen -= 1
+            if self._frames_frozen == 0:
+                self._flash_frames = TIME_FREEZE_FLASH_FRAMES

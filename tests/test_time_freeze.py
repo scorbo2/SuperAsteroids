@@ -1,17 +1,18 @@
 """The world's stopwatch (``entities/time_freeze.py``) - issue #13's countdown.
 
-Three numbers and no geometry: how much frozen time is left, how much flash is
-left, and the one-frame report that the freeze ran out. The kernel side (which
-objects the freeze holds still, and what it says out loud) is
-``tests/test_game_state_time_freeze.py``; the meter that gates the next freeze
-is ``tests/test_time_freeze_weapon.py``.
+Two numbers and no geometry: how much frozen time is left, and how much flash
+is left. The kernel side (which objects the freeze holds still, and what it
+says out loud) is ``tests/test_game_state_time_freeze.py``; the meter that
+gates the next freeze is ``tests/test_time_freeze_weapon.py``.
 
 What is worth pinning here and nowhere else:
 
   - a freeze of N frames is N frames of stopped world: the countdown decrements
     once per tick and never runs the world's motion twice or none of it;
-  - ``thawed`` fires on EXACTLY one frame, because the kernel turns it into the
-    STOP cue and a two-frame report would say it twice;
+  - the overlay is lit at BOTH ends of the freeze - ``begin`` and the frame the
+    countdown runs out - each at full strength, each decaying over the table's
+    frame count, and the crossing lights it exactly once (issue #13's "the
+    screen should flash" plus "the screen flashes again");
   - the flash is a SEPARATE, shorter clock than the freeze, and it falls to
     zero on the table's frame count - zero is the kernel's "draw nothing";
   - a second ``begin`` restarts rather than stacks, and ``cancel`` leaves no
@@ -29,22 +30,21 @@ from superasteroids.entities.time_freeze import TimeFreeze
 
 class TestFreshStopwatch:
     def test_a_brand_new_stopwatch_should_hold_the_world_still_not(self):
-        # GIVEN a stopwatch nobody has started, THEN the world moves, nothing
-        # flashes and nothing has thawed - the state a brand-new run begins in:
+        # GIVEN a stopwatch nobody has started, THEN the world moves and
+        # nothing flashes - the state a brand-new run begins in:
         stopwatch = TimeFreeze()
 
         assert stopwatch.frozen is False
         assert stopwatch.frames_frozen == 0
         assert stopwatch.flashing is False
         assert stopwatch.flash_alpha == 0
-        assert stopwatch.thawed is False
 
 
 class TestCountdown:
     def test_begin_should_stop_the_world_for_exactly_the_frames_asked(self):
-        # GIVEN a stopwatch, WHEN it is started for 5 frames, THEN it is frozen
-        # for those 5 ticks and thawed on the 5th - the count the kernel drives
-        # is the count the world spends stopped, not one off it:
+        # GIVEN a stopwatch, WHEN it is started for 5 frames, THEN the world is
+        # stopped for those 5 ticks and moving on the 6th - the count the
+        # kernel drives is the count the world spends stopped, not one off it:
         stopwatch = TimeFreeze()
 
         stopwatch.begin(5)
@@ -55,28 +55,11 @@ class TestCountdown:
         for _ in range(4):
             stopwatch.update()
             assert stopwatch.frozen is True
-            assert stopwatch.thawed is False
 
         stopwatch.update()  # the fifth and last frozen frame
 
         assert stopwatch.frames_frozen == 0
         assert stopwatch.frozen is False
-        assert stopwatch.thawed is True
-
-    def test_thawed_should_be_reported_on_exactly_one_frame(self):
-        # GIVEN a freeze that has just run out, THEN the report is True on that
-        # frame alone: the kernel plays SPEECH_STOP off it, and a report that
-        # outlived its frame would say STOP again on the next one:
-        stopwatch = TimeFreeze()
-        stopwatch.begin(2)
-        stopwatch.update()
-        stopwatch.update()
-
-        assert stopwatch.thawed is True
-
-        stopwatch.update()
-
-        assert stopwatch.thawed is False
 
     def test_ticks_after_the_freeze_should_never_drive_the_count_negative(self):
         # GIVEN a world already moving, THEN a hundred more ticks leave the
@@ -133,21 +116,36 @@ class TestCancel:
         assert stopwatch.frames_frozen == 0
         assert stopwatch.flashing is False
         assert stopwatch.flash_alpha == 0
-        assert stopwatch.thawed is False
 
-        stopwatch.update()  # and it stays thawed
+        stopwatch.update()  # and it stays ended
         assert stopwatch.frozen is False
+
+    def test_a_cancel_should_not_leave_a_thaw_flash_behind_it(self):
+        # GIVEN a cancel that interrupted a freeze with most of its countdown
+        # left, THEN no flash ever lights again: the thaw overlay belongs to
+        # the crossing, and a boundary that cancelled the freeze (issue #13:
+        # "no screen flash effect needed") must not pay it out late:
+        stopwatch = TimeFreeze()
+        stopwatch.begin(60)
+        stopwatch.cancel()
+
+        for _ in range(TIME_FREEZE_FLASH_FRAMES * 2):
+            stopwatch.update()
+
+        assert stopwatch.flash_alpha == 0
+        assert stopwatch.flashing is False
 
 
 class TestFlash:
     def test_the_flash_should_fall_linearly_to_zero_over_the_table_frames(self):
-        # GIVEN a fresh activation, THEN the overlay starts at the table's peak
+        # GIVEN a fresh activation on a freeze long enough that nothing thaws
+        # during the measurement, THEN the overlay starts at the table's peak
         # alpha and decays by a fixed step per frame, reaching exactly zero on
         # TIME_FREEZE_FLASH_FRAMES (issue #13: "alpha decreasing linearly to 0
         # over 30 frames"):
         stopwatch = TimeFreeze()
 
-        stopwatch.begin(10)
+        stopwatch.begin(TIME_FREEZE_FLASH_FRAMES * 2)
 
         assert stopwatch.flash_alpha == TIME_FREEZE_FLASH_ALPHA
 
@@ -159,6 +157,45 @@ class TestFlash:
         assert seen == sorted(seen, reverse=True)  # never brightens again
         assert seen[-1] == 0
         assert stopwatch.flashing is False
+
+    def test_the_thaw_should_flash_again_at_full_strength(self):
+        # GIVEN a 5-frame freeze whose overlay has been fading since the press,
+        # WHEN its last tick runs, THEN the overlay is back at the table's peak
+        # on that same frame (issue #13: "at the end of the freeze time effect,
+        # the screen flashes again") and fades out over its own 30 frames. The
+        # re-arm lands AFTER the frame's own decay, or the two ends of the
+        # effect visibly differ (123 against 128):
+        stopwatch = TimeFreeze()
+        stopwatch.begin(5)
+
+        for _ in range(4):
+            stopwatch.update()
+            assert stopwatch.flash_alpha < TIME_FREEZE_FLASH_ALPHA
+
+        stopwatch.update()  # the frame the world starts moving again
+
+        assert stopwatch.frames_frozen == 0
+        assert stopwatch.flash_alpha == TIME_FREEZE_FLASH_ALPHA
+
+        for _ in range(TIME_FREEZE_FLASH_FRAMES):
+            stopwatch.update()
+
+        assert stopwatch.flash_alpha == 0
+
+    def test_a_finished_freeze_should_not_keep_relighting_the_overlay(self):
+        # GIVEN a freeze that ran out a while ago, THEN further ticks find the
+        # countdown already at zero and light nothing: the thaw is an EDGE, not
+        # a state, or a long-dead freeze would strobe the screen forever:
+        stopwatch = TimeFreeze()
+        stopwatch.begin(2)
+        for _ in range(TIME_FREEZE_FLASH_FRAMES + 2):
+            stopwatch.update()
+
+        assert stopwatch.flash_alpha == 0
+
+        for _ in range(TIME_FREEZE_FLASH_FRAMES):
+            stopwatch.update()
+            assert stopwatch.flash_alpha == 0
 
     def test_the_flash_is_its_own_clock_and_ignores_the_freeze_length(self):
         # GIVEN a 300-frame freeze, THEN the flash is still gone long before it
@@ -182,3 +219,4 @@ class TestFlash:
         stopwatch.cancel()
 
         assert stopwatch.flash_alpha == 0
+        assert stopwatch.flashing is False

@@ -74,6 +74,20 @@ class TimeFreezeWeapon(ChargedWeapon):
         key - SPACE is one press, and the effect belongs to the field."""
         return 0.0
 
+    @property
+    def recharge_rate(self) -> float:
+        """Charge units per frame this meter wants back.
+
+        Nothing in the game adds this per frame - ``update`` counts frames and
+        divides once, because ``CHARGE_MAX / cooldown_frames`` is 0.0833... and
+        a lifetime of adding it never lands on "full". It is implemented
+        anyway: the inherited answer is ``NotImplementedError``, and a charged
+        weapon that blows up when a future HUD asks how fast it refills is a
+        worse trade than one more property hanging off the same single fact
+        (the cooldown this class already reads everywhere else).
+        """
+        return self.CHARGE_MAX / self.cooldown_frames
+
     def on_press(self, craft, projectiles_in_play) -> bool:
         """True iff the bar is FULL, which empties it and returns.
 
@@ -98,8 +112,25 @@ class TimeFreezeWeapon(ChargedWeapon):
 
     def on_pickup(self) -> None:
         """An icon of this type refills the bar on the spot (issue #13), so a
-        freeze caught mid-cooldown is ready the moment it is in hand."""
+        freeze caught mid-cooldown is ready the moment it is in hand. The frame
+        count that derives the bar goes back with it - the two fields are one
+        fact, and ``reset_active`` says why they move together."""
         self.charge = self.CHARGE_MAX
+        self._frames_recharging = 0
+
+    def reset_active(self) -> None:
+        """The level sweep: the inherited bar comes back to full, and the frame
+        count that derives it comes back with it.
+
+        ``update`` only reads the count while the bar is short of full, so a
+        stale one survives today - but the bar is DERIVED from the count, and a
+        meter whose halves disagree is a bug parked for the next caller that
+        reads the count directly. This and ``on_pickup`` are the only two doors
+        that refill the bar besides the count itself, so they are the two that
+        owe the count a reset.
+        """
+        super().reset_active()
+        self._frames_recharging = 0
 
     def update(self, space_held: bool) -> None:
         """Refill, key held or not, at exactly the cooldown's rate.
@@ -113,9 +144,11 @@ class TimeFreezeWeapon(ChargedWeapon):
           frame, so "full" lands on the cooldown's exact frame instead of a
           hundredth of a charge unit short of it forever.
 
-        A full bar is left alone: that is also what makes the level sweep's
-        ``reset_active`` and an icon's ``on_pickup`` stick, rather than being
-        overwritten by a stale count on the next frame."""
+        A full bar is left alone: that is what stops a refill (``on_pickup``,
+        the level's ``reset_active``) from being overwritten by the count on
+        the frame after it - and both of those doors zero the count as they
+        refill, so the two halves of this meter never disagree about the weapon
+        being ready."""
         if self.charge >= self.CHARGE_MAX:
             return
         self._frames_recharging += 1

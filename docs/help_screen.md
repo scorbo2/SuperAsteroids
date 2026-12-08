@@ -168,12 +168,13 @@ touchpoints.
 
 That prediction came true, and it is worth recording how it was paid: the
 eighth weapon's row made the block 287 px against the 284 px of usable height
-the 8 px margin allowed, so `test_the_whole_block_should_still_fit_the_
-smallest_legal_window` failed by 3 px — which reads like "you regressed a fit"
-and means "this layout is out of room." `HELP_BLOCK_MARGIN` dropped from 8 to
-6 (288 px of usable height) and the fit passed again without a pixel of layout
-moving. The next weapon will need the same conversation about `HELP_ROW_GAP` or
-the row font, because the margin is now down to 6 px.
+the 8 px margin allowed. The failure announced itself as
+`test_the_whole_block_should_still_fit_the_smallest_legal_window` failing by
+3 px — which reads like "you regressed a fit" and means "this layout is out of
+room." `HELP_BLOCK_MARGIN` dropped from 8 to 6 (288 px of usable height) and
+the fit passed again without a pixel of layout moving. The next weapon will
+need the same conversation about `HELP_ROW_GAP` or the row font, because the
+margin is now down to 6 px.
 
 ## Gotchas
 

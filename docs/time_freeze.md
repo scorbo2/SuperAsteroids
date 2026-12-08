@@ -91,12 +91,21 @@ position means while the world is stopped.
 
 ### The flash
 
-Activation opens with a solid overlay over the whole screen in the weapon's own
-cyan, whose alpha falls linearly to zero over `TIME_FREEZE_FLASH_FRAMES` (30)
-frames. It is its own clock, deliberately shorter than the freeze: a flash that
-lasted eight seconds would be a stain over the HUD rather than an announcement.
-A thaw has no flash and neither does a level-boundary cancel - the freeze ending
-is spoken (see Audio), not shown.
+Both ends of the freeze get one: a solid overlay over the whole screen in the
+weapon's own cyan, whose alpha falls linearly to zero over
+`TIME_FREEZE_FLASH_FRAMES` (30) frames. Activation lights it from
+`TimeFreeze.begin`, the thaw relights it from `TimeFreeze.update` on the frame
+the countdown runs out (issue #13: "at the end of the freeze time effect, the
+screen flashes again"), and a re-activation mid-freeze replays it like the
+second announcement it is. The overlay ages first and the crossing relights it
+second, which is the difference between the thaw opening at the same peak the
+activation got and starting a visible shade dimmer.
+
+It is its own clock, deliberately shorter than the freeze: a flash that lasted
+eight seconds would be a stain over the HUD rather than an announcement. A
+level-boundary cancel flashes neither end - the ticket says "no screen flash
+effect needed", and a boundary that ate a freeze is not an event the player
+watched happen.
 
 The overlay is drawn LAST, over the HUD as well as the field: the ticket says
 "the screen should flash", and a flash that politely stops short of the player's
@@ -111,8 +120,8 @@ running in either. The tick-tock loop is re-established per frame by
 
 The tick is the LAST of the world's clocks in the frame - after the movers,
 after the spawn clocks, before the collision passes - so the freeze holds all of
-them for the same N whole frames, and the frame it runs out on is the frame STOP
-belongs to.
+them for the same N whole frames, and the frame it runs out on is the frame the
+thaw's flash is painted on.
 
 ## Decisions the ticket left open
 
@@ -132,20 +141,31 @@ Recorded here so a disagreement is an argument rather than a surprise:
   the countdown lives in `entities/time_freeze.py`, which the field holds. The
   weapon owns the meter and nothing else; a holstered weapon has no frame in
   which to count down.
+- **Grace periods freeze with their object.** An icon or a fuel pod spawned a
+  moment before the press is skipped by the same `update` that carries its
+  drift, so its 90-frame immunity to asteroids, saucer fire and a well's core
+  lasts the whole freeze on top. Grace is a frame budget and the freeze stops
+  that clock with every other one; the ticket never mentions it, and a newborn
+  icon surviving a stopped world is the friendly reading. Mines are the mirror
+  case: the player's own mines are not frozen, so their grace burns down
+  normally while the world waits.
 
 ## Scoring, audio and identity
 
 - Identity: HUD label and icon colour CYAN (the palette's one weapon colour
   nobody had claimed), badge letter **F**, slot 8, hotkey `8`.
-- Activation has no cue of its own, for the same reason the mine weapon has
-  none: the tick-tock loop starting IS the announcement, next to the flash.
+- **STOP is the activation cue** (`speech/STOP.wav`), spoken once per press on
+  the frame the press lands - the ticket's "activation should play a sound
+  effect", in the one voice the game already has for telling the world what to
+  do. It belongs at the START: the word is what the rocks, saucers and slugs are
+  obeying, and the tick-tock that follows is the sound of them obeying it. A
+  re-activation inside a freeze says it again, because that press is a fresh
+  activation and not an extension. Nothing is said when the freeze ends: the
+  flash returns and the ticking stops, and a second word would put the effect's
+  only voice at the wrong end of it.
 - The tick-tock loop (`sfx/ticktock.wav`) runs while the freeze is on and stops
   on the frame it ends - a loop rather than a cue per frame, so three seconds and
   eight seconds sound identical and neither stutters.
-- The freeze ending says **STOP** (`speech/STOP.wav`), exactly once, on the frame
-  the countdown hits zero. The stopwatch reports the crossing
-  (`TimeFreeze.thawed`) and the kernel names the cue - AGENTS rule 4, the
-  mine-pulse pattern.
 - The weapon says its own name when it comes to hand (`8-time-freeze`).
 - The `--debug` icon key is **Z**, not F: `F` is the fuel pod's cheat from the
   original spec's debug option, and the debug map answers `WEAPON_ICON_KEYS`

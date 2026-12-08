@@ -12,9 +12,10 @@ field-tested - including the parts the first draft got wrong, which are marked
 where they bit.
 Every weapon is stitched into the same ~12 touchpoints, but the touchpoints
 are a *maximum*, not a quota: the eighth weapon has no projectile, no world
-list, no pass and no activation cue, and three steps below reduce to "check,
-move on". One slot/hotkey reservation remains (digit 9), the HUD's weapon
-block is a fixed four rows whatever the weapon count (issue #6 - a new type
+list and no pass (it does have an activation cue - the press that launches
+nothing says STOP), and two steps below reduce to "check, move on". One
+slot/hotkey reservation remains (digit 9), the HUD's weapon block is a fixed
+four rows whatever the weapon count (issue #6 - a new type
 only shrinks the icon row), and the registry tests treat the newest weapon as
 the template for the next, so follow the grooves that already exist rather
 than inventing new ones.
@@ -278,8 +279,11 @@ AST) is strict:
 - A cue may be reported by an ENTITY rather than named by the kernel
   (AGENTS.md rule 4's recorded exception): at most one per frame, and the
   entity's own `update()` clears the report. Precedent:
-  `PlayerCraft.fuel_warnings` and `TimeFreeze.thawed`, the latter played by
-  the kernel as `SPEECH_STOP`.
+  `PlayerCraft.fuel_warnings` and the mine's `pulse_onset`. Reach for it last:
+  the time freeze started that way and then moved its cue onto the press, which
+  deleted the flag, the kernel branch and the "which frame owns it" question
+  along with it. An entity should only report a cue the kernel cannot possibly
+  know about.
 
 ## Step 10 - HUD
 
@@ -376,6 +380,18 @@ counts sound plays ("exactly once" is testable), no global random seeding.
   unreachable and its test failed for the wrong reason. Any per-frame
   accrual that has to land EXACTLY on a round number is a counter plus one
   division.
+- **An effect with two ends lights both of them.** A freeze (like a shield
+  window or a well's life) announces itself when it starts AND when it ends, and
+  the easiest way to ship only one of the two is to hang the second announcement
+  on a branch nobody wrote. Let the entity own one overlay clock and re-arm it at
+  each end; let the draw pass read the alpha and never ask which end lit it. Age
+  the old flash BEFORE re-arming it, or the two ends visibly differ (a 123/128
+  thaw against a 128 activation).
+- **Two fields that are one fact move together.** This weapon's bar is DERIVED
+  from a frame count, so every door that refills the bar (`on_pickup`, the
+  level's `reset_active`) owes that count a reset. A stale count is only
+  harmless today because `update` ignores it at a full bar - a fact about the
+  reading code, not an invariant in the writing code.
 - **State that must outlive the weapon in hand does not live on the weapon.**
   The time freeze's countdown is `entities/time_freeze.py::TimeFreeze` on
   `GameField`, not an attribute of `TimeFreezeWeapon`, because holstered

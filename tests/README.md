@@ -367,13 +367,15 @@ number, read `constants/`, never `docs/`.
       `entities/time_freeze.py::TimeFreeze`, a plain entity on `GameField`.
       That split is what lets a freeze outlive the weapon in hand - switching
       away mid-freeze does not thaw the world.
-    * `Weapon.COUNTS_AS_SHOT` is `False` for it, so a press is not a shot:
-      no `shots_fired`, no activation cue, no entry in `_press_target_list`.
-      The announcement is the tick-tock **loop** (`SFX_TIME_FREEZE_TICK`,
-      started and stopped by `_sync_sound_loops`) plus a cyan screen flash,
-      and `SPEECH_STOP` is played once by the kernel when the countdown hits
-      zero - reported by `TimeFreeze.thawed`, the same one-cue-per-frame
-      exception `PlayerCraft.fuel_warnings` uses (AGENTS.md rule 4).
+    * `Weapon.COUNTS_AS_SHOT` is `False` for it, so a press is not a shot: no
+      `shots_fired` and no entry in `_press_target_list`. Its cue is the press
+      itself: `SPEECH_STOP`, played by the kernel's activation-sound hook on
+      the frame the press lands (the activation, not the thaw) next to the
+      flash, and the tick-tock **loop** (`SFX_TIME_FREEZE_TICK`, started and
+      stopped by `_sync_sound_loops`) runs for as long as the world obeys it.
+      The freeze has nothing to report and no one-frame flag about it: the
+      thaw's flash is armed inside `TimeFreeze.update` and the draw pass reads
+      `flash_alpha` without asking which end of the effect lit it.
     * The **cooldown overlaps the freeze**, so power 5 is an 8 s freeze with a
       2 s gap rather than 8 s plus 10 s. The bar is counted in frames and
       divided once per frame; adding `CHARGE_MAX / 1200` repeatedly left it at

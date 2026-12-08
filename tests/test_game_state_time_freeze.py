@@ -17,11 +17,12 @@ What is pinned here, and why each of them is easy to lose:
   - it outlives a weapon switch (the ticket allows it) and dies at a level
     boundary;
   - it is not a shot, and a shot fired during a freeze scores as always;
-  - the tick-tock loop runs only while frozen, and STOP is spoken exactly once
-    on the frame the world starts moving again;
+  - the tick-tock loop runs only while frozen, STOP is spoken exactly once and
+    on the press frame itself, and the thaw says nothing;
   - the spawn clocks wait with the world, so a freeze cannot be spent waiting
     for a saucer;
-  - the flash is drawn over everything, and only for its own 30 frames.
+  - the flash is drawn over everything, at BOTH ends of the freeze, and only
+    for its own 30 frames at each end.
 
 Every object here is REAL where its motion is the assertion: ``FakeAsteroid``
 and ``FakeUfo`` are deliberately stationary, so "the freeze held it still"
@@ -332,9 +333,10 @@ class TestScoring:
     def test_activating_the_freeze_should_not_count_as_a_shot(self, game_state,
                                                               keep_level_alive):
         # GIVEN the freeze in hand with a full bar, WHEN it is fired, THEN the
-        # shot tally does not move (issue #13: "activating the freeze time
-        # weapon does not count as a 'shot'") - and no activation cue is played
-        # either, because the tick-tock loop is the announcement:
+        # shot tally does not move and no column grows (issue #13: "activating
+        # the freeze time weapon does not count as a 'shot'"). The weapon DOES
+        # make a noise - its cue lives in TestSound, and a press that is not a
+        # shot is still a press that is heard:
         before = game_state._score.shots_fired
         _freeze(game_state)
 
@@ -342,7 +344,6 @@ class TestScoring:
 
         assert game_state._score.shots_fired == before
         assert game_state._score.shots_by_weapon.get("Time freeze", 0) == 0
-        assert game_state.app.sound.played == []
 
     def test_a_shot_fired_during_a_freeze_should_score_as_always(
             self, game_state, keep_level_alive):
@@ -383,21 +384,56 @@ class TestSound:
 
         assert SFX_TIME_FREEZE_TICK not in game_state.app.sound.active_loops
 
-    def test_the_freeze_wearing_off_should_say_stop_exactly_once(
+    def test_firing_the_freeze_should_say_stop_once_on_the_press_frame(
             self, game_state, keep_level_alive):
-        # GIVEN a freeze that runs out, THEN STOP is spoken on the frame the
-        # countdown hits zero and never again: the report is the stopwatch's,
-        # the cue name is the kernel's (AGENTS rule 4, the mine-pulse pattern):
+        # GIVEN the freeze in hand at full charge, WHEN it is fired, THEN STOP
+        # is the cue that press makes - on the frame the world is told to hold
+        # still, next to the flash and ahead of the tick-tock loop. This is
+        # issue #13's "activation should play a sound effect", and it is the
+        # only cue the weapon has: there is no projectile to launch:
+        _freeze(game_state)
+
+        assert game_state.app.sound.played == [SPEECH_STOP]
+
+    def test_the_freeze_wearing_off_should_say_nothing(
+            self, game_state, keep_level_alive):
+        # GIVEN a freeze that runs to the end of its countdown, THEN STOP was
+        # spoken once, at the press, and the thaw adds nothing: the end of the
+        # effect is shown (the flash again) and heard (the tick-tock stopping),
+        # and a second word on the last frame would put the freeze's only cue
+        # at the wrong end of it:
         _freeze(game_state)
 
         for _ in range(game_state._field.time_freeze.frames_frozen):
             game_state.update()
+        assert game_state._field.frozen is False
         assert game_state.app.sound.count(SPEECH_STOP) == 1
 
         for _ in range(30):
             game_state.update()
 
         assert game_state.app.sound.count(SPEECH_STOP) == 1
+
+    def test_a_freeze_restarted_mid_freeze_should_say_stop_again(
+            self, game_state, keep_level_alive):
+        # GIVEN a world already stopped and an icon that refilled the meter
+        # (the only way to fire twice in one freeze), WHEN the player presses
+        # again, THEN the press is announced exactly like a first one - a fresh
+        # word, a fresh flash and a fresh countdown - because the ticket's
+        # re-activation is a new activation, not an extension of the old one:
+        _freeze(game_state)
+        for _ in range(30):
+            game_state.update()
+        game_state._field.acquire_weapon("Time freeze")
+        before = game_state._field.time_freeze.frames_frozen
+        game_state.app.sound.played.clear()
+
+        game_state.handle_events([pygame.event.Event(
+            pygame.KEYDOWN, key=pygame.K_SPACE, mod=pygame.KMOD_NONE)])
+
+        assert game_state.app.sound.played == [SPEECH_STOP]
+        assert game_state._field.time_freeze.frames_frozen > before
+        assert game_state._field.time_freeze.flash_alpha > 0
 
     def test_a_pause_should_silence_the_tick_tock_and_a_resume_restore_it(
             self, game_state, keep_level_alive):
@@ -421,8 +457,8 @@ class TestSound:
     def test_a_freeze_that_never_happened_should_say_nothing(self, game_state,
                                                             keep_level_alive):
         # GIVEN a world that was never frozen, THEN no STOP is ever spoken: the
-        # report is one frame long and starts false, so a thawing frame cannot
-        # be mistaken for a freeze ending:
+        # cue hangs off the press and nothing else, so neither a long run nor a
+        # thaw can manufacture one:
         for _ in range(10):
             game_state.update()
 
@@ -474,6 +510,32 @@ class TestFlash:
         game_state.draw(surface)
 
         assert _corner_block_is_tinted(surface)
+
+    def test_the_thaw_should_flash_the_screen_too(self, game_state, surface):
+        # GIVEN a freeze that runs the whole way down to zero, THEN the frame
+        # the world starts moving again is tinted as hard as the frame the
+        # freeze began (issue #13: "at the end of the freeze time effect, the
+        # screen flashes again"), and the 30 frames after that fade are not -
+        # two announcements, not one long stain:
+        game_state._asteroids.append(_rock())
+        freeze = _freeze(game_state)
+
+        for _ in range(freeze.frames_frozen):
+            game_state.update()
+        assert game_state._field.frozen is False
+
+        surface.fill((0, 0, 0))
+        game_state.draw(surface)
+
+        assert _corner_block_is_tinted(surface)
+
+        for _ in range(30):
+            game_state.update()
+
+        surface.fill((0, 0, 0))
+        game_state.draw(surface)
+
+        assert not _corner_block_is_tinted(surface)
 
     def test_the_flash_should_be_gone_after_its_own_frames(self, game_state,
                                                            surface):

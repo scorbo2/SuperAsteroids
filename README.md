@@ -177,8 +177,8 @@ on contact with any ship, projectile, or asteroid.
 ### Time freeze
 
 The one weapon that fires nothing. Press space with a full charge bar and the
-whole world stops: rocks, saucers, enemy shots, icons and fuel pods hold station
-while the screen flashes cyan and the world's clock starts ticking.
+world says **STOP**: rocks, saucers, enemy shots, icons and fuel pods hold
+station, the screen flashes cyan and the world's clock ticks away the freeze.
 
 **You** do not stop. You can turn, thrust, shoot and switch weapons all the way
 through, so a freeze is how you get out of a corner or line up a shot - not a
@@ -189,7 +189,8 @@ The charge bar IS the cooldown: activating empties it, it refills over 20 second
 at power 1 down to 10 at power 5, and the weapon only fires again at a full bar.
 Grabbing another freeze icon refills it on the spot, which is the only way to
 freeze twice in a row. A freeze does not count as a "shot" on the Game Over
-stats, and when it wears off the world says **STOP**.
+stats, and when it wears off the screen flashes once more and the world starts
+moving again.
 
 See [docs/time_freeze.md](docs/time_freeze.md) for the numbers and the rules the
 ticket left open.
@@ -272,5 +273,3 @@ saucers).
 `Z` rather than `F` for the Time freeze: the weapon's icon badge is `F`, but `F`
 is the fuel pod's cheat key from the original spec's debug option, and the two
 would fight over one key.
-
-

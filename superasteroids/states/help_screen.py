@@ -105,7 +105,7 @@ _GLYPHS: dict = {}
 
 # The same crops again, keyed by the row size they were scaled to. Needed
 # because the natural crop is only free at the preferred size: below it every
-# frame used to smoothscale all nine pictures from scratch, sixty times a
+# frame used to smoothscale the whole glyph set from scratch, sixty times a
 # second, to the same size as the frame before. No eviction rule: a glyph can
 # only be drawn at a row size between HELP_ROW_MIN_FONT_SIZE and
 # HELP_ROW_FONT_SIZE, so the table holds at most one entry per glyph per legal
@@ -118,8 +118,8 @@ def _natural_glyph(glyph: str) -> pygame.Surface:
 
     The entities are painted on the first request and never again; the scaled
     copies ``draw()`` actually blits are cached beside them in
-    ``_glyph_surface`` (which is what makes a per-frame draw of nine pictures
-    cost nothing at ANY window size, not just the preferred one).
+    ``_glyph_surface`` (which is what makes a per-frame draw of the whole glyph
+    set cost nothing at ANY window size, not just the preferred one).
     """
     natural = _GLYPHS.get(glyph)
     if natural is None:

@@ -63,17 +63,20 @@ artifacts in a voice are what make it sound like a voice).
 
 |File|Cue|Fires when (issue #13)|Length|
 | --- | --- | --- | --- |
-|`STOP.wav`|"Stop"|the freeze countdown reaches zero|0.46 s|
+|`STOP.wav`|"Stop"|the freeze is activated (the space press that lands)|0.46 s|
 
-One clip, one moment: the world THAWING, not freezing. Activation is
-announced by `ticktock.wav` on loop from `../sfx/` plus a cyan screen flash,
-and `STOP.wav` is the countdown ending - the two ends of the effect, in the two
-families that fit them (an event makes an effect; a voice says what happened).
+One clip, one moment: the world being TOLD to stop. It is the eighth weapon's
+activation cue - the press that otherwise launches nothing has a voice instead
+of a launch sound - and it lands on the same frame as the cyan flash, ahead of
+`ticktock.wav` in `../sfx/`, which then loops for as long as the world obeys.
+A second press inside the same freeze (which costs an icon) says it again,
+because that is a new activation. Nothing is spoken when the freeze ends: the
+flash returns and the ticking stops.
 
-The kernel plays it, and the stopwatch reports it: `TimeFreeze.thawed` is true
-on exactly one frame, and `TimeFreeze.update()` clears it, so a thaw cannot be
-re-announced later (AGENTS.md rule 4, the same exception `fuel_warnings` is).
-See [docs/time_freeze.md](../../../docs/time_freeze.md).
+The kernel plays it from its activation-sound hook, in the same branch that
+names every other weapon's cue, so the press that is deliberately NOT a shot is
+still the only thing that can make the weapon talk. See
+[docs/time_freeze.md](../../../docs/time_freeze.md).
 
 ## The gotchas
 
