@@ -35,11 +35,14 @@ bare top level:
 │   ├── app.py              # window, game loop, state transitions (to_game,
 │   │                       # to_pause, to_game_over), the sound switch
 │   ├── assets/sfx/         # bundled .wav files, addressed via resources.py
-│   ├── assets/speech/      # the seven spoken weapon names, same loader
+│   ├── assets/speech/      # the eight spoken weapon names (+ the freeze's
+│   │                       # STOP), same loader
 │   ├── effects/            # starfield.py, particles.py (cosmetic only)
 │   ├── entities/           # one file per thing that moves: asteroid,
 │   │                       # player, ufo, projectile, mine, missile,
-│   │                       # gravity_well, tesla_arc, powerup, fuel_pod
+│   │                       # gravity_well, tesla_arc, powerup, fuel_pod -
+│   │                       # and time_freeze, which moves nothing and owns
+│   │                       # the countdown of a world that has stopped
 │   ├── states/             # title_screen, help_screen, pause, game_over,
 │   │   │                   #   base, and game.py = Game Mode's kernel
 │   │   │                   #   (frame order)
@@ -75,7 +78,7 @@ The twelve object lists, the craft, its arsenal, the score and the level live on
 a mine, retires a drop, plays a cue, changes the weapon in hand, or ends the run
 does it through a *named* verb (`apply_asteroid_impact`, `destroy_ufo`,
 `detonate_mine`, `destroy_drop`, `play`, `select_weapon_slot`, `cycle_weapons`,
-`acquire_weapon`, `game_over`), because that is where the "exactly once per frame" and
+`acquire_weapon`, `freeze_time`, `cancel_time_freeze`, `game_over`), because that is where the "exactly once per frame" and
 idempotence rules live. Several passes legitimately reach the same object in one
 frame; the verb is what stops them double-killing it.
 
@@ -143,6 +146,7 @@ a helper there when a second guard would otherwise parse the same file.
 | add a cheat key | `states/debug.py` (+ its gate in `game.handle_events`) |
 | add a sound | `sound.py` name table, `assets/sfx/`, then `field.play(...)` from the owner |
 | voice a weapon (or add one) | `assets/speech/`, its `SPEECH_*` names in `sound.py`, and the `WEAPON_VOICES` row in `weapons/catalogue.py` |
+| change what the Time freeze holds still | `states/game.py` step 1 (`_update_when_unfrozen`, `_update_saucers`); the countdown itself is `entities/time_freeze.py` |
 
 ## Testing conventions
 

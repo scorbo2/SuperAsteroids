@@ -18,6 +18,12 @@ The weapon in hand is part of the world too, so the three verbs that change it
 same reason: they are the only way to change hands, and the spoken weapon name
 that goes with a real switch is part of that event.
 
+So is the world's own stopped clock (issue #13): ``frozen`` reads it and
+``freeze_time`` / ``cancel_time_freeze`` are its only two doors. It sits HERE
+rather than on the weapon that fired it because a freeze has to outlive a weapon
+switch - the ticket allows the player to change hands mid-freeze, and a holstered
+weapon has no frame in which to count.
+
 What deliberately stays in the game state: the frame order (which pass runs
 first decides who survives, so that pipeline belongs in one readable place and
 nowhere else), the level flow, the input, and the HUD. This is the same split
@@ -53,7 +59,8 @@ from superasteroids.constants import (
     UFO_DROP_SPREAD_RADIUS,
 )
 from superasteroids.entities import (CannonProjectile, PlayerCraft,
-                                     spawn_drop_powerup, spawn_fuel_pod)
+                                     TimeFreeze, spawn_drop_powerup,
+                                     spawn_fuel_pod)
 from superasteroids.effects.particles import (spawn_destruction_explosion,
                                               spawn_mine_detonation,
                                               spawn_split_explosion,
@@ -127,8 +134,24 @@ class GameField:
         # swept at the same point as every other transient object
         # (spec: Game Mode - level advancement).
         self.particles: list = []
+        # Issue #13's stopwatch. Not a thirteenth list: it has no objects to
+        # hold, and it is not swept with the others - a level boundary CANCELS
+        # it (``clear_objects``) rather than clearing it, because "the world was
+        # stopped" is not something the next level may inherit.
+        self.time_freeze = TimeFreeze()
 
     # ----------------------------------------------------------------- reading
+
+    @property
+    def frozen(self) -> bool:
+        """Is the world stopped right now (issue #13's Time freeze)?
+
+        The frame's motion rules ask this and nothing else - which objects keep
+        moving is ``states/game.py``'s business, one object at a time. Read-only
+        for the reason ``score`` is: the countdown belongs to the stopwatch and
+        to the verbs below, not to whichever pass noticed the freeze.
+        """
+        return self.time_freeze.frozen
 
     @property
     def score(self) -> ScoreTracker:
@@ -361,6 +384,40 @@ class GameField:
         self.fuel_pods = []
         self.ufos = []
         self.particles = []
+        # And the stopped clock with it: the next level starts moving. No cue
+        # and no flash - a freeze the boundary ate is not an event the player
+        # heard happen (``TimeFreeze.cancel``).
+        self.cancel_time_freeze()
+
+    # ---------------------------------------------------------- frozen world
+
+    def freeze_time(self, frames: int) -> None:
+        """Stop the world for ``frames`` frames (issue #13's Time freeze).
+
+        The duration is handed in rather than read off a table because the
+        weapon owns its own numbers (``weapons/time_freeze.py``) and this verb
+        owns only "the world is stopped". Re-arming an already-frozen world
+        restarts the countdown instead of stacking: it costs the whole
+        cooldown again, so it is never free, and a player can predict it.
+
+        No cue here: the freeze's word is part of the PRESS, so the kernel
+        plays it in its activation-sound hook alongside every other weapon's
+        cue, and the tick-tock loop is the frame's sound sync's business while
+        ``frozen`` is true. What this verb does light is the flash, at both
+        ends of the freeze (``TimeFreeze`` owns that overlay).
+        """
+        self.time_freeze.begin(frames)
+
+    def cancel_time_freeze(self) -> None:
+        """Start the world moving again, silently: what a level boundary owes
+        the next level (``clear_objects``).
+
+        A weapon switch deliberately does NOT - the ticket allows a freeze to
+        be carried across one, which is exactly why the stopwatch lives on the
+        field instead of on the weapon in hand. A brand-new run needs neither
+        door: it builds a whole new field, stopwatch included.
+        """
+        self.time_freeze.cancel()
 
     # ------------------------------------------------------- asteroid impacts
 

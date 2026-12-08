@@ -26,23 +26,24 @@ NUMPAD = (pygame.K_KP_1, pygame.K_KP_2, pygame.K_KP_3, pygame.K_KP_4,
 # the code under test: a silent re-ordering of WEAPON_TYPES would otherwise
 # move a weapon out from under a player's finger with every test green.
 EXPECTED_SLOT_NAMES = ("Cannon", "Laser", "Shield", "Shrapnel mines",
-                       "Gravity wells", "Homing missiles", "Tesla arcs")
+                       "Gravity wells", "Homing missiles", "Tesla arcs",
+                       "Time freeze")
 
 
 class TestSlotTable:
     def test_the_table_should_reserve_nine_slots_for_the_arsenal(self):
         # GIVEN the hotkey table, THEN it covers nine slots while the game has
-        # seven weapons: the spare digits are claimed and empty ON PURPOSE, so
+        # eight weapons: the spare digits are claimed and empty ON PURPOSE, so
         # a future weapon gets a free key instead of reassigning one that a
         # player is already pressing (key 7 started as exactly such a
-        # reservation, and the seventh weapon spending it is that design
-        # working, not eroding):
+        # reservation and key 8 spent theirs - that design working, not
+        # eroding):
         assert len(WEAPON_SLOT_KEYS) == 9
         assert len(WEAPON_SLOT_KEYS) > len(WEAPON_TYPES)
 
     def test_the_slot_order_should_be_the_catalogue_order(self):
         # GIVEN a fresh arsenal (whose names ARE the catalogue order), THEN key
-        # "1" draws slot 0 and so on up to "7" - the order the HUD prints its
+        # "1" draws slot 0 and so on up to "8" - the order the HUD prints its
         # rows in, the order the icons drop in, and the order the player learns
         # by pressing:
         arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)

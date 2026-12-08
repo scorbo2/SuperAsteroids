@@ -69,6 +69,10 @@ SFX_MISSILE_LAUNCH = "missile_launch"
 # The seventh weapon's cast cue. One crack per CAST, not per struck hazard
 # - same once-per-press rule as the missile launch (spec: Tesla arcs).
 SFX_TESLA_ZAP = "tesla_zap"
+# The world's own clock while issue #13's freeze is holding: a tick-tock per
+# second of frozen time, so "still frozen" reads as a sound and not only as a
+# picture (docs/time_freeze.md -> "Audio").
+SFX_TIME_FREEZE_TICK = "ticktock"
 SFX_UFO = "ufo"
 SFX_UFO_DESTROYED = "ufo_destroyed"
 SFX_THRUSTERS = "thrusters"
@@ -79,7 +83,7 @@ SFX_LASER_BY_LEVEL = (SFX_LASER_L1, SFX_LASER_L2, SFX_LASER_L3, SFX_LASER_L3, SF
 
 # ------------------------------------------------------------------- voices
 # Each weapon says its own name when it comes to hand (docs/weapon_switching.md
-# -> "And it says its name"). These seven clips live in assets/speech/, not
+# -> "And it says its name"). These clips live in assets/speech/, not
 # assets/sfx/, and their file stems are the SLOT NUMBER plus a short label
 # ("6-homing-missile"), which is why they cannot be derived from a weapon's
 # NAME string: weapons/catalogue.py's WEAPON_VOICES is the mapping.
@@ -87,7 +91,7 @@ SFX_LASER_BY_LEVEL = (SFX_LASER_L1, SFX_LASER_L2, SFX_LASER_L3, SFX_LASER_L3, SF
 # They are still just cues as far as playback goes - ``play`` fires them and
 # the F2 switch mutes them - with the one exception spelled out in the ``play``
 # docstring: a voice cuts off the voice before it, so mashing the hotkeys
-# cannot turn seven weapon names into soup.
+# cannot turn eight weapon names into soup.
 SPEECH_CANNON = "1-cannon"
 SPEECH_LASER = "2-laser"
 SPEECH_SHIELD = "3-ramming-shield"
@@ -95,6 +99,14 @@ SPEECH_MINES = "4-shrapnel-mines"
 SPEECH_WELLS = "5-gravity-wells"
 SPEECH_MISSILES = "6-homing-missile"
 SPEECH_TESLA = "7-tesla-arc"
+SPEECH_TIME_FREEZE = "8-time-freeze"
+
+# Not a weapon name but a state cue from the same directory (issue #13): the
+# word the Time freeze says as it lands, so the world is told to hold still in
+# the same voice that names every weapon. It belongs to no slot and its stem
+# carries no number, like the fuel warnings below. docs/time_freeze.md records
+# why the word belongs at the START of the freeze rather than the end.
+SPEECH_STOP = "STOP"
 
 # The fuel warnings (issue #8). Not weapon names - the tank talking about
 # itself - but they are spoken clips from the same directory, so they load,
@@ -120,6 +132,7 @@ ALL_SFX = (
     SFX_ASTEROID_DESTROYED,
     SFX_POWERUP_SPAWN,
     SFX_POWERUP_DESTROYED,
+    SFX_TIME_FREEZE_TICK,
     SFX_POWERUP_COLLECTED,
     SFX_SHIP_DESTROYED_ASTEROID,
     SFX_SHIP_DESTROYED_FRIENDLY_FIRE,
@@ -136,8 +149,9 @@ ALL_SFX = (
 )
 
 # Every spoken cue the manager loads at startup, from assets/speech/: the
-# seven weapon names in slot order (the order the files are numbered in,
-# which is WEAPON_TYPES order), then the three fuel warnings (issue #8).
+# eight weapon names in slot order (the order the files are numbered in,
+# which is WEAPON_TYPES order), then the freeze's activation word, then
+# the three fuel warnings (issue #8).
 ALL_SPEECH = (
     SPEECH_CANNON,
     SPEECH_LASER,
@@ -146,6 +160,8 @@ ALL_SPEECH = (
     SPEECH_WELLS,
     SPEECH_MISSILES,
     SPEECH_TESLA,
+    SPEECH_TIME_FREEZE,
+    SPEECH_STOP,
     SPEECH_FUEL_LOW,
     SPEECH_FUEL_CRITICAL,
     SPEECH_FUEL_DEPLETED,

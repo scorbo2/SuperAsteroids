@@ -25,6 +25,7 @@ is the name. Neither replaces the other.
 |`5-gravity-wells.wav`|5|Gravity wells|1.10 s|
 |`6-homing-missile.wav`|6|Homing missiles|1.20 s|
 |`7-tesla-arc.wav`|7|Tesla arcs|0.92 s|
+|`8-time-freeze.wav`|8|Time freeze|0.88s|
 
 ## The fuel warnings
 
@@ -52,11 +53,30 @@ The craft decides all of that (`PlayerCraft._burn_fuel`,
 `play` verb. See [docs/fuel_warnings.md](../../../docs/fuel_warnings.md) for
 the bands, the latching, and the reasoning.
 
-All ten clips are mono, 24000 Hz, signed 16-bit PCM. `pygame.mixer.Sound`
+All twelve clips are mono, 24000 Hz, signed 16-bit PCM. `pygame.mixer.Sound`
 resamples them to the mixer's 44100 Hz at load time, so they sit at the same
 level as the 44.1 kHz effects in [`../sfx/`](../sfx/) - no conversion step is
 needed here (and none is wanted: the clips are voice, and resampling
 artifacts in a voice are what make it sound like a voice).
+
+## Freezing time
+
+|File|Cue|Fires when (issue #13)|Length|
+| --- | --- | --- | --- |
+|`STOP.wav`|"Stop"|the freeze is activated (the space press that lands)|0.46 s|
+
+One clip, one moment: the world being TOLD to stop. It is the eighth weapon's
+activation cue - the press that otherwise launches nothing has a voice instead
+of a launch sound - and it lands on the same frame as the cyan flash, ahead of
+`ticktock.wav` in `../sfx/`, which then loops for as long as the world obeys.
+A second press inside the same freeze (which costs an icon) says it again,
+because that is a new activation. Nothing is spoken when the freeze ends: the
+flash returns and the ticking stops.
+
+The kernel plays it from its activation-sound hook, in the same branch that
+names every other weapon's cue, so the press that is deliberately NOT a shot is
+still the only thing that can make the weapon talk. See
+[docs/time_freeze.md](../../../docs/time_freeze.md).
 
 ## The gotchas
 

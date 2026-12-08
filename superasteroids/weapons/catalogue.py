@@ -29,6 +29,7 @@ from superasteroids.sound import (
     SPEECH_MISSILES,
     SPEECH_SHIELD,
     SPEECH_TESLA,
+    SPEECH_TIME_FREEZE,
     SPEECH_WELLS,
 )
 from superasteroids.weapons.base import ChargedWeapon, Weapon
@@ -39,6 +40,7 @@ from superasteroids.weapons.mine import ShrapnelMines
 from superasteroids.weapons.missiles import HomingMissiles
 from superasteroids.weapons.shield import RammingShield
 from superasteroids.weapons.tesla import TeslaArcs
+from superasteroids.weapons.time_freeze import TimeFreezeWeapon
 
 # Powerup icons carry a weapon TYPE by name; this table turns that name back
 # into a weapon class. The NAMES are the single source of truth (POWERUP_TYPES
@@ -51,10 +53,11 @@ _WEAPONS = {
     GravityWells.NAME: GravityWells,
     HomingMissiles.NAME: HomingMissiles,
     TeslaArcs.NAME: TeslaArcs,
+    TimeFreezeWeapon.NAME: TimeFreezeWeapon,
 }
 
 # Every weapon type in the game, in slot order: slot 0's weapon is hotkey "1",
-# and so on (issue #2). A seventh weapon only has to appear in POWERUP_TYPES to
+# and so on (issue #2). An eighth weapon only has to appear in POWERUP_TYPES to
 # get its own slot, hotkey and HUD row.
 WEAPON_TYPES = tuple(name for name, _color, _letter in POWERUP_TYPES)
 
@@ -73,6 +76,7 @@ WEAPON_VOICES = {
     GravityWells.NAME: SPEECH_WELLS,
     HomingMissiles.NAME: SPEECH_MISSILES,
     TeslaArcs.NAME: SPEECH_TESLA,
+    TimeFreezeWeapon.NAME: SPEECH_TIME_FREEZE,
 }
 
 

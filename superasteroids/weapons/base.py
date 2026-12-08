@@ -2,7 +2,8 @@
 
 ``Weapon`` is the common shape (name/HUD color, power level, press hook,
 per-frame hook, draw hook). ``ChargedWeapon`` adds the 100-unit charge
-state machine shared by the Laser and Ramming Shield:
+state machine shared by the Laser, the Ramming Shield and - as its whole
+cooldown - the Time freeze (issue #13):
 
   - a fresh PRESS (``on_press``) activates iff the weapon is not already
     firing, wasn't just spent, and charge >= 20; each activation is one
@@ -35,6 +36,13 @@ class Weapon:
     # the HUD must reserve a row for the bar of a weapon the craft has not
     # collected yet, when there is no instance yet to be asked.
     CHARGED = False
+    # Does a successful activation count as a "shot" for the score's tally
+    # (issue #9)? Almost every one does - it launches something - but the
+    # eighth weapon's does not (issue #13: "activating the freeze time weapon
+    # does not count as a 'shot'"). Class knowledge for the same reason
+    # CHARGED is: the kernel asks the TYPE, so no instance is needed and no
+    # per-weapon branch has to be remembered.
+    COUNTS_AS_SHOT = True
 
     def __init__(self, power_level: int = 1):
         self.power_level = power_level
@@ -70,6 +78,18 @@ class Weapon:
         ``reset_active``, the level sweep. A player who swaps out mid-beam
         swaps back to exactly the charge they walked away with, which is what
         keeps "tap fire, swap out, swap back" from being a free charge trick.
+        """
+        pass
+
+    def on_pickup(self) -> None:
+        """This weapon's powerup icon just reached the craft.
+
+        Called by ``WeaponArsenal.acquire`` AFTER the boost, so a hook and not
+        a special case in the arsenal: the arsenal keeps owning "who gets what"
+        and each weapon decides what coming to hand means to IT. The default is
+        nothing at all - every other weapon's icon is its power level and
+        nothing more - while the Time freeze refills its meter, because issue
+        #13 asks for an icon that resets the cooldown on the spot.
         """
         pass
 

@@ -55,10 +55,18 @@ synthesized in-project the same way the gravity-well cues were: stdlib
 | --- | --- | --- |
 |synthesized (descending buzz + noise crackle + retrace ticks)|tesla\_zap|A tesla bolt is cast at any power level (play once per space bar press, NOT once per struck hazard)|
 
+## The "time freeze" sound effect (added with the eighth weapon)
+
+The arcade pack has nothing relevant, so a "tick-tock" ticking clock sound effect
+was generated for this project. It should be played on loop while time is frozen
+(but not when the game is paused).
+
+Filename: `ticktock.wav`
+
 
 ## Not in this folder: the spoken weapon names
 
-This folder is effects - the sound an EVENT makes. The seven clips that say a
+This folder is effects - the sound an EVENT makes. The eight clips that say a
 weapon's name when it comes to hand are a different kind of asset (recorded
 speech, 24000 Hz, named after the weapon slot rather than after an event), so
 they live in [`../speech/`](../speech/) and are registered separately in

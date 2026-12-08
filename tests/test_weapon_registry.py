@@ -1,7 +1,7 @@
-"""The weapons catalogue: does every table describe the same seven weapons?
+"""The weapons catalogue: does every table describe the same eight weapons?
 
 Spec: SuperAsteroids2.md -> "Powerup System", "Weapons". No single behaviour
-test would notice if someone added an eighth weapon to one table and forgot the
+test would notice if someone added a ninth weapon to one table and forgot the
 other four: the game would still run, and the new weapon would simply be
 un-soundable, un-droppable, or silently replaced by a cannon when collected.
 These are the coherence tests that catch that class of mistake, plus the
@@ -54,6 +54,7 @@ from superasteroids.weapons import (
     RammingShield,
     ShrapnelMines,
     TeslaArcs,
+    TimeFreezeWeapon,
     Weapon,
     _WEAPONS,
     make_weapon,
@@ -62,7 +63,8 @@ from superasteroids.weapons import (
 # The badge painted on each drifting icon. Deliberately NOT initialisms:
 # "Shield" is S and "Shrapnel mines" is M, because S was claimed first - the
 # --debug hotkeys use the same letters, so this table doubles as the
-# C/L/S/M/G/H/T map (see GameState._handle_debug_key).
+# C/L/S/M/G/H/T map (see GameState._handle_debug_key) - except the eighth
+# weapon's F, which the fuel-pod cheat claimed first (states/debug.py).
 EXPECTED_BADGES = {
     "Cannon": "C",
     "Laser": "L",
@@ -71,6 +73,7 @@ EXPECTED_BADGES = {
     "Gravity wells": "G",
     "Homing missiles": "H",
     "Tesla arcs": "T",
+    "Time freeze": "F",
 }
 
 # The full expected catalogue, spelled out so a silent deletion fails a test:
@@ -82,12 +85,13 @@ EXPECTED_CATALOGUE = {
     "Gravity wells": GravityWells,
     "Homing missiles": HomingMissiles,
     "Tesla arcs": TeslaArcs,
+    "Time freeze": TimeFreezeWeapon,
 }
 
 
 class TestCatalogue:
     def test_the_factory_should_know_exactly_the_catalogue(self):
-        # GIVEN the factory's registry, THEN it holds these seven names and no
+        # GIVEN the factory's registry, THEN it holds these eight names and no
         # others. Adding a weapon means adding it here, to POWERUP_TYPES, to the
         # activation cues, and to the debug hotkeys - this assertion is the
         # reminder, written as a test:
@@ -118,7 +122,7 @@ class TestCatalogue:
         # GIVEN both tables, THEN they are the same set in the same order. Order
         # matters: the HUD's power-pip row and the debug hotkey list follow the
         # drop table's order, so a re-sort would silently re-map the number
-        # keys and the C/L/S/M/G/H/T debug letters:
+        # keys and the C/L/S/M/G/H/T/Z debug letters:
         assert [name for name, _c, _l in POWERUP_TYPES] == list(
             EXPECTED_CATALOGUE)
 
@@ -130,14 +134,17 @@ class TestCatalogue:
             assert weapon_class.LABEL_COLOR is not None, name
         assert Weapon.LABEL_COLOR is None
 
-    def test_the_charge_holders_should_be_the_laser_and_the_shield(self):
-        # GIVEN the "charged weapon" family, THEN it is exactly the two weapons
-        # the spec gives a charge bar to. Anything else inheriting ChargedWeapon
-        # would gain a HUD bar and a 20%-minimum press gate nobody asked for
-        # (the seventh weapon deliberately does NOT: its gate is a reload):
+    def test_the_charge_holders_should_be_the_laser_the_shield_and_the_freeze(
+            self):
+        # GIVEN the "charged weapon" family, THEN it is exactly the three
+        # weapons that own a charge bar: the two the spec gives one to, plus
+        # issue #13's Time freeze, whose bar IS its cooldown. Anything else
+        # inheriting ChargedWeapon would gain a HUD bar and a 20%-minimum press
+        # gate nobody asked for (the seventh weapon deliberately does NOT: its
+        # gate is a reload):
         charged = {name for name, cls in EXPECTED_CATALOGUE.items()
                    if issubclass(cls, ChargedWeapon)}
-        assert charged == {"Laser", "Shield"}
+        assert charged == {"Laser", "Shield", "Time freeze"}
 
     def test_the_drop_chance_table_should_be_a_decay_with_a_floor(self):
         # GIVEN the per-level drop chances, THEN they fall 8/6/4/2% over the first

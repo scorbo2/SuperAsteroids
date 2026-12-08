@@ -48,11 +48,22 @@ files. The numbering matches ``update()`` during the playing phase:
      every missile has reported whether it still had fuel to burn.
      ``missiles.reacquire_lost_locks`` runs just before them - a lock is weapon
      state, not a collision. Then the particle field advances and prunes.
+     ISSUE #13's FREEZE SITS INSIDE THIS STEP, not around it: the rocks,
+     saucers, saucer shots, icons and pods are simply not moved while
+     ``field.frozen`` is true, and everything else - the craft, the player's
+     shots, the mines, the wells, the arcs, the missiles - flies exactly as if
+     nothing had happened.
   2. ``gravity_wells.apply_pull``: the field bends trajectories, velocity only
-     and never a brake.
-  3. The two spawn clocks (powerup, then saucer), then the arsenal's charge
-     tick - before the passes, so a beam that runs dry this frame is already
-     down when its hits are resolved.
+     and never a brake. Wells keep pulling a frozen field on purpose: the pull
+     is velocity, and velocity that has nowhere to go yet is what makes a
+     frozen rock launch the moment time resumes.
+  3. The two spawn clocks (powerup, then saucer) - SUSPENDED while the world is
+     frozen, so a freeze cannot be spent waiting for a saucer to arrive - then
+     the world's STOPWATCH ticks (issue #13: last of all, so the freeze holds
+     the movers, the clocks and the sound loops for the same whole N frames,
+     and the frame it runs out on is the frame the thaw's flash is painted on),
+     then the arsenal's charge tick - all before the passes, so a beam that runs
+     dry this frame is already down when its hits are resolved.
   4. ``player_weapons``: shots, then the beam, then the ring. Saucer armor
      damage and a kill's drop payout happen here, and so does the player
      shooting down their own missile.
@@ -107,6 +118,7 @@ from superasteroids.constants import (
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
     POWERUP_INTERVAL,
+    TIME_FREEZE_LABEL_COLOR,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
     UFO_MAX_INTERVAL,
@@ -123,7 +135,9 @@ from superasteroids.sound import (
     SFX_SHIELD_ACTIVATED,
     SFX_TESLA_ZAP,
     SFX_THRUSTERS,
+    SFX_TIME_FREEZE_TICK,
     SFX_UFO,
+    SPEECH_STOP,
 )
 # Direct submodule import (not ``from superasteroids.states import debug``):
 # this module is itself imported by that package's __init__, and asking a
@@ -141,9 +155,10 @@ from superasteroids.states.passes import (craft_fate, drops, enemy_fire,
                                           player_weapons, tesla)
 from superasteroids.weapons import (Cannon, DEFAULT_WEAPON_NAME, GravityWells,
                                     HomingMissiles, Laser, RammingShield,
-                                    ShrapnelMines, TeslaArcs, WeaponArsenal,
-                                    WEAPON_TYPES, is_weapon_cycle_key,
-                                    weapon_cycle_step, weapon_slot_for_key)
+                                    ShrapnelMines, TeslaArcs, TimeFreezeWeapon,
+                                    WeaponArsenal, WEAPON_TYPES,
+                                    is_weapon_cycle_key, weapon_cycle_step,
+                                    weapon_slot_for_key)
 
 
 class _WorldView:
@@ -219,6 +234,11 @@ class GameState(GameModeState):
         self._space_held = False
         self._phase = self.PHASE_INTRO
         self._intro_frame = 0
+        # The time freeze's full-screen tint, painted once per window size and
+        # re-tinted per frame (``_draw_time_freeze_flash``). None until the
+        # first freeze needs one, so a run that never fires the weapon never
+        # holds a screen-sized surface.
+        self._flash_overlay = None
         self._asteroids = self._spawn_level_field(width, height)
 
     # ------------------------------------------------------- world (GameField)
@@ -398,7 +418,8 @@ class GameState(GameModeState):
         """One space press: the cannon spawns projectiles, the charged
         weapons arm their beam/shield, the mine weapon drops a mine, the
         gravity-well weapon anchors a singularity, the missile weapon lights
-        a rocket (or two), the tesla weapon casts a bolt.
+        a rocket (or two), the tesla weapon casts a bolt, the freeze weapon
+        stops the world.
         ONLY a successful activation records a shot (spec: "Weapon
         activation") - or plays its SFX: the firing sounds key off the
         same success, so a blocked press (projectile cap, charge below 20,
@@ -407,11 +428,20 @@ class GameState(GameModeState):
         The recorded shot carries the weapon's TYPE name, which is what makes
         the Game Over screen's favorite/least-favorite pair answerable (issue
         #9) - this is the one place in the game that both knows a shot happened
-        and knows who fired it, so it is the one place that says both.
+        and knows who fired it, so it is the one place that says both. Issue
+        #13's freeze is the one activation that is NOT a shot, and the weapon
+        CLASS is what says so (``Weapon.COUNTS_AS_SHOT``), so the tally keeps
+        its rule without this branch having to name a weapon.
         """
         weapon = self._arsenal.active
         if weapon.on_press(self._craft, self._press_target_list()):
-            self._score.record_shot(weapon.NAME)
+            if weapon.COUNTS_AS_SHOT:
+                self._score.record_shot(weapon.NAME)
+            if isinstance(weapon, TimeFreezeWeapon):
+                # The one weapon whose effect is not an object and not a list:
+                # the world's own stopwatch takes the press from here, with the
+                # duration off the weapon's own table (issue #13).
+                self._field.freeze_time(weapon.freeze_frames)
             self._play_weapon_activation_sound()
 
     def _press_target_list(self) -> list:
@@ -436,6 +466,11 @@ class GameState(GameModeState):
             # Same contract as the missiles: the tesla gate is its reload,
             # and the live-arc list is only where the new bolt lands.
             return self._arcs
+        if isinstance(weapon, TimeFreezeWeapon):
+            # Nothing to cap and nowhere to put anything: the freeze's effect
+            # is not an object, so the empty list IS the answer rather than a
+            # placeholder (issue #13).
+            return []
         return self._projectiles
 
     def _play_weapon_activation_sound(self) -> None:
@@ -460,6 +495,15 @@ class GameState(GameModeState):
             # One crack per CAST, whatever the bolt's target count: the same
             # once-per-press rule, for the same reason (spec: Audio).
             name = SFX_TESLA_ZAP
+        elif isinstance(weapon, TimeFreezeWeapon):
+            # The freeze says STOP the moment it lands (issue #13: "activation
+            # should play a sound effect"). At the START, not at the end: the
+            # word is the announcement that the world has just been told to
+            # hold still, and the tick-tock loop ``_sync_sound_loops`` starts on
+            # the first frozen frame to keep saying it. A frozen saucer, a
+            # frozen rock and a frozen slug all obey, which is the only reading
+            # of "STOP" that matches a screen that just stopped moving.
+            name = SPEECH_STOP
         else:
             # The mine weapon has no activation cue of its own: its sounds
             # are the pulse/arm/detonate events the mines themselves make.
@@ -529,23 +573,21 @@ class GameState(GameModeState):
             # "any slot somewhere in the arsenal at level 5" (issue #2) - a
             # perk you switched away from is a perk you are not using.
             self._craft.add_fuel(FUEL_MAX_POWER_REGEN_PER_FRAME)
-        for asteroid in self._asteroids:
-            asteroid.update(width, height)
+        # Issue #13's Time freeze stops the world's MOTION, and only the motion
+        # the ticket lists: the rocks, the saucers, the shots already in the air
+        # on the saucers' side, the icons and the pods stand still. The craft,
+        # the player's own shots, the mines, the wells, the arcs and the
+        # missiles fly exactly as if nothing had happened - a freeze that held
+        # the PLAYER still would be a death sentence rather than a weapon - and
+        # a hostile slug already in flight stays lethal, so a freeze buys time
+        # to shoot, not immunity.
+        self._update_when_unfrozen(self._asteroids, width, height)
         for projectile in self._projectiles:
             projectile.update(width, height)
-        for projectile in self._ufo_projectiles:
-            projectile.update(width, height)
-        for ufo in self._ufos:
-            ufo.update(width, height)
-            # Hostile shots land in the enemy projectile list, where the
-            # UFO-projectile pass of the frame order arbitrates their hits.
-            if ufo.fire_ready:
-                self._ufo_projectiles.append(ufo.fire_toward(
-                    self._craft.x, self._craft.y, width, height))
-        for powerup in self._powerups:
-            powerup.update(width, height)
-        for pod in self._fuel_pods:
-            pod.update(width, height)
+        self._update_when_unfrozen(self._ufo_projectiles, width, height)
+        self._update_saucers(width, height)
+        self._update_when_unfrozen(self._powerups, width, height)
+        self._update_when_unfrozen(self._fuel_pods, width, height)
         for mine in self._mines:
             mine.update(width, height)
         # The "scanning" pulse is a one-shot every 120 frames per mine
@@ -576,11 +618,16 @@ class GameState(GameModeState):
         # has reported whether it still had fuel to burn.
         missiles.reacquire_lost_locks(self._field, width, height)
         for missile in self._missiles:
-            missile.update(width, height)
+            # The rocket is not frozen, but a frozen rock still CARRIES its
+            # velocity, and steering at the lead point of something that is not
+            # going anywhere would orbit it forever: the flag collapses the aim
+            # onto the target's own position (entities/missile.py).
+            missile.update(width, height,
+                           targets_frozen=self._field.frozen)
             if missile.thrusting:
                 # "A thruster on the back with the same visual effects ... as
-                # the player's ship": the same exhaust factory, firing off
-                # the missile's own tail instead of the craft's base.
+                # the player's ship": the same exhaust factory, firing off the
+                # missile's own tail instead of the craft's base.
                 self._particles.extend(
                     spawn_thruster_puffs(missile, missile.rear_offset))
         self._sync_sound_loops(thrust_applied)
@@ -591,8 +638,17 @@ class GameState(GameModeState):
         # Step 2 of the frame order: the wells bend the field (velocity only
         # - the motion itself shows up on the next movement step).
         gravity_wells.apply_pull(self._field, width, height)
-        self._tick_powerup_timer(width, height)
-        self._tick_ufo_timer(width, height)
+        # Issue #13: the spawn clocks wait with the world, so a freeze cannot be
+        # spent waiting for a saucer to arrive (docs/time_freeze.md).
+        if not self._field.frozen:
+            self._tick_powerup_timer(width, height)
+            self._tick_ufo_timer(width, height)
+        # Issue #13: the world's stopwatch ticks LAST of the world's own clocks,
+        # so a freeze of N frames holds the movers (step 1), the spawn clocks and
+        # the sound loops for the same N whole frames. Nothing is played here:
+        # the crossing re-arms the thaw's flash inside the stopwatch (which owns
+        # that overlay), and the freeze's spoken word was spent at the press.
+        self._field.time_freeze.update()
         # Charge drain/recharge before collision passes so a beam that
         # depletes this frame is already down when it is (not) resolved. The
         # whole arsenal ticks: the weapon in hand drains or recharges, and the
@@ -675,6 +731,12 @@ class GameState(GameModeState):
         wanted: set = set()
         if self._ufos:
             wanted.add(SFX_UFO)
+        # Issue #13: the world's own clock while it is stopped. A LOOP rather
+        # than a cue per frame - the manager starts and stops a loop on set
+        # CHANGES only, so one sample covers a three-second freeze and an
+        # eight-second one identically, and it cannot stutter.
+        if self._field.frozen:
+            wanted.add(SFX_TIME_FREEZE_TICK)
         # "Any missile in play" is no longer "any missile burning": since the
         # fuel limit, a missile may be in play yet done burning, so the loop
         # keys on the per-missile thrust flag instead.
@@ -682,6 +744,48 @@ class GameState(GameModeState):
                                   for missile in self._missiles):
             wanted.add(SFX_THRUSTERS)
         self.app.sound.set_active_loops(frozenset(wanted))
+
+    # ------------------------------------------------------------- freezing
+
+    def _update_when_unfrozen(self, objects: list,
+                              width: int, height: int) -> None:
+        """Advance ``objects`` unless issue #13's freeze is holding them.
+
+        Skipping the tick IS the freeze for these entities: they own nothing but
+        motion and wrap, so a skipped frame is a rock that has not moved. Their
+        velocities, fuses and lifetimes are untouched - which is why a well's
+        pull still accumulates on a frozen rock (step 2 of the frame order) and
+        why a mine's fuse keeps burning: the freeze stops MOTION, not every
+        clock in the world."""
+        if self._field.frozen:
+            return
+        for obj in objects:
+            obj.update(width, height)
+
+    def _update_saucers(self, width: int, height: int) -> None:
+        """Drift the saucers and let the ready ones shoot.
+
+        Both halves stop with the freeze (issue #13): a stopped saucer neither
+        moves nor fires. The fire timer is part of ``ufo.update``, so it waits
+        with the saucer rather than burning down behind the freeze: a saucer
+        that was mid-cadence when the world stopped resumes mid-cadence instead
+        of getting a free reload out of the pause. One consequence worth
+        knowing - a saucer that was ALREADY due to fire is still due the moment
+        the world moves again, so it shoots on the first unfrozen frame (which
+        ``test_a_frozen_saucer_should_fire_the_frame_the_world_thaws`` pins).
+        The shots a saucer DID make before the freeze are a different
+        question - those keep flying, because a hostile slug in the air is
+        still a bullet.
+        """
+        if self._field.frozen:
+            return
+        for ufo in self._ufos:
+            ufo.update(width, height)
+            # Hostile shots land in the enemy projectile list, where the
+            # UFO-projectile pass of the frame order arbitrates their hits.
+            if ufo.fire_ready:
+                self._ufo_projectiles.append(ufo.fire_toward(
+                    self._craft.x, self._craft.y, width, height))
 
     # ----------------------------------------------------------------- view
 
@@ -739,8 +843,37 @@ class GameState(GameModeState):
             self._field,
             sound_on=self.app.sound_on,
             game_time_frames=self._game_time_frames))
+        # Last, and over the HUD: issue #13 asks for "the screen" to flash, and
+        # a tint that stops short of the score readout is a rectangle rather
+        # than a blink. It draws nothing at all on the frames that have no
+        # flash to draw, so the cost is the freeze's two 30-frame fades and
+        # nothing on every other frame of the run.
+        self._draw_time_freeze_flash(screen)
         if self._phase == self.PHASE_INTRO:
             self._draw_level_intro(screen)
+
+    def _draw_time_freeze_flash(self, screen: pygame.Surface) -> None:
+        """The freeze tint (issue #13), at the alpha the stopwatch owns - the
+        same overlay at both ends of the effect.
+
+        A per-surface alpha rather than an SRCALPHA fill: the overlay is one
+        flat colour, so pygame can composite it whole instead of writing a
+        screen's worth of pixels every frame of a 30-frame fade. It is also
+        built once and kept, because a 1080p freeze is thirty of these blits
+        and a plain local would allocate a screen's worth of pixels at each
+        one; a resize is the only event that can make the kept one the wrong
+        shape.
+        """
+        alpha = self._field.time_freeze.flash_alpha
+        if alpha <= 0:
+            return
+        size = screen.get_size()
+        if (self._flash_overlay is None
+                or self._flash_overlay.get_size() != size):
+            self._flash_overlay = pygame.Surface(size)
+            self._flash_overlay.fill(TIME_FREEZE_LABEL_COLOR)
+        self._flash_overlay.set_alpha(alpha)
+        screen.blit(self._flash_overlay, (0, 0))
 
     def _draw_level_intro(self, screen: pygame.Surface) -> None:
         # Full opacity during the hold, then a linear per-frame fade

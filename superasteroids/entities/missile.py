@@ -103,7 +103,8 @@ def rank_targets_by_distance(x: float, y: float, candidates: list,
                                                  width, height))
 
 
-def lead_point(target, distance: float, width: int, height: int) -> tuple:
+def lead_point(target, distance: float, width: int, height: int,
+               targets_frozen: bool = False) -> tuple:
     """The wrap-aware point a missile should steer at for this frame.
 
     ``target`` is the lock itself - anything carrying x/y/vx/vy (asteroids do;
@@ -130,9 +131,17 @@ def lead_point(target, distance: float, width: int, height: int) -> tuple:
     before the bearing math sees it: a target heading off the right edge can
     yield an aim point on the LEFT, which is the whole point of wrap-aware
     targeting.
+
+    ``targets_frozen`` is issue #13's Time freeze: a stopped rock still CARRIES
+    its velocity (only its position is held), so steering at the lead point of
+    a frozen target would send the rocket on a circle around something that is
+    not going anywhere. A frozen world aims at the target's own position -
+    the same answer a genuinely stationary target gets - and the caller (the
+    frame) is what knows, because the field owns the stopwatch and the missile
+    does not.
     """
     speed = math.hypot(target.vx, target.vy)
-    if speed <= 0.0:
+    if speed <= 0.0 or targets_frozen:
         return wrap_around(target.x, target.y, 0.0, width, height)
     lead = (distance * min(speed, MISSILE_LEAD_MAX_TARGET_SPEED)
             * MISSILE_LEAD_FACTOR)
@@ -202,11 +211,17 @@ class HomingMissile:
         like, and it resolves itself the moment something appears."""
         self.target = target
 
-    def update(self, width: int, height: int) -> None:
+    def update(self, width: int, height: int,
+               targets_frozen: bool = False) -> None:
         """Advance one frame: steer at the lock's lead point, burn (or coast
-        on an empty tank), move, wrap."""
+        on an empty tank), move, wrap.
+
+        ``targets_frozen`` is issue #13's flag, and a MISSILE is not frozen by
+        it - it keeps burning and keeps steering. What it changes is the aim:
+        see ``lead_point``."""
         if self.target is not None:
-            aim_x, aim_y = self._aim_point(self.target, width, height)
+            aim_x, aim_y = self._aim_point(self.target, width, height,
+                                           targets_frozen)
             self._steer_toward(aim_x, aim_y, width, height)
         self._propel()
         self.x += self.vx
@@ -216,14 +231,15 @@ class HomingMissile:
         if self.grace_frames > 0:
             self.grace_frames -= 1
 
-    def _aim_point(self, target, width: int, height: int) -> tuple:
+    def _aim_point(self, target, width: int, height: int,
+                   targets_frozen: bool = False) -> tuple:
         """Where to steer at this frame: the target's lead point (see
         ``lead_point``), scaled by THIS frame's missile-target distance so
         the lead shrinks as the two close - the spec's dynamic update comes
         free of per-frame steering."""
         distance = torus_distance(self.x, self.y, target.x, target.y,
                                   width, height)
-        return lead_point(target, distance, width, height)
+        return lead_point(target, distance, width, height, targets_frozen)
 
     def _steer_toward(self, target_x: float, target_y: float,
                       width: int, height: int) -> None:

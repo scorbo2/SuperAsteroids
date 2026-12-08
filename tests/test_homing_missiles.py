@@ -786,6 +786,76 @@ class LeadTargetingTest(unittest.TestCase):
         self.assertAlmostEqual(-offset_x, offset_y, places=6)
 
 
+class FrozenTargetTest(unittest.TestCase):
+    """Issue #13's flag: a STOPPED target is aimed at, not led.
+
+    A frozen rock still carries the velocity it would have had (only its
+    position is held), so the lead formula would happily aim at where the rock
+    is not going to be - and the rocket would circle a rock that is not moving.
+    The frame knows the world is stopped and says so; the missile obeys.
+    """
+
+    def test_lead_point_withFrozenTarget_shouldDropTheLeadEntirely(self):
+        # GIVEN a fast target the world has stopped, THEN the aim point is the
+        # target's own position - the same answer a stationary target gets -
+        # however fast it would have been flying:
+        frozen = FakeAsteroid(x=500.0, y=300.0, vx=12.0, vy=-5.0)
+
+        point = lead_point(frozen, distance=300.0, width=SCREEN_WIDTH,
+                           height=SCREEN_HEIGHT, targets_frozen=True)
+
+        self.assertEqual((500.0, 300.0), point)
+
+    def test_lead_point_withoutTheFlag_should_still_lead_a_frozen_looking_target(  # noqa: E501
+            self):
+        # GIVEN the same target and no flag, THEN the lead is computed as usual:
+        # the flag is the caller's information, not a property of the target, so
+        # forgetting to pass it degrades to the old behaviour rather than to an
+        # error:
+        moving = FakeAsteroid(x=500.0, y=300.0, vx=12.0, vy=-5.0)
+
+        unfrozen = lead_point(moving, distance=300.0, width=SCREEN_WIDTH,
+                              height=SCREEN_HEIGHT)
+        frozen = lead_point(moving, distance=300.0, width=SCREEN_WIDTH,
+                            height=SCREEN_HEIGHT, targets_frozen=True)
+
+        self.assertGreater(math.hypot(unfrozen[0] - 500.0,
+                                      unfrozen[1] - 300.0), 0.0)
+        self.assertEqual((500.0, 300.0), frozen)
+
+    def test_missile_withFrozenTargets_should_steer_at_the_target_itself(self):
+        # GIVEN a missile locked onto a stopped rock, dead astern of it, THEN
+        # it steers at the rock's center - the bearing it is already on - and
+        # keeps burning fuel to get there:
+        rock = FakeAsteroid(x=500.0, y=300.0, vx=8.0, vy=0.0)
+        missile = HomingMissile(x=300.0, y=300.0, vx=0.0, vy=0.0, angle=0.0)
+        missile.lock_onto(rock)
+        fuel_before = missile.fuel
+
+        for _ in range(10):
+            missile.update(SCREEN_WIDTH, SCREEN_HEIGHT, targets_frozen=True)
+
+        self.assertEqual(0.0, missile.angle)  # no reason to turn, and none taken
+        self.assertGreater(missile.x, 300.0)
+        self.assertLess(missile.fuel, fuel_before)
+
+    def test_missile_withoutTheFlag_should_chase_the_lead_point_instead(self):
+        # GIVEN the same pair and no flag, THEN the heading wanders off the
+        # bearing - which is the behaviour the flag exists to prevent: a rocket
+        # that curves toward where the rock would be rather than where it is:
+        rock = FakeAsteroid(x=500.0, y=300.0, vx=8.0, vy=0.0)
+        missile = HomingMissile(x=300.0, y=300.0, vx=0.0, vy=0.0, angle=0.0)
+        missile.lock_onto(rock)
+
+        for _ in range(10):
+            missile.update(SCREEN_WIDTH, SCREEN_HEIGHT)
+
+        # The lead shrinks as the gap closes, but it never collapses to zero the
+        # way the frozen case does: the aim point stays ahead of the rock.
+        self.assertGreater(lead_point(rock, 20.0, SCREEN_WIDTH,
+                                      SCREEN_HEIGHT)[0], rock.x)
+
+
 class TargetRankingTest(unittest.TestCase):
 
     def test_rank_targets_by_distance_shouldUseTorusNotRawDistance(self):

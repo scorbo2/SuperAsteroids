@@ -6,7 +6,7 @@ from superasteroids.constants.colors import DARK_GRAY, GRAY, WHITE
 GAME_TITLE = "SuperAsteroids"
 TITLE_SCREEN_CONTROL_LINES = (
     "Left/Right: rotate  |  Up: thrust  |  Space: weapon",
-    "1-7 or TAB: switch weapon  |  Shift+TAB: reverse",
+    "1-8 or TAB: switch weapon  |  Shift+TAB: reverse",
     "F11: full screen  |  F2: sound on/off",
     "ESC: exit",
 )
@@ -42,6 +42,7 @@ WEAPON_HELP_LINES = {
     "Gravity wells": "Plants a singularity that drags objects into it.",
     "Homing missiles": "Fire-and-forget rockets that hunt the nearest target",
     "Tesla arcs": "Instant chain lightning to the hazards around you",
+    "Time freeze": "Stop the world in its tracks - then shoot what is left",
 }
 # The two hazards, each on its own row (issue #10's wording for the saucer,
 # with the one habit the ticket left out that a first run cannot guess at).
@@ -75,12 +76,24 @@ HELP_TEXT_GAP = 12                       # px between the picture column and
 # A fit CHECK margin, not a layout offset: the block is centred, so this only
 # decides when the rows have to start shrinking (GameOverState's BLOCK_MARGIN
 # argument, unchanged).
-HELP_BLOCK_MARGIN = 8
+#
+# 6 px, down from the 8 this screen shipped with: issue #13's eighth weapon
+# adds the tenth row (eight weapons, a saucer and a fuel pod), and at the font
+# floor that block measures 287 px - against the 284 px the 400x300 minimum
+# window left after an 8 px margin, so the row that fitted nine weapons no
+# longer fitted ten (docs/help_screen.md predicted this to the pixel). 6 px
+# leaves 288 and the block fits again. The margin is the only number here that
+# moves NO pixel of layout at any window size - it is a fit CHECK, not a layout
+# offset - so it is the one that gives way; the row font, the gap and the
+# pictures all keep their sizes. The next weapon needs a conversation about
+# HELP_ROW_GAP or the row font instead: there are only 6 px of margin left.
+HELP_BLOCK_MARGIN = 6
 
 # -------------------------------------------------------------- debug
-# --debug hotkeys: C/L/S/M/G/H spawn a powerup of that type (no cap), F
-# spawns a fuel pod (no cap), U spawns a UFO if under the active cap. Spawned
-# powerup and pod positions avoid the craft's safe distance.
+# --debug hotkeys: C/L/S/M/G/H/T/Z spawn a powerup of that type (no cap - the
+# Time freeze's badge is F but its key is Z, see states/debug.py), F spawns a
+# fuel pod (no cap), U spawns a UFO if under the active cap. Spawned powerup
+# and pod positions avoid the craft's safe distance.
 DEBUG_SPAWN_ATTEMPTS = 50
 
 # -------------------------------------------------------- level intro

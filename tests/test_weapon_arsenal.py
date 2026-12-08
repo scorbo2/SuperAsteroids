@@ -61,11 +61,11 @@ class TestConstruction:
         assert _arsenal().names == WEAPON_TYPES
 
     def test_the_hotkey_numbering_should_not_move(self):
-        # GIVEN the shipped seven weapons, THEN the number keys a player
+        # GIVEN the shipped eight weapons, THEN the number keys a player
         # learns are 1 Cannon, 2 Laser, 3 Shield, 4 Mines, 5 Wells, 6
-        # Missiles, 7 Tesla arcs (issue #2's list, spelled out; the seventh
-        # row is the reserved digit 7 finally spent). A reorder would be a
-        # silent control change:
+        # Missiles, 7 Tesla arcs, 8 Time freeze (issue #2's list, spelled out;
+        # the eighth row is the reserved digit 8 finally spent). A reorder
+        # would be a silent control change:
         assert [f"{index + 1} {name}"
                 for index, name in enumerate(WEAPON_TYPES)] == [
                     "1 Cannon",
@@ -75,6 +75,7 @@ class TestConstruction:
                     "5 Gravity wells",
                     "6 Homing missiles",
                     "7 Tesla arcs",
+                    "8 Time freeze",
                 ]
 
     @pytest.mark.parametrize("names, starting", [
@@ -513,11 +514,12 @@ class TestLevelSweep:
 class TestCatalogue:
     def test_the_charged_flag_should_agree_with_the_charge_bar_owners(self):
         # GIVEN the catalogue's answer to "does this type own a charge bar",
-        # THEN it is True for exactly the laser and the shield (spec: the HUD's
-        # Charge line belongs to those two) - the HUD asks this of UNEARNED
-        # slots too, so it has to be class knowledge:
+        # THEN it is True for the laser, the shield (spec: the HUD's Charge line
+        # belongs to those two) and issue #13's Time freeze, whose bar IS its
+        # cooldown - the HUD asks this of UNEARNED slots too, so it has to be
+        # class knowledge:
         assert {name for name in WEAPON_TYPES if weapon_is_charged(name)} == {
-            "Laser", "Shield"}
+            "Laser", "Shield", "Time freeze"}
 
     def test_every_slot_of_an_unknown_type_should_default_to_uncharged(self):
         # GIVEN a type nobody has heard of, THEN the catalogue answers with the
