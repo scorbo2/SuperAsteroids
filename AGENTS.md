@@ -144,6 +144,7 @@ a helper there when a second guard would otherwise parse the same file.
 | change what the Help screen says | `constants/ui.py` (`WEAPON_HELP_LINES`, the two hazard lines); `states/help_screen.py` owns the row order, the pictures and the block's one sizing knob |
 | change a tunable | `constants/<domain>.py`, never a literal in a pass |
 | add a cheat key | `states/debug.py` (+ its gate in `game.handle_events`) |
+| change what a cheat mode grants | `cli.py` (the flag), `app.py` (the switch it becomes), `states/game.py::__init__` (the only reader); the rules themselves live with `weapons/arsenal.py::grant_all` and `entities/player.py` - see `docs/cheat_modes.md` |
 | add a sound | `sound.py` name table, `assets/sfx/`, then `field.play(...)` from the owner |
 | voice a weapon (or add one) | `assets/speech/`, its `SPEECH_*` names in `sound.py`, and the `WEAPON_VOICES` row in `weapons/catalogue.py` |
 | change what the Time freeze holds still | `states/game.py` step 1 (`_update_when_unfrozen`, `_update_saucers`); the countdown itself is `entities/time_freeze.py` |

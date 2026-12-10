@@ -52,11 +52,27 @@ class SuperAsteroidsApp:
     """Owns the display, clock, and current mode, and runs the main loop."""
 
     def __init__(self, test_mode: bool = False, debug_mode: bool = False,
+                 cheat_mode: bool = False, unlimited_fuel: bool = False,
                  sound_on: bool = True):
         self.test_mode = test_mode
         # --debug (spec: "Debug option"): enables cheat hotkeys in Game
-        # Mode (C/L/S/M/G/H powerups, F for a fuel pod, U for a UFO).
+        # Mode. states/debug.py owns the map, and --help in cli.py advertises
+        # it, so neither string is repeated here: the shell only carries the
+        # switch that gates it.
         self.debug_mode = debug_mode
+        # Issue #20's two cheat modes. The app only CARRIES them: like
+        # debug_mode, they are configuration for one mode's world, and
+        # GameState.__init__ is the only reader (it is the only builder).
+        #   --cheat    - the run starts with every weapon type equipped at
+        #                MAX_WEAPON_POWER (see WeaponArsenal.grant_all)
+        #   --no-fuel  - the craft's fuel consumption drops to zero, i.e.
+        #                unlimited fuel (see constants/fuel.py)
+        # Both are independent of each other and of --debug, and neither is
+        # ever read outside a fresh world: pausing, resuming and advancing a
+        # level carry the cheat's CONSEQUENCES (the arsenal, the tank) over
+        # exactly as they would an honest run's.
+        self.cheat_mode = cheat_mode
+        self.unlimited_fuel = unlimited_fuel
         # Mixer config made explicit, pre_init BEFORE pygame.init(). The
         # values match pygame's defaults and the shipped WAV format (see
         # constants/audio.py for the rationale).

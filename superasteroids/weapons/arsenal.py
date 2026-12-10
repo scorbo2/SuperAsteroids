@@ -6,7 +6,10 @@ load-bearing for the whole game and none of them belong in the game state:
   - a slot is permanently bound to one weapon type, so the hotkey of a weapon
     never moves and an earned weapon can never be lost (there is no way to
     un-equip; you simply hold a different one);
-  - a brand-new craft owns exactly one slot - the default weapon at power 1;
+  - a brand-new craft owns exactly one slot - the default weapon at power 1
+    (``grant_all`` is the one exception, and the one deliberate way issue #20's
+    ``--cheat`` starts a run with the whole rack: it fills slots, it does not
+    add a rule, so nothing outside this class has to know a cheat happened);
   - ``acquire`` is what a powerup icon does: a type the craft already owns is
     boosted in its OWN slot, a new type arrives at power 1 in its own slot,
     and either way that slot becomes the one in hand. Nothing else in the
@@ -33,6 +36,7 @@ the arsenal still works; it just switches in silence.
 
 from typing import Optional
 
+from superasteroids.constants import MAX_WEAPON_POWER
 from superasteroids.weapons.base import Weapon
 from superasteroids.weapons.catalogue import (
     DEFAULT_WEAPON_NAME,
@@ -190,6 +194,39 @@ class WeaponArsenal:
         weapon.on_pickup()
         self.select(index)
         return weapon
+
+    def grant_all(self, power_level: int) -> None:
+        """Issue #20's ``--cheat``: fill every EMPTY slot and top every slot
+        up to ``power_level``, without touching the hand.
+
+        Built through the catalogue's own ``make_weapon`` factory and the
+        weapons' own ``boost``, which is the whole point of doing it here: a
+        cheat arsenal is then not a second implementation of a weapon rack. The
+        hotkeys, the TAB ring, the charge meters, the HUD's icon row and the
+        power-5 perks all read slots they already understood, so nothing in the
+        game has to learn that a cheat exists.
+
+        The weapon in hand deliberately stays in hand - this hands out
+        hardware, it does not draw it. ``acquire`` (a powerup icon) is the verb
+        that announces a switch and voices a name, and a cheat that picked
+        something up mid-construction would be a run that starts already
+        holding the wrong weapon.
+
+        Power only ever goes UP, exactly as it does for an icon: a slot already
+        above ``power_level`` keeps what it has, so calling this twice (or on a
+        craft that has already earned something) can never hand out a level
+        twice. The top-up is bounded by ``MAX_WEAPON_POWER`` rather than by the
+        request - ``boost`` clamps there, so a requested level the game cannot
+        build would otherwise spin this loop forever (the trap
+        ``tests/weapon_setup.py`` documents for the same reason).
+        """
+        for index, weapon_name in enumerate(self._names):
+            weapon = self._slots[index]
+            if weapon is None:
+                weapon = self._slots[index] = make_weapon(weapon_name)
+            while (weapon.power() < power_level
+                   and weapon.power() < MAX_WEAPON_POWER):
+                weapon.boost()
 
     def update(self, space_held: bool) -> None:
         """Per-frame hooks: the weapon in hand gets the frame, the holstered

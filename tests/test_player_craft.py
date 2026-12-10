@@ -24,8 +24,8 @@ from superasteroids.constants import (
     PLAYER_ROTATION_SPEED,
     PLAYER_STALL_SPEED,
     PLAYER_START_ANGLE,
+    UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
 )
-import superasteroids.entities.player as player_module
 from superasteroids.entities.player import PlayerCraft, player_hits_asteroid
 from superasteroids.sound import (
     SPEECH_FUEL_CRITICAL,
@@ -264,6 +264,63 @@ class TestFuel:
         assert craft.fuel == 42
 
 
+class TestUnlimitedFuel:
+    """Issue #20's ``--no-fuel``: a craft built at
+    ``UNLIMITED_FUEL_CONSUMPTION_PER_FRAME``. The cheat is a RATE and not a
+    branch, so what these pin is that every rule the tank feeds - the thrusting
+    report, the exhaust gate, issue #8's warning bands - keeps holding without
+    ever being asked about a command line."""
+
+    def test_a_default_craft_should_burn_at_the_specs_rate(self):
+        # GIVEN a craft built with no argument, THEN it carries the spec's
+        # rate: the cheat is opt-in, and this is the wiring the game state
+        # depends on when it hands over the other constant:
+        assert (PlayerCraft(400.0, 300.0).fuel_consumption_per_frame
+                == FUEL_CONSUMPTION_PER_FRAME)
+
+    def test_a_zero_rate_craft_should_never_lose_a_unit_of_fuel(self):
+        # GIVEN an unlimited tank and a held throttle for longer than the whole
+        # tank would last, THEN the tank is exactly as full as it started:
+        craft = PlayerCraft(
+            400.0, 300.0,
+            fuel_consumption_per_frame=UNLIMITED_FUEL_CONSUMPTION_PER_FRAME)
+
+        for _ in range(FUEL_MAX // FUEL_CONSUMPTION_PER_FRAME + 1):
+            craft.update(thrusting=True, turning=0, width=WIDTH, height=HEIGHT)
+
+        assert craft.fuel == FUEL_MAX
+
+    def test_a_zero_rate_craft_should_still_thrust_and_report_it(self):
+        # GIVEN the same craft, THEN thrust still accelerates it and still
+        # REPORTS as thrusting - the flag the state uses to decide on exhaust
+        # puffs and the thruster loop - because unlimited fuel is "nothing
+        # leaves the tank", never "the engines are off":
+        craft = PlayerCraft(400.0, 300.0, fuel_consumption_per_frame=0.0)
+
+        thrust_applied = craft.update(thrusting=True, turning=0, width=WIDTH,
+                                      height=HEIGHT)
+
+        assert thrust_applied is True
+        assert craft.speed == pytest.approx(PLAYER_ACCELERATION)
+
+    def test_a_zero_rate_craft_should_never_warn_about_fuel(self):
+        # GIVEN an unlimited craft burned past every warning line, THEN not one
+        # cue is ever owed: issue #8's bands fire on DOWNWARD crossings, and a
+        # tank that cannot fall crosses nothing (this is why the cheat is a
+        # zero rate rather than a refill-every-frame trick):
+        craft = PlayerCraft(400.0, 300.0, fuel_consumption_per_frame=0.0)
+        craft.fuel = FUEL_LOW_FRACTION * FUEL_MAX  # parked on the 25% line
+
+        warnings = []
+        for _ in range(10):
+            craft.update(thrusting=True, turning=0, width=WIDTH, height=HEIGHT)
+            warnings.extend(craft.fuel_warnings)
+
+        assert warnings == []
+
+
+# ---------------------------------------------------------------- warnings
+
 class TestFuelWarnings:
     """Issue #8: every frame's burn reports the warning cues whose
     thresholds it dropped through (``craft.fuel_warnings``). The craft owns
@@ -389,17 +446,18 @@ class TestFuelWarnings:
         assert craft.fuel == 0
         assert craft.fuel_warnings == (SPEECH_FUEL_DEPLETED,)
 
-    def test_a_burn_through_two_lines_should_report_only_the_lower_one(
-            self, monkeypatch):
+    def test_a_burn_through_two_lines_should_report_only_the_lower_one(self):
         # GIVEN a burn greedy enough to fall through the 25% AND the 10% lines
         # in one frame (no legal rate can; the cap is pinned anyway, because a
         # FUEL_MAX or rate change makes it legal), THEN the report carries only
         # "critical fuel": two cues queued in one frame is two voices, and
         # SoundManager cuts the first off unheard - so the cap keeps the band
         # the tank actually ended up in:
-        monkeypatch.setattr(player_module, "FUEL_CONSUMPTION_PER_FRAME",
-                            int(self.CRITICAL_LINE) + 40)  # 100 units
         craft = PlayerCraft(400.0, 300.0)
+        # The rate is the craft's own number (issue #20 gave it to it), so the
+        # greedy burn is built by handing this craft a rate rather than by
+        # patching the module constant out from under every craft at once.
+        craft.fuel_consumption_per_frame = int(self.CRITICAL_LINE) + 40
         craft.fuel = self.LOW_LINE + 1
         self._burn_one_frame(craft)
         assert craft.fuel == self.LOW_LINE + 1 - (self.CRITICAL_LINE + 40)

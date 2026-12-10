@@ -93,11 +93,18 @@ class FakeApp:
     covered separately in ``tests/test_app.py``.
     """
 
-    def __init__(self, width=800, height=600, debug_mode=True):
+    def __init__(self, width=800, height=600, debug_mode=True,
+                 cheat_mode=False, unlimited_fuel=False):
         self.screen = FakeScreen(width, height)
         self.sound = FakeSound()
         self.starfield = FakeStarfield()
         self.debug_mode = debug_mode
+        # Issue #20's two cheat switches. Deliberately OFF by default, unlike
+        # debug_mode: a test that wants a cheated arsenal or an unlimited tank
+        # asks for it, and every other test keeps asserting what an honest run
+        # does (one of those is "the cannon is the only weapon in it").
+        self.cheat_mode = cheat_mode
+        self.unlimited_fuel = unlimited_fuel
         self.sound_on = True
         # ``("to_game_over", FRIENDLY_FIRE_MESSAGE)``, ``("to_pause", None)``...
         self.transitions: list = []

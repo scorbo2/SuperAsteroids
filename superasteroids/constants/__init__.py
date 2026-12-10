@@ -275,6 +275,7 @@ from superasteroids.constants.fuel import (
     FUEL_POD_SIZE,
     FUEL_WARNING_REARM_FRACTION,
     MISSILE_FUEL_MAX,
+    UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
 )
 from superasteroids.constants.ufo import (
     HOSTILE_FIRE_MESSAGE,
@@ -610,6 +611,7 @@ __all__ = [
     "UFO_SPEED",
     "UFO_SPEED_INCREMENT_PER_LEVEL",
     "UFO_TURN_MAX_DEGREES",
+    "UNLIMITED_FUEL_CONSUMPTION_PER_FRAME",
     "WEAPON_CHARGE_MAX",
     "WEAPON_HELP_LINES",
     "WEAPON_MIN_ACTIVATE_CHARGE",

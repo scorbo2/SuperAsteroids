@@ -17,6 +17,7 @@ import pytest
 import pygame
 
 from superasteroids.constants import (
+    FUEL_CONSUMPTION_PER_FRAME,
     FUEL_CRITICAL_FRACTION,
     FUEL_LEVEL_END_BONUS,
     FUEL_LOW_FRACTION,
@@ -27,6 +28,8 @@ from superasteroids.constants import (
     LEVEL_ASTEROID_COUNT_INCREMENT,
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
+    MAX_WEAPON_POWER,
+    MISSILE_FUEL_MAX,
     POWERUP_INTERVAL,
     UFO_MAX_ACTIVE,
 )
@@ -514,6 +517,142 @@ class TestDebugHotkeys:
                                   game_state._craft.y,
                                   *game_state.app.screen.get_size()) >= (
                 CRAFT_SPAWN_SAFE_DISTANCE)
+
+
+# ----------------------------------------------------------------- cheat modes
+
+class TestCheatModes:
+    """Issue #20's ``--cheat`` and ``--no-fuel``, as the game state reads them
+
+    Both flags are read in exactly one place - ``GameState.__init__`` - and
+    only ever through the world's own vocabulary (fill the arsenal, hand the
+    craft a fuel rate). What is pinned here is therefore the interesting half:
+    that a cheated world is an ORDINARY world, so no rule downstream - the
+    spoken weapon names, the level sweep, the power-5 perks, issue #8's
+    warnings - had to learn about either flag.
+    """
+
+    def _cheating_state(self, fake_app, game_state_factory, fake_asteroid,
+                        unlimited_fuel=False):
+        """A playing-phase world whose app carries the cheat flags, with one
+        stationary rock parked in it.
+
+        ``keep_level_alive`` is unusable here: it parks its rock on the
+        ``game_state`` fixture's own state, and a cheat test has to set the
+        flags on the app BEFORE ``GameState.__init__`` runs, so it builds its
+        own. The rock is parked by hand instead - and it has to be parked, or
+        the first ``update()`` sees an empty field, advances the level and
+        sweeps the very exhaust these tests then read.
+        """
+        fake_app.unlimited_fuel = unlimited_fuel
+        state = game_state_factory()
+        state._asteroids = [fake_asteroid(60.0, 60.0)]
+        return state
+
+    def test_cheat_mode_should_start_the_run_with_the_whole_rack_at_max_power(
+            self, fake_app, game_state_factory):
+        # GIVEN --cheat, THEN every slot holds its own weapon type at the top
+        # power level and the default weapon is still the one in hand:
+        fake_app.cheat_mode = True
+        state = game_state_factory()
+
+        arsenal = state._arsenal
+        assert [arsenal.slot(index).NAME
+                for index in range(arsenal.slot_count)] == list(WEAPON_TYPES)
+        assert [arsenal.slot(index).power()
+                for index in range(arsenal.slot_count)] == [
+                    MAX_WEAPON_POWER] * len(WEAPON_TYPES)
+        assert arsenal.active.NAME == "Cannon"
+
+    def test_a_cheated_run_should_already_hold_the_power5_perks(
+            self, fake_app, game_state_factory):
+        # GIVEN --cheat, THEN the field's own perk question answers yes on the
+        # first frame - and the missile immunity still answers no, because a
+        # perk belongs to the weapon IN HAND (issue #2) and the cheated hand is
+        # the cannon. Together they prove the cheat reached the WORLD rather
+        # than a rack the rest of the game reads some other way:
+        fake_app.cheat_mode = True
+        state = game_state_factory()
+
+        assert state._field.hand_at_power(MAX_WEAPON_POWER) is True
+        assert state._field.craft_is_immune_to_own_missiles() is False
+
+    def test_cheat_mode_should_construct_the_world_in_silence(
+            self, fake_app, game_state_factory):
+        # GIVEN --cheat, THEN building that world plays nothing: the spoken
+        # weapon names belong to ``GameField``'s hand-changing verbs, and a
+        # rack that announced eight weapons at the title screen would be a
+        # cheat that changed a rule (spec: Sound - no cue for "you own this"):
+        fake_app.cheat_mode = True
+
+        game_state_factory()
+
+        assert fake_app.sound.played == []
+
+    def test_an_uncheated_run_should_still_start_with_only_the_cannon(
+            self, game_state):
+        # GIVEN no cheat flags (the default fixture), THEN the arsenal is still
+        # the spec's single cannon at power 1 - the inert case, so a cheat that
+        # leaked into an honest run cannot pass unnoticed:
+        arsenal = game_state._arsenal
+        assert [arsenal.slot(index) is not None
+                for index in range(arsenal.slot_count)] == (
+            [True] + [False] * (len(WEAPON_TYPES) - 1))
+        assert game_state._craft.fuel_consumption_per_frame == (
+            FUEL_CONSUMPTION_PER_FRAME)
+
+    def test_no_fuel_should_keep_the_tank_full_for_longer_than_a_tank_lasts(
+            self, fake_app, game_state_factory, fake_asteroid):
+        # GIVEN --no-fuel and the throttle held for more frames than a full
+        # tank would burn, THEN the tank never moves off full and never says a
+        # word about it. Both spawn clocks are pushed out of the window so the
+        # only thing happening in these frames is the burn:
+        state = self._cheating_state(fake_app, game_state_factory,
+                                     fake_asteroid, unlimited_fuel=True)
+        state._powerup_timer = POWERUP_INTERVAL * 10
+        state._ufo_timer = POWERUP_INTERVAL * 10
+        state._held_keys.add(pygame.K_UP)
+
+        for _ in range(FUEL_MAX // FUEL_CONSUMPTION_PER_FRAME + 1):
+            state.update()
+
+        assert state._craft.fuel == FUEL_MAX
+        assert fake_app.game_over_message is None, (
+            "a sixty-second burn should not have ended the run")
+        assert [cue for cue in (SPEECH_FUEL_LOW, SPEECH_FUEL_CRITICAL,
+                                SPEECH_FUEL_DEPLETED)
+                if cue in fake_app.sound.played] == []
+
+    def test_no_fuel_should_still_make_exhaust_and_the_thruster_loop(
+            self, fake_app, game_state_factory, fake_asteroid):
+        # GIVEN --no-fuel and one thrusting frame, THEN the exhaust puffs and
+        # the thruster loop both happen: the cheat is "nothing leaves the
+        # tank", not "the engines are off", and the craft's thrusting report
+        # is what gates both (spec: Thrusters / Sound):
+        state = self._cheating_state(fake_app, game_state_factory,
+                                     fake_asteroid, unlimited_fuel=True)
+        state._held_keys.add(pygame.K_UP)
+
+        state.update()
+
+        assert state._particles, "thrust should still make exhaust puffs"
+        assert SFX_THRUSTERS in fake_app.sound.active_loops
+
+    def test_no_fuel_should_not_touch_a_missiles_own_tank(self, fake_app,
+                                                          game_state_factory):
+        # GIVEN --no-fuel and a missile launch, THEN the rocket still starts
+        # with its own MISSILE_FUEL_MAX: the missile tank has always been
+        # independent of the craft's (homing_missiles_enhancements.md), and
+        # issue #20 only ever promised the CRAFT's fuel would not run out:
+        fake_app.unlimited_fuel = True
+        state = game_state_factory()
+        equip(state, "Homing missiles")
+
+        state.handle_events([keydown(pygame.K_SPACE)])
+
+        assert state._missiles, "the press should have launched a rocket"
+        assert [missile.fuel for missile in state._missiles] == [
+            MISSILE_FUEL_MAX] * len(state._missiles)
 
 
 # ------------------------------------------------------------------ intents

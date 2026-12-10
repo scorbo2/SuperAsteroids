@@ -67,12 +67,22 @@ _CRAFT_POINTS = (
 class PlayerCraft:
     """The player's craft: rotation, thrust, friction, max speed, screen wrap."""
 
-    def __init__(self, x: float, y: float):
+    def __init__(self, x: float, y: float,
+                 fuel_consumption_per_frame: float =
+                 FUEL_CONSUMPTION_PER_FRAME):
         # A freshly constructed craft (a brand-new game) arrives with a full
         # tank (spec: Game Over / restart - "fuel is restored to max").
         # Fuel intentionally lives OUTSIDE reset(): level starts must not
         # refill the tank, they carry it over (spec: Fuel).
         self.fuel = FUEL_MAX
+        # How much one thrusting frame costs. The default is the spec's rate;
+        # issue #20's --no-fuel hands over UNLIMITED_FUEL_CONSUMPTION_PER_FRAME.
+        # It is a RATE rather than a cheat flag on purpose: what "unlimited
+        # fuel" means to this craft is precisely "nothing leaves the tank per
+        # frame", and every rule the tank feeds (the warning bands, the
+        # thrusting report, the missile tank's independence) keeps reading one
+        # number instead of learning about a command line.
+        self.fuel_consumption_per_frame = fuel_consumption_per_frame
         # The fuel warning cue (issue #8) the LAST frame's burn dropped under,
         # as a one-item tuple - empty whenever a frame crossed no line. The
         # craft decides WHEN a warning is owed (it owns the tank) but never
@@ -181,7 +191,7 @@ class PlayerCraft:
         # 1/12 of a unit finished the frame at -11/12, i.e. "empty" became a
         # depth you could be deeper in. entities/missile.py has always clamped
         # its own tank this way.
-        self.fuel = max(0.0, before - FUEL_CONSUMPTION_PER_FRAME)
+        self.fuel = max(0.0, before - self.fuel_consumption_per_frame)
         self._rearm_fuel_warnings(before)
         crossed = []
         for fraction, cue in _FUEL_WARNING_BANDS:

@@ -8,6 +8,16 @@
 # which is what "restores" it to max - level starts must NOT refill it.
 FUEL_MAX = 600                             # units, a fresh game's tank
 FUEL_CONSUMPTION_PER_FRAME = 1             # per thrusting frame
+# Issue #20's ``--no-fuel``: the rate handed to a craft whose tank is
+# unlimited. It lives here rather than as a bare 0 at the wiring because a
+# consumption RATE belongs beside the rate it replaces, and because this zero
+# is load-bearing in a way a literal never is. A craft at this rate still
+# reports itself as thrusting (so the exhaust puffs and the thruster loop stay
+# honest), it simply never has anything to lose. Zero is also the only value
+# that leaves issue #8's warning bands alone: a tank that cannot fall cannot
+# cross a line downward, so an unlimited craft goes silent for free rather than
+# by a special case added to the warning table.
+UNLIMITED_FUEL_CONSUMPTION_PER_FRAME = 0
 # The missile weapon's own tank (homing_missiles_enhancements.md - Fuel
 # limit): every launch starts with HALF the craft's fresh-game fuel and is
 # entirely independent of the craft's tank (launching never subtracts from

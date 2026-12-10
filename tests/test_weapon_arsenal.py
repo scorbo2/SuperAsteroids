@@ -91,6 +91,96 @@ class TestConstruction:
             WeaponArsenal(names, starting)
 
 
+# ------------------------------------------------------------------- cheating
+
+class TestGrantAll:
+    """``grant_all`` - issue #20's ``--cheat``, which is the only thing in the
+    game that calls it. The point of these tests is the point of the method:
+    a cheated rack is an ordinary rack, so every ordinary arsenal rule has to
+    still hold on it."""
+
+    def test_grant_all_should_fill_every_slot_with_its_own_type_at_the_level(
+            self):
+        # GIVEN a fresh arsenal asked for the whole rack at max power,
+        # THEN each slot holds ITS OWN type (the hotkey order intact) at that
+        # level, with no gaps:
+        arsenal = _arsenal()
+
+        arsenal.grant_all(MAX_WEAPON_POWER)
+
+        assert [arsenal.slot(index).NAME
+                for index in range(arsenal.slot_count)] == list(WEAPON_TYPES)
+        assert [arsenal.slot(index).power()
+                for index in range(arsenal.slot_count)] == [
+                    MAX_WEAPON_POWER] * len(WEAPON_TYPES)
+
+    def test_grant_all_should_leave_the_starting_weapon_in_hand(self):
+        # GIVEN the same cheat, THEN the weapon in hand is still the default:
+        # handing out hardware is not drawing it, and a cheat that switched
+        # hands would be a run that starts holding something the player never
+        # pressed for:
+        arsenal = _arsenal()
+
+        arsenal.grant_all(MAX_WEAPON_POWER)
+
+        assert arsenal.active.NAME == DEFAULT_WEAPON_NAME
+        assert arsenal.active_index == WEAPON_TYPES.index(DEFAULT_WEAPON_NAME)
+
+    def test_grant_all_should_already_be_able_to_cycle(self):
+        # GIVEN a cheated arsenal, THEN TAB walks the whole ring of eight
+        # (the cycle skips unearned slots, and after the cheat there are none -
+        # proof the slots are real weapons rather than a HUD-side lie):
+        arsenal = _arsenal()
+        arsenal.grant_all(MAX_WEAPON_POWER)
+
+        names = [arsenal.active.NAME]
+        for _ in range(len(WEAPON_TYPES) - 1):
+            arsenal.cycle_forward()
+            names.append(arsenal.active.NAME)
+
+        assert sorted(names) == sorted(WEAPON_TYPES)
+
+    def test_grant_all_should_only_ever_raise_a_slots_power(self):
+        # GIVEN a rack already at max, WHEN a SMALLER grant is asked for,
+        # THEN nothing comes back down: ``acquire``'s "an icon is never a
+        # punishment" rule applies to a cheat too, so calling the grant twice
+        # (or after some honest pickups) can never lose a level:
+        arsenal = _arsenal()
+        arsenal.grant_all(MAX_WEAPON_POWER)
+        before = [arsenal.slot(index).power()
+                  for index in range(arsenal.slot_count)]
+
+        arsenal.grant_all(2)
+
+        assert [arsenal.slot(index).power()
+                for index in range(arsenal.slot_count)] == before
+
+    def test_grant_all_should_clamp_at_the_top_power_instead_of_spinning(
+            self):
+        # GIVEN a level the game cannot build, THEN the top-up stops at
+        # MAX_WEAPON_POWER. ``boost`` clamps there, so an exit condition keyed
+        # only on the REQUEST would never terminate (the trap
+        # tests/weapon_setup.py documents): this test is that tripwire, and it
+        # passing at all is the assertion:
+        arsenal = _arsenal()
+
+        arsenal.grant_all(MAX_WEAPON_POWER + 5)
+
+        assert arsenal.active.power() == MAX_WEAPON_POWER
+
+    def test_a_granted_charged_weapon_should_arrive_with_a_full_meter(self):
+        # GIVEN a cheated laser, THEN it is a freshly built weapon (full
+        # charge), which is the whole point of building slots through the
+        # catalogue's factory instead of hand-rolling them here:
+        arsenal = _arsenal()
+        arsenal.grant_all(MAX_WEAPON_POWER)
+
+        laser = arsenal.slot(WEAPON_TYPES.index("Laser"))
+
+        assert laser.CHARGED is True
+        assert laser.charge == laser.CHARGE_MAX
+
+
 # ------------------------------------------------------------------ selecting
 
 class TestSelection:
