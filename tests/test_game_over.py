@@ -50,6 +50,15 @@ from pixel_check import painted_span
 from weapon_setup import equip
 
 
+# A window the resize clamp would never hand the game. The minimum moved to
+# 640x480 (docs/minimum_window_size.md), and at that floor the report already
+# fits at its PREFERRED font - so the shrink path is insurance now (the report
+# can gain a line; the minimum can move again). The tests that still need to
+# exercise it ask for a squeezed window directly rather than pretending the
+# clamp allows one.
+SQUEEZED_WINDOW = (500, 360)
+
+
 def _report(**overrides):
     """A report with every line distinguishable, one field at a time over."""
     values = dict(game_time_seconds=247, shots_fired=137,
@@ -268,6 +277,18 @@ class TestBlockLayout:
         assert game_over_state._block_fits(size, MIN_WINDOW_WIDTH,
                                            MIN_WINDOW_HEIGHT)
 
+    def test_the_smallest_window_should_not_need_the_stat_font_floor(
+            self, game_over_state):
+        # GIVEN the minimum window, THEN the report gets its preferred font:
+        # under the old 400x300 minimum this screen paid 7 points of font size
+        # for the privilege of showing eight stat lines, which is the crowding
+        # the minimum was raised against. Pinning the headroom, so a future
+        # ninth stat line or a lowered floor is noticed here rather than on a
+        # player's screen:
+        assert game_over_state._stat_font_size(MIN_WINDOW_WIDTH,
+                                               MIN_WINDOW_HEIGHT) \
+            == GAME_OVER_STAT_FONT_SIZE
+
     def test_the_stat_font_should_never_go_below_its_floor(self,
                                                            game_over_state):
         # GIVEN a window smaller than the game's own minimum (only reachable by
@@ -278,11 +299,11 @@ class TestBlockLayout:
             == GAME_OVER_STAT_MIN_FONT_SIZE
 
     def test_only_the_report_lines_should_shrink(self, game_over_state):
-        # GIVEN a squeezed window, THEN the heading keeps HEADING_FONT_SIZE and
-        # the hints keep BODY_FONT_SIZE: the lines issue #9 ADDED pay for the
-        # small window, not the text that was already on the screen:
-        size = game_over_state._stat_font_size(MIN_WINDOW_WIDTH,
-                                               MIN_WINDOW_HEIGHT)
+        # GIVEN a window squeezed below the game's own minimum, THEN the
+        # heading keeps HEADING_FONT_SIZE and the hints keep BODY_FONT_SIZE:
+        # the lines issue #9 ADDED pay for the small window, not the text that
+        # was already on the screen:
+        size = game_over_state._stat_font_size(*SQUEEZED_WINDOW)
         lines = game_over_state._lines(size)
 
         assert size < GAME_OVER_STAT_FONT_SIZE

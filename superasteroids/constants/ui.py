@@ -65,9 +65,9 @@ HELP_TEXT_GAP = 12                       # px between the picture column and
                                          # the (left-aligned) text column.
                                          # Fixed rather than scaled: today the
                                          # block's binding axis is the HEIGHT
-                                         # at both the 800x600 default (73% of
-                                         # the usable width) and the 400x300
-                                         # floor (64%), so points spent here
+                                         # at both the 800x600 default (72% of
+                                         # the usable width) and the 640x480
+                                         # minimum (75%), so points spent here
                                          # buy nothing. _fits still checks both
                                          # axes, and a two-column layout would
                                          # make width the tight one - revisit
@@ -80,13 +80,19 @@ HELP_TEXT_GAP = 12                       # px between the picture column and
 # 6 px, down from the 8 this screen shipped with: issue #13's eighth weapon
 # adds the tenth row (eight weapons, a saucer and a fuel pod), and at the font
 # floor that block measures 287 px - against the 284 px the 400x300 minimum
-# window left after an 8 px margin, so the row that fitted nine weapons no
-# longer fitted ten (docs/help_screen.md predicted this to the pixel). 6 px
-# leaves 288 and the block fits again. The margin is the only number here that
-# moves NO pixel of layout at any window size - it is a fit CHECK, not a layout
-# offset - so it is the one that gives way; the row font, the gap and the
-# pictures all keep their sizes. The next weapon needs a conversation about
-# HELP_ROW_GAP or the row font instead: there are only 6 px of margin left.
+# window of the day left after an 8 px margin, so the row that fitted nine
+# weapons no longer fitted ten (docs/help_screen.md predicted this to the
+# pixel). 6 px left 288 and the block fitted again. The margin is the only
+# number here that moves NO pixel of layout at any window size - it is a fit
+# CHECK, not a layout offset - so it was the one that gave way; the row font,
+# the gap and the pictures all kept their sizes.
+#
+# Left at 6 rather than restored to 8, even though the minimum is 640x480 now
+# and the font floor leaves 181 px of vertical headroom there (287 px of block
+# against 468 usable) where the 400x300 floor left exactly 1. Raising the
+# margin would make the check STRICTER, which is a sizing change at the small
+# end that nothing asked for; this constant is exactly where a future row
+# should spend points, and it has room again: docs/minimum_window_size.md.
 HELP_BLOCK_MARGIN = 6
 
 # -------------------------------------------------------------- debug

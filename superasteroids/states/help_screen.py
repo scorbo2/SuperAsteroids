@@ -25,10 +25,10 @@ and rim lights that come to get you.
 
 Sizing is ONE knob - the row font - with the heading, the row pitch, the row
 gap and the pictures all keyed off it. ``game_over.py``'s argument applies
-verbatim: the window may legally be 400x300, and this screen, unlike the HUD,
-has no "hide
-myself when small" option. Below the floor the block overflows, and the
-overflow is documented rather than fought.
+verbatim: a legal window can be as small as MIN_WINDOW_WIDTH x
+MIN_WINDOW_HEIGHT, and this screen, unlike the HUD, has no "hide myself when
+small" option. Below the floor the block overflows, and the overflow is
+documented rather than fought.
 """
 
 from dataclasses import dataclass
@@ -251,8 +251,8 @@ def _layout(rows: tuple, row_font_size: int) -> _Block:
     hint_height = line_height(row_font_size)
     # The gap between rows shrinks with everything else, so one knob really
     # is one knob: at the font floor it is 4 px rather than 8, and that is the
-    # difference between the block fitting the 300 px minimum window and
-    # spilling off the bottom of it.
+    # difference between the block fitting a squeezed window and spilling off
+    # the bottom of it.
     pitch = (max(line_height(row_font_size),
                  max(height for _width, height in glyph_boxes))
              + max(1, round(HELP_ROW_GAP * _block_scale(row_font_size))))
@@ -274,12 +274,11 @@ def _fits(block: _Block, width: int, height: int) -> bool:
     """Would this block stay inside the window, margin included?
 
     Both axes are checked even though HEIGHT is the one that binds today (the
-    block takes 73% of the usable width at 800x600 and 64% at 400x300, against
-    90% and 93% of the usable height): the 400 px minimum width is a real
-    window and "6 Homing missiles - fire-and-forget rockets that hunt the
-    nearest target" is a long line, so a copy edit could make width bind
-    without anyone touching this function. Same story as HELP_TEXT_GAP's
-    comment in constants/ui.py.
+    block takes 72% of the usable width at 800x600 and 75% at the 640x480
+    minimum, against 97% at both): the minimum width is a real window and "6
+    Homing missiles - fire-and-forget rockets that hunt the nearest target" is
+    a long line, so a copy edit could make width bind without anyone touching
+    this function. Same story as HELP_TEXT_GAP's comment in constants/ui.py.
 
     Below the font floor neither answer can be improved, and the block
     overflows (see this module's docstring).

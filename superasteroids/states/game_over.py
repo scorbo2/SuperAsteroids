@@ -16,11 +16,11 @@ laid out.
 
 The layout is one vertically centered stack (see ``_lines``) rather than the
 heading-plus-offsets pair the screen used before, because a report is eleven
-lines and the window is allowed to be 300 px tall. The stack is measured
-before it is drawn and the stat lines shrink to fit, using the same
-line-height metric ``draw_centered_lines`` will apply - which is why the
-sizing question is asked of ``font_manager`` instead of being re-derived
-here.
+lines and the window can be as small as MIN_WINDOW_WIDTH x MIN_WINDOW_HEIGHT.
+The stack is measured before it is drawn and the stat lines shrink to fit,
+using the same line-height metric ``draw_centered_lines`` will apply - which
+is why the sizing question is asked of ``font_manager`` instead of being
+re-derived here.
 """
 
 from dataclasses import dataclass
@@ -207,7 +207,7 @@ class GameOverState(GameModeState):
         the answer cannot disagree with what the draw call then does (the
         ``hud_panel_height`` argument, applied to a screen instead of a
         panel). Both axes matter: "Least favorite weapon: Shrapnel mines" is
-        the longest line here and the 400 px minimum width is a real window.
+        the longest line here and the minimum width is a real window.
         """
         lines = self._lines(stat_font_size)
         available_height = height - 2 * self.BLOCK_MARGIN

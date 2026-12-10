@@ -5,8 +5,20 @@ TEST_MODE_DURATION_SECONDS = 0.250             # --test exits after 250 ms
 
 # ------------------------------------------------------------- window
 INITIAL_WINDOW_SIZE = (800, 600)
-MIN_WINDOW_WIDTH = 400                         # resizes below this are rejected
-MIN_WINDOW_HEIGHT = 300
+
+# Resizes below these are rejected. The brief (SuperAsteroids2.md: "enforce
+# minimum window size of 400x300") asked for 400x300, and 400x300 is what
+# shipped - and it is unplayable. The playfield IS the window: nothing about
+# a level scales with it, so at 400x300 a level-5 gravity well's 300 px pull
+# radius spans the whole screen vertically and a full level's rock count
+# leaves the craft nowhere to fly. Raised to 640x480 for PLAYABLE AREA, not
+# for legibility - every UI screen's own floor sits well below it (the HUD
+# panel hides itself below 220x260, the Help block fits 400x300 at its font
+# floor, the Game Over report wants 285x218 at its floor). The number is now
+# limited by the game field rather than by the text drawn over it, which is
+# the right thing for it to be limited by: docs/minimum_window_size.md.
+MIN_WINDOW_WIDTH = 640
+MIN_WINDOW_HEIGHT = 480
 
 # -------------------------------------------------------------- fonts
 # Pixel sizes for pygame's built-in font.
@@ -18,9 +30,12 @@ BODY_FONT_SIZE = 22                            # control instructions, on-screen
 # message and the hints. The size is a PREFERENCE, not a promise - the block
 # shrinks one point at a time (never past the floor) until it fits the window,
 # because this screen cannot be hidden when the window is small the way the HUD
-# can: MIN_WINDOW_HEIGHT is 300 px, and a heading plus ten 22 px lines does not
-# fit in 300 px at any legible size. On the 800x600 default the
-# preference is what you get; only a squeezed window pays in points. The floor
+# can. That insurance is not what a legal window pays for any more: at the
+# 640x480 minimum the report fits at this preferred size (at the old 300 px
+# floor it had to drop to 11 pt). The shrink stays because the screen is still
+# the one that can least afford to overflow - the report can gain a line, or
+# the minimum can move again - and a floor nobody can reach in play is cheaper
+# than a block that runs off the screen when someone reaches it. The floor
 # is HUD_MIN_FONT_SIZE's shape - below it the block simply overflows.
 GAME_OVER_STAT_FONT_SIZE = 18
 GAME_OVER_STAT_MIN_FONT_SIZE = 10

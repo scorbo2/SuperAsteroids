@@ -280,8 +280,9 @@ class TestModeGraph:
 class TestWindowRules:
     def test_a_legal_resize_should_not_re_request_the_display_mode(
             self, app, set_mode_calls):
-        # GIVEN a resize to a size at or above the 400x300 minimum, THEN the app
-        # does NOT call set_mode(). pygame has already resized the surface, and
+        # GIVEN a resize to a size at or above the MIN_WINDOW_* minimum, THEN
+        # the app does NOT call set_mode(). pygame has already resized the
+        # surface, and
         # the spec's implementation warning says fighting the window manager's
         # resize gesture makes the window unresizable:
         before = len(set_mode_calls)

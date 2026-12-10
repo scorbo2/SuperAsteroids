@@ -288,8 +288,9 @@ number, read `constants/`, never `docs/`.
     derives the panel height and the spec's "hide the HUD when the window is
     too small" rule still measures that same number - but the weapon block is
     header / weapon-in-hand / reserved charge line / icon row, so the height
-    no longer depends on the weapon count AT ALL. The panel is 240 px (260
-    with margins) against `MIN_WINDOW_HEIGHT = 300`. `test_hud.py` pins the
+    no longer depends on the weapon count AT ALL. The panel is 240 px (260 with
+    margins) against a `MIN_WINDOW_HEIGHT` of 480
+    (`docs/minimum_window_size.md`). `test_hud.py` pins the
     identical height for three-, seven- and nine-weapon arsenals (the
     successor to the old "grows by one row per slot" pin), the icon-row gap
     and bounds, the acquired/unearned icon colours, and the white frame on
@@ -325,18 +326,22 @@ number, read `constants/`, never `docs/`.
     drift from the field, because none of them is copied into the screen. The
     pictures are scaled DOWN only (the crop IS the in-game footprint), and the
     one sizing knob is the row font: heading, row pitch, gaps and pictures all
-    key off it, which is what lets the block fit the 400x300 minimum window at
-    `HELP_ROW_MIN_FONT_SIZE`. `test_help_screen.py` pins the row table (one row
+    key off it, which is what lets the block fit any legal window - the
+    640x480 minimum takes it at 16 pt of a preferred 20, comfortably off
+    `HELP_ROW_MIN_FONT_SIZE` (`docs/minimum_window_size.md`).
+    `test_help_screen.py` pins the row table (one row
     per weapon in slot order, then the saucer, then the pod - and no asteroid
     ROW, which is not the same rule as "the word appears nowhere": the Shield's
     description names asteroids because ramming them is the weapon), that
     `WEAPON_HELP_LINES` and `WEAPON_TYPES` cover the same names (the new-weapon
     pin), that each picture carries its entity's own colour, the fit at the
-    minimum window, and the never-below-the-floor rule. Because `draw()` re-asks
+    minimum window, that the minimum does not need the font floor (headroom:
+    the next row is noticed in a test rather than in a screenshot), and the
+    never-below-the-floor rule. Because `draw()` re-asks
     the whole sizing question every frame, the answers are memoised per window
     size and per `(glyph, row_font_size)`, and `TestCaches` pins the keys: same
     window in, the same `_Block` object out; a smaller window after a bigger one
-    gets the floor rather than the stale answer; a different row font is a
+    gets its own smaller font, not the stale answer; a different row font is a
     different picture surface; and the per-window table stays bounded. Painting
     an entity is also NOT spawning one: `_paint_glyph` hands all three a
     `heading`, which is why `Powerup`/`FuelPod` take an optional one (radians,
@@ -347,14 +352,20 @@ number, read `constants/`, never `docs/`.
     roll; omitted heading still rolls, as every spawner has always done).
 17. **The Game Over block is measured before it is drawn** (issue #9). The run
     report is eleven lines tall at the largest, and the window may legally be
-    resized to 400x300 - a screen the HUD can hide from but Game Over cannot.
+    resized down to `MIN_WINDOW_WIDTH`/`MIN_WINDOW_HEIGHT` - a screen the HUD
+    can hide from but Game Over cannot. At that minimum the report still fits
+    at its preferred size, so the shrink is insurance (a ninth stat line, or a
+    floor that moves again) rather than the everyday path, and a test that
+    wants a squeezed window asks for one explicitly (`SQUEEZED_WINDOW`) instead
+    of pretending the clamp allows it.
     So the stat lines shrink from `GAME_OVER_STAT_FONT_SIZE` toward
     `GAME_OVER_STAT_MIN_FONT_SIZE` until `GameOverState._block_fits` says yes,
     and they measure with `font_manager.line_height`/`block_height` - the
     drawer's OWN row metric - rather than a local copy that could disagree
     (same reasoning as `hud.hud_panel_height`). Only the report shrinks: the
     heading and the hints keep their sizes. `test_game_over.py` pins the fit at
-    `MIN_WINDOW_WIDTH`/`MIN_WINDOW_HEIGHT`, the never-below-the-floor rule, the
+    `MIN_WINDOW_WIDTH`/`MIN_WINDOW_HEIGHT`, that the minimum leaves the stat
+    font at its preferred size, the never-below-the-floor rule, the
     which-lines-shrink rule, and that the measured height bounds what actually
     lands on the pixels. The stat CONTENT is pinned separately in
     `report_stat_lines` - labels, order, the shared `hud.format_game_time`

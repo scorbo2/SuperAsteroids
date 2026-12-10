@@ -260,7 +260,12 @@ class SuperAsteroidsApp:
         self._starfield_size = size
 
     def _clamp_window_size(self, size: tuple) -> None:
-        """Enforce the 400x300 minimum window size on resize requests.
+        """Reject a resize below MIN_WINDOW_WIDTH x MIN_WINDOW_HEIGHT.
+
+        Kept worded in terms of the constants rather than a pixel figure, so
+        moving the minimum stays a one-line change (docs/minimum_window_size.md
+        covers why it moved once already, and why the playfield rather than the
+        UI is what sets it).
 
         Implementation warning honored here (see SuperAsteroids2.md): for a
         VIDEORESIZE that stays at or above the minimum, pygame has ALREADY

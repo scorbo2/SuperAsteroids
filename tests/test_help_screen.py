@@ -10,11 +10,12 @@ weapon type that forgets its ``WEAPON_HELP_LINES`` row, or one that names its
 glyph "UFO", fails here rather than in a screenshot review.
 
 HOW THE BLOCK FITS is a layout question with the same hard constraint as
-Game Over: the window may legally be 400x300 and this screen cannot hide
-itself the way the HUD does. The tests ask the layout's own functions
-(``_block_for`` / ``_fits``) rather than counting pixels, and pin the floor -
-below it the block overflows by design, so "never smaller than the floor" is
-the assertion that keeps the surrender honest.
+Game Over: a legal window can be as small as MIN_WINDOW_WIDTH x
+MIN_WINDOW_HEIGHT, and this screen cannot hide itself the way the HUD does.
+The tests ask the layout's own functions (``_block_for`` / ``_fits``) rather
+than counting pixels, and pin the floor: below it the block overflows by
+design, so "never smaller than the floor" is the assertion that keeps the
+surrender honest.
 
 WHOSE PICTURE IT IS is the design decision worth defending: every row's art
 comes from the entity itself (``Powerup``, ``UFO``, ``FuelPod``), so this file
@@ -183,13 +184,22 @@ class TestBlockSizing:
 
     def test_the_whole_block_should_still_fit_the_smallest_legal_window(
             self, help_state):
-        # GIVEN a window at the 400x300 floor the resize handler enforces,
-        # THEN the block still fits, at the font floor - the screen has no
-        # "hide myself when small" option, so the shrinking has to reach the
-        # answer before it runs out of points:
+        # GIVEN a window at the minimum the resize handler enforces, THEN the
+        # block still fits - the screen has no "hide myself when small" option,
+        # so the shrinking has to reach the answer before it runs out of room:
         block = help_state._block_for(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
-        assert block.row_font_size == HELP_ROW_MIN_FONT_SIZE
         assert _fits(block, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
+
+    def test_the_smallest_window_should_not_need_the_font_floor(
+            self, help_state):
+        # GIVEN the minimum window, THEN the rows are still ABOVE their floor:
+        # the old 400x300 minimum sat 1 px above the block's floor measurement,
+        # so the tenth row had nowhere to go and the smallest legal window was
+        # also the smallest legible one (docs/minimum_window_size.md). The
+        # minimum has slack now, and this is the guard that says so:
+        assert help_state._block_for(
+            MIN_WINDOW_WIDTH,
+            MIN_WINDOW_HEIGHT).row_font_size > HELP_ROW_MIN_FONT_SIZE
 
     def test_a_tighter_window_should_never_gain_a_bigger_font(self,
                                                              help_state):
@@ -198,9 +208,12 @@ class TestBlockSizing:
         # steps DOWN, so a step the wrong way would mean a squeezed window
         # somehow winning the room race:
         sizes = [help_state._block_for(width, height).row_font_size
-                 for width, height in [(1920, 1080), (800, 600), (640, 480),
+                 for width, height in [(1920, 1080), (800, 600),
+                                       (MIN_WINDOW_WIDTH + 80,
+                                        MIN_WINDOW_HEIGHT + 60),
                                        (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)]]
         assert sizes == sorted(sizes, reverse=True)
+        assert len(set(sizes)) > 1        # and the ladder really does step
 
     def test_an_impossible_window_should_stop_at_the_floor_not_at_a_crash(
             self, help_state):
@@ -231,12 +244,12 @@ class TestCaches:
     def test_a_shrunken_window_should_not_keep_the_old_windows_block(
             self, help_state):
         # GIVEN the full window asked FIRST and the minimum window second,
-        # THEN the second answer is the floor font and fits its own window.
+        # THEN the second answer is the smaller font its own window needs.
         # The classic cache bug is a key that forgets an axis, and the full
         # window is asked first precisely so it would poison the answer:
         wide = help_state._block_for(*INITIAL_WINDOW_SIZE)
         narrow = help_state._block_for(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
-        assert narrow.row_font_size == HELP_ROW_MIN_FONT_SIZE
+        assert narrow.row_font_size < wide.row_font_size
         assert _fits(narrow, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
         # AND the first answer survives its neighbour untouched:
         assert help_state._block_for(*INITIAL_WINDOW_SIZE) is wide
