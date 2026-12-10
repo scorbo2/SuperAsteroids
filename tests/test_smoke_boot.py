@@ -69,6 +69,20 @@ class TestBoot:
         result = _run("--test", *flags)
         assert result.returncode == 0, result.stderr
 
+    @pytest.mark.parametrize("flags", [
+        ["--cheat"],
+        ["--no-fuel"],
+        ["--cheat", "--no-fuel", "--debug"],
+    ])
+    def test_the_issue_20_cheat_flags_should_boot_the_same_way(self, flags):
+        # GIVEN either or both of issue #20's cheat modes, THEN the whole
+        # package still boots cleanly. This is the only check that the flags
+        # survive the real argparse run - the in-process tests hand parse_args
+        # a list, and a hyphenated dest that main() misread would be an
+        # AttributeError at startup rather than a failed assert:
+        result = _run("--test", *flags)
+        assert result.returncode == 0, result.stderr
+
     def test_the_help_text_should_exit_zero(self):
         # GIVEN --help, THEN argparse prints usage and exits 0 (the shell's
         # convention for "I was asked for help, not for a game"):
@@ -76,6 +90,8 @@ class TestBoot:
         assert result.returncode == 0
         assert "usage:" in result.stdout.lower()
         assert "--test" in result.stdout
+        assert "--cheat" in result.stdout
+        assert "--no-fuel" in result.stdout
 
     def test_an_unknown_flag_should_exit_with_code_two(self):
         # GIVEN a flag the parser does not know, THEN the process fails with

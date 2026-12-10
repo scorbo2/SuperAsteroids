@@ -16,12 +16,16 @@ import pytest
 from superasteroids import app as app_module
 from superasteroids.app import SuperAsteroidsApp
 from superasteroids.constants import (
+    FUEL_CONSUMPTION_PER_FRAME,
+    FUEL_MAX,
     FPS,
     FRIENDLY_FIRE_MESSAGE,
     GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
+    MAX_WEAPON_POWER,
     MINE_FRIENDLY_FIRE_MESSAGE,
     MIN_WINDOW_HEIGHT,
     MIN_WINDOW_WIDTH,
+    UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
 )
 from superasteroids.sound import (
     SFX_SHIP_DESTROYED_ASTEROID,
@@ -35,6 +39,7 @@ from superasteroids.states import (
     PauseState,
     TitleScreenState,
 )
+from superasteroids.weapons import WEAPON_TYPES
 
 from fakes import FakeSound, FakeUfo
 
@@ -436,6 +441,101 @@ class TestGlobalHotkeysAndLoop:
         assert app.run() == 0
         assert app._running is False
         assert TEST_MODE_DURATION_SECONDS == 0.25
+
+
+class TestCheatModeFlags:
+    """Issue #20's ``--cheat`` / ``--no-fuel`` as the app shell carries them.
+
+    The shell is the only thing that sees the command line, and its contract is
+    to CARRY the two switches and hand them to every game it builds - which is
+    why the interesting assertion is about the WORLD a transition produces, not
+    about the attributes.
+    """
+
+    def _app_with(self, set_mode_calls, monkeypatch, **flags):
+        monkeypatch.setattr(app_module, "SoundManager",
+                            lambda sound_on=True: FakeSound())
+        return SuperAsteroidsApp(**flags)
+
+    def test_a_plain_boot_should_carry_no_cheats(self, set_mode_calls,
+                                                monkeypatch):
+        # GIVEN the shell built the way an ordinary run builds it, THEN both
+        # switches are off (the defaults are the honest game):
+        app = self._app_with(set_mode_calls, monkeypatch)
+        assert app.cheat_mode is False
+        assert app.unlimited_fuel is False
+
+    def test_the_cheat_flags_should_be_carried_by_the_shell(
+            self, set_mode_calls, monkeypatch):
+        # GIVEN both cheats on the command line, THEN the shell holds them:
+        app = self._app_with(set_mode_calls, monkeypatch, cheat_mode=True,
+                             unlimited_fuel=True)
+        assert app.cheat_mode is True
+        assert app.unlimited_fuel is True
+
+    def test_a_cheated_game_should_start_with_the_whole_rack(self, app):
+        # GIVEN --cheat, WHEN a game is started through the app, THEN its
+        # arsenal already holds every weapon type at the top power level.
+        # to_game() is the only door into a run, so a cheat that reached the
+        # shell but not the world would fail here rather than in the CLI:
+        app.cheat_mode = True
+        app.to_game()
+        arsenal = app.state._field.arsenal
+        assert [arsenal.slot(index).NAME
+                for index in range(arsenal.slot_count)] == list(WEAPON_TYPES)
+        assert [arsenal.slot(index).power()
+                for index in range(arsenal.slot_count)] == [
+                    MAX_WEAPON_POWER] * len(WEAPON_TYPES)
+
+    def test_a_cheated_game_should_still_have_an_ordinary_fuel_rate(self, app):
+        # GIVEN ONLY --cheat, THEN the tank is untouched: the two cheats are
+        # independent, and an arsenal this generous does not also get to
+        # decide that fuel does not apply:
+        app.cheat_mode = True
+        app.to_game()
+        assert (app.state._field.craft.fuel_consumption_per_frame
+                == FUEL_CONSUMPTION_PER_FRAME)
+
+    def test_an_unlimited_fuel_game_should_hand_the_craft_a_zero_rate(self,
+                                                                       app):
+        # GIVEN --no-fuel, THEN the game's craft burns nothing while the
+        # arsenal stays the spec's single cannon:
+        app.unlimited_fuel = True
+        app.to_game()
+        craft = app.state._field.craft
+        assert (craft.fuel_consumption_per_frame
+                == UNLIMITED_FUEL_CONSUMPTION_PER_FRAME)
+        assert craft.fuel == FUEL_MAX, "the tank still starts full"
+        arsenal = app.state._field.arsenal
+        assert [arsenal.slot(index) is not None
+                for index in range(arsenal.slot_count)] == (
+            [True] + [False] * (len(WEAPON_TYPES) - 1))
+
+    def test_a_restart_after_a_cheated_run_should_stay_cheated(self, app):
+        # GIVEN --cheat and a game over, WHEN the player restarts, THEN the new
+        # run is cheated too: the flag belongs to the INVOCATION, not to one
+        # run, and to_game() builds the world from scratch every time:
+        app.cheat_mode = True
+        app.to_game()
+        app.to_game_over(None)
+        app.to_game()
+        frozen_slot = app.state._field.arsenal.slot(
+            WEAPON_TYPES.index("Time freeze"))
+        assert frozen_slot is not None
+        assert frozen_slot.power() == MAX_WEAPON_POWER
+
+    def test_a_resumed_game_should_not_lose_its_cheated_arsenal(self, app):
+        # GIVEN a cheated run that was paused and resumed, THEN the SAME world
+        # comes back (spec: Pause freezes gameplay in place). The pause does not
+        # re-apply the cheat - it preserves the arsenal the cheat already built,
+        # which is the difference between a cheat and a bug:
+        app.cheat_mode = True
+        app.to_game()
+        arsenal = app.state._field.arsenal
+        app.to_pause()
+        app.resume()
+        assert app.state._field.arsenal is arsenal
+        assert arsenal.slot(WEAPON_TYPES.index("Gravity wells")) is not None
 
 
 class TestModeHotkeys:

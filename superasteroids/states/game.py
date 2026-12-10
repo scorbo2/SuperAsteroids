@@ -109,6 +109,7 @@ from superasteroids.effects.particles import spawn_thruster_puffs
 from superasteroids.font_manager import render_text
 from superasteroids.constants import (
     BLACK,
+    FUEL_CONSUMPTION_PER_FRAME,
     FUEL_LEVEL_END_BONUS,
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_MAX_POWER_REGEN_POWER,
@@ -117,8 +118,10 @@ from superasteroids.constants import (
     LEVEL_ASTEROID_COUNT_INCREMENT,
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
+    MAX_WEAPON_POWER,
     POWERUP_INTERVAL,
     TIME_FREEZE_LABEL_COLOR,
+    UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
     UFO_MAX_ACTIVE,
     UFO_MIN_INTERVAL,
     UFO_MAX_INTERVAL,
@@ -208,16 +211,36 @@ class GameState(GameModeState):
         # the only arsenal a fresh game builds.
         width, height = app.screen.get_size()
         arsenal = WeaponArsenal(WEAPON_TYPES, DEFAULT_WEAPON_NAME)
+        # Issue #20's --cheat: the whole rack at the top power level, before
+        # the first frame. It is configured on the arsenal this state then
+        # plays with - rather than handed out by a debug key - because that is
+        # what keeps a cheat out of the RULES: the slot hotkeys, the TAB ring,
+        # the charge meters, the HUD's icon row and every power-5 perk read an
+        # arsenal they already understand. Nothing else in the game ever reads
+        # the flag, so a cheated run cannot leak one into an honest run (and
+        # ``to_game()`` builds a new state per run, which is the only way the
+        # cheat ever reaches a game).
+        if app.cheat_mode:
+            arsenal.grant_all(MAX_WEAPON_POWER)
+        # Issue #20's --no-fuel: the craft is handed a RATE rather than a flag,
+        # because the tank's own rules (issue #8's warning bands, the thrusting
+        # report that gates the exhaust and the thruster loop) all read one
+        # number and none of them should have to know a command line exists.
+        fuel_consumption = (UNLIMITED_FUEL_CONSUMPTION_PER_FRAME
+                            if app.unlimited_fuel
+                            else FUEL_CONSUMPTION_PER_FRAME)
         # Everything the simulation moves, draws and destroys - the object
         # lists, the craft, its arsenal, its score and the level - lives in
         # ONE world object (``states/field.py``) instead of in fourteen
         # attributes on this class. Built before anything below: the level
         # field spawns into it, and the spawn-safe-distance rule reads the
         # craft out of it.
-        self._field = GameField(app=app,
-                                craft=PlayerCraft(width // 2, height // 2),
-                                arsenal=arsenal,
-                                level=self.LEVEL_1)
+        self._field = GameField(
+            app=app,
+            craft=PlayerCraft(width // 2, height // 2,
+                              fuel_consumption_per_frame=fuel_consumption),
+            arsenal=arsenal,
+            level=self.LEVEL_1)
         # The 30-second powerup counter runs ONLY in the playing phase and
         # deliberately survives level advances; a fresh game starts it at
         # full value (spec: Timers / Powerups). The 3-minute UFO counter

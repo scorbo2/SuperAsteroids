@@ -409,6 +409,16 @@ pass without an edit.
   (`state._asteroids = list(both)`) or read the state's list afterwards.
 * An empty `_asteroids` at the end of a frame **advances the level** and refills
   the field. Use `keep_level_alive`.
+* A cheat flag has to be on `fake_app` **before** `game_state_factory()` is
+  called: `--cheat` and `--no-fuel` are read once, by `GameState.__init__`, and
+  `FakeApp`'s copies of them default to `False` (unlike `debug_mode`, which is
+  `True` because most hotkey tests want the gate open). A state built first and
+  flagged second is an ordinary run wearing a cheat's name.
+* A craft's fuel rate is its **own attribute**
+  (`craft.fuel_consumption_per_frame`, issue #20), so patching
+  `player_module.FUEL_CONSUMPTION_PER_FRAME` no longer makes an existing craft
+  thirstier - it only ever reaches crafts constructed after the patch. Assign the
+  attribute on the instance instead.
 * At power 3+, the laser, shield and mine passes **destroy rocks outright**
   (`split_calls == 0`) instead of splitting them.
 * Killing a saucer **spawns drops and one spawn cue each**

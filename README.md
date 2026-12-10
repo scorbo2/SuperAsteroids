@@ -23,7 +23,8 @@ python -m superasteroids
 ```
 
 Flags: `--test` (boot the title screen, exit after 250 ms with code 0), `--debug`
-(cheat hotkeys), `--nosound` (start muted; `F2` toggles sound - including the
+(cheat hotkeys), `--cheat` (start with every weapon at power 5), `--no-fuel`
+(unlimited fuel), `--nosound` (start muted; `F2` toggles sound - including the
 weapons' spoken names - at any time).
 
 ## Tests
@@ -273,3 +274,44 @@ saucers).
 `Z` rather than `F` for the Time freeze: the weapon's icon badge is `F`, but `F`
 is the fuel pod's cheat key from the original spec's debug option, and the two
 would fight over one key.
+
+## Bigger cheats: `--cheat` and `--no-fuel`
+
+`--debug` hands you a powerup icon and hopes you catch it. Two more flags skip
+that part entirely (issue #20):
+
+```
+python -m superasteroids --cheat                # all eight weapons, power 5
+python -m superasteroids --no-fuel              # the tank never goes down
+python -m superasteroids --cheat --no-fuel --debug   # the full arsenal, and
+                                                    # the spawn hotkeys too
+```
+
+`--cheat` starts the run with every weapon type equipped at power level 5. All
+eight slots are live from the first frame, so `1`-`8` draw any of them, `TAB`
+cycles the whole rack, and every power-5 perk (fuel regen, immunity to your own
+mines/wells/missiles, unlimited mines and wells) is already in effect - keyed, as
+always, on the weapon you are actually holding.
+
+`--no-fuel` sets the craft's fuel consumption to zero. Thrust, exhaust puffs and
+the thruster loop all behave exactly as they do now; fuel simply never leaves the
+tank, so the fuel bar stays full and the spoken fuel warnings never fire.
+
+Three things these cheats deliberately do NOT do:
+
+* they do not make you invincible. Rocks, saucers and your own shrapnel all
+  still kill you, and a Game Over still shows your real hit rate.
+* they do not refill anything you have already spent. A level advance still
+  hands out its usual fuel bonus (onto a tank that cannot go down), and
+  homing missiles still burn their own independent fuel - `--no-fuel` is about
+  the *craft's* tank, which is the only one the fuel HUD shows.
+* they do not change what you score or how a run is reported. The Game Over
+  screen counts the shots you actually fired.
+
+Both flags apply when a run is *built*, so they reach every game started by that
+invocation - including a restart after Game Over - and a run started without them
+is unaffected. Pause and resume change nothing: a paused cheat comes back the same
+cheated world it was.
+
+See [docs/cheat_modes.md](docs/cheat_modes.md) for where each flag is read and
+why neither one needed a new rule.
