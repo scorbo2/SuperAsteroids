@@ -31,6 +31,31 @@ UFO_LIGHT_DEAD_COLOR = (60, 60, 70)    # a burned-out rim light (armor gone)
 # together with the disc-and-dome redesign: how scary a saucer is, is a
 # difficulty knob, and this is the one that got turned.
 UFO_RADIUS = 60
+# The saucer's PAINT reach on each axis: how far the drawn disc and dome
+# extend from the centre, and therefore the margin the screen wrap uses. Kept
+# deliberately apart from UFO_RADIUS above - that circle says how far the
+# DANGER reaches, these say how far the PICTURE reaches. Conflating the two let
+# a saucer drift 30 px (horizontally) to 51 px (vertically) with nothing
+# rendered at all while its hum loop kept playing, which is not a difficulty
+# knob but a rendering hole with a hitbox attached to it. Wrapping by the paint
+# reach means the saucer hangs off the seam, clipped, and is never fully
+# invisible - which is how a wrap is supposed to LOOK.
+#
+# The vertical margin is the counter-intuitive one. From the centre the shape
+# reaches 16 px UP (the dome) but only 9 px DOWN (the disc's bottom edge), and
+# it is the SMALLER reach that must gate the wrap: give the centre 16 px past
+# the top edge and the disc re-enters with all of its paint still off-screen.
+# The disc is symmetric horizontally, so half its width is the reach there.
+#
+# Both values then drop ONE more pixel, and that is not fudge: a pygame Rect of
+# width W centred at x occupies columns x-W/2 .. x+W/2-1, so a 60 px disc
+# centred at -30 covers -60..-1 - nothing on screen - and only at -29 does its
+# first column appear. Half the extent is the reach of the geometry, one less
+# is the reach of the PIXELS, and the wrap has to follow the pixels.
+# tests/test_ufo.py::TestWrapVisibility renders every position the band allows
+# and reads the result back, which is what found this.
+UFO_WRAP_MARGIN_X = UFO_OVAL_WIDTH // 2 - 1   # 29 px
+UFO_WRAP_MARGIN_Y = UFO_OVAL_HEIGHT // 2 - 1  # 8 px, the disc's DOWNWARD reach
 # A saucer's OWN drift speed. Level 1 keeps the spec's 2 px/frame; the
 # increment below is what makes a level-6 saucer a different proposition than
 # a level-1 one (issue #3), and the ceiling is what keeps one readable: a

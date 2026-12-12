@@ -1,7 +1,9 @@
 """Position helpers shared by every wrapping entity.
 
 Asteroids, the player craft, cannon projectiles, powerups, and UFOs all
-wrap the screen; the modulo math lives in exactly one place. (Cosmetic
+wrap the screen; the modulo math lives in exactly one place, and the two
+entry points below are one rule - "re-enter once nothing is left on screen"
+- read two ways: a single radius, or a per-axis paint reach. (Cosmetic
 particles deliberately do NOT wrap - they die within seconds of the event
 that spawns them, so wrap support would be spend without benefit.)
 """
@@ -23,6 +25,28 @@ def wrap_around(x: float, y: float, radius: float,
     return (
         (x + radius) % (width + 2 * radius) - radius,
         (y + radius) % (height + 2 * radius) - radius,
+    )
+
+
+def wrap_around_box(x: float, y: float, margin_x: float, margin_y: float,
+                    width: int, height: int) -> tuple:
+    """Per-axis variant of ``wrap_around`` for entities that are not circles.
+
+    Same rule as ``wrap_around`` - re-enter on the far side only once the
+    entity has nothing left on screen - but the two axes get their own margin,
+    because a drawn sprite is rarely round. A saucer is a 60x18 disc with a
+    dome, so one margin cannot describe both of its axes.
+
+    The margins here are the entity's PAINT reach, which is a different number
+    from its collision radius, and keeping them apart is the entire point of
+    this function: wrapping a saucer by its 60 px hitbox leaves a 30 px band
+    where it is fully rendered as nothing. Collisions stay circle-based (see
+    ``wrapped_circle_hits_box``); only the re-entry point moves closer to the
+    edge.
+    """
+    return (
+        (x + margin_x) % (width + 2 * margin_x) - margin_x,
+        (y + margin_y) % (height + 2 * margin_y) - margin_y,
     )
 
 

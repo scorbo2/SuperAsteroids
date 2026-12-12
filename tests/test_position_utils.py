@@ -1,7 +1,7 @@
 """``superasteroids.position_utils`` - the one place the wrap math lives.
 
 Every entity's "does it wrap, does it hit across the seam" behaviour is a
-consequence of these four functions, so a wrong sign here would show up as
+consequence of these five functions, so a wrong sign here would show up as
 half the suite going red at once. Pinned directly, with plain literals rather
 than the game constants, so a reader can check the arithmetic by eye.
 """
@@ -14,6 +14,7 @@ from superasteroids.position_utils import (
     shortest_delta,
     torus_distance,
     wrap_around,
+    wrap_around_box,
     wrapped_circle_hits_box,
 )
 
@@ -70,6 +71,73 @@ class TestWrapAround:
             x, y = wrap_around(x, y, 5.0, WIDTH, HEIGHT)
             assert -5.0 <= x < WIDTH + 5.0
             assert -5.0 <= y < HEIGHT + 5.0
+
+
+# ------------------------------------------------------------ wrap_around_box
+
+
+class TestWrapAroundBox:
+    """The per-axis variant: the same rule, a different margin per axis.
+
+    This exists because a saucer is a 60x18 disc, which no single margin
+    describes. Pinned here (rather than only through the UFO) is the ARITHMETIC
+    - the axes staying independent - because that property is easy to collapse
+    back into one number by an edit that looks harmless.
+    """
+
+    def test_with_point_inside_both_bands_should_be_unchanged(self):
+        # GIVEN a point inside the padded band on both axes, THEN it has not
+        # moved an inch:
+        assert wrap_around_box(40.0, 25.0, 10.0, 4.0, WIDTH, HEIGHT) == (
+            40.0, 25.0)
+
+    @pytest.mark.parametrize("y, expected", [
+        # A margin-4 object on a 50 tall field lives in [-4, 54): it may hang
+        # off an edge, and only the step out of the band re-enters at the far
+        # margin (the same half-open band wrap_around leaves):
+        (53.9, 53.9),
+        (54.0, -4.0),
+        (-4.0, -4.0),
+        (-4.1, 53.9),
+    ])
+    def test_with_a_step_past_the_band_should_re_enter_at_the_far_margin(
+            self, y, expected):
+        # WHEN a point steps out of the padded band, THEN it re-enters at the
+        # far margin rather than at the raw edge:
+        _x, wrapped_y = wrap_around_box(40.0, y, 10.0, 4.0, WIDTH, HEIGHT)
+        assert wrapped_y == pytest.approx(expected)
+
+    def test_with_margins_of_their_own_should_move_each_axis_independently(
+            self):
+        # GIVEN one point that is comfortably inside a 20 px X band but well
+        # outside a 5 px Y band, THEN only the axis whose margin ran out
+        # re-enters. This independence is the whole reason the variant exists:
+        # the saucer wraps at 29 px horizontally and 8 px vertically:
+        wrapped_x, wrapped_y = wrap_around_box(
+            112.0, 57.0, 20.0, 5.0, WIDTH, HEIGHT)
+        assert wrapped_x == pytest.approx(112.0)
+        assert wrapped_y == pytest.approx(-3.0)
+
+    @pytest.mark.parametrize("x, y", [
+        (112.0, -7.0),
+        (-25.0, 61.0),
+        (40.0, 25.0),
+        (600.0, -300.0),
+    ])
+    def test_with_equal_margins_should_agree_with_wrap_around(self, x, y):
+        # GIVEN the same margin handed to both variants, THEN they answer
+        # identically - one rule spelled two ways, so the per-axis variant
+        # cannot quietly grow its own wrapping semantics:
+        assert (wrap_around_box(x, y, 10.0, 10.0, WIDTH, HEIGHT)
+                == wrap_around(x, y, 10.0, WIDTH, HEIGHT))
+
+    def test_with_a_screenful_of_overshoot_should_fold_in_one_call(self):
+        # GIVEN a point a screen and a half outside the field (a resize, a
+        # teleport), THEN modulo brings it back inside its padded band in a
+        # single call, exactly as the single-radius variant does:
+        x, y = wrap_around_box(-400.0, 400.0, 10.0, 5.0, WIDTH, HEIGHT)
+        assert -10.0 <= x < WIDTH + 10.0
+        assert -5.0 <= y < HEIGHT + 5.0
 
 
 # -------------------------------------------------------------- torus rules

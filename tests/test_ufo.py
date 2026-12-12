@@ -19,10 +19,12 @@ scaling math and the saucer's own answer to being shot at.
 
 import math
 
+import pygame
 import pytest
 
 import superasteroids.entities.ufo as ufo_module
 from superasteroids.constants import (
+    BLACK,
     CANNON_PROJECTILE_DISTANCE,
     CANNON_PROJECTILE_SIZE,
     CANNON_PROJECTILE_SPEED,
@@ -51,6 +53,8 @@ from superasteroids.constants import (
     UFO_SPEED,
     UFO_SPEED_INCREMENT_PER_LEVEL,
     UFO_TURN_MAX_DEGREES,
+    UFO_WRAP_MARGIN_X,
+    UFO_WRAP_MARGIN_Y,
     YELLOW,
 )
 from superasteroids.entities.projectile import CannonProjectile
@@ -64,7 +68,7 @@ from superasteroids.entities.ufo import (
     ufo_projectile_speed_for_level,
     ufo_speed_for_level,
 )
-from superasteroids.position_utils import torus_distance
+from superasteroids.position_utils import torus_distance, wrap_around_box
 
 SCREEN = (800, 600)
 
@@ -91,15 +95,16 @@ class TestUfoDrift:
         assert (ufo.x, ufo.y) == pytest.approx((400.0, 302.0))
 
     def test_update_should_wrap_the_saucer(self):
-        # GIVEN a saucer fully off the right edge by one pixel past its
-        # bounding radius, THEN it re-enters from the left (the spec: screen
-        # wrap on all edges):
+        # GIVEN a saucer one pixel past the point where its PAINT has left the
+        # right edge (its wrap margin, NOT its 60 px hitbox), THEN it re-enters
+        # from the left (the spec: screen wrap on all edges). Wrapping by the
+        # hitbox instead would park the saucer in a band where nothing renders:
         # Heading straight down so the saucer's own 2 px/frame drift cannot
         # move it along the axis being wrapped (update() moves first, wraps
         # second - the same order every entity uses):
-        ufo = make_ufo(x=SCREEN[0] + UFO_RADIUS, heading=90.0)
+        ufo = make_ufo(x=SCREEN[0] + UFO_WRAP_MARGIN_X, heading=90.0)
         ufo.update(*SCREEN)
-        assert ufo.x == pytest.approx(-UFO_RADIUS)
+        assert ufo.x == pytest.approx(-UFO_WRAP_MARGIN_X)
 
     def test_should_expose_velocity_as_plain_vx_vy_for_targeting(self):
         # GIVEN the missile's lead targeting reads ``obj.vx`` / ``obj.vy`` off
@@ -109,6 +114,73 @@ class TestUfoDrift:
         ufo = make_ufo(heading=0.0)
         assert ufo.vx == pytest.approx(UFO_SPEED)
         assert ufo.vy == pytest.approx(0.0)
+
+
+# ---------------------------------------------------------- wrap visibility
+
+
+class TestWrapVisibility:
+    """A saucer must never be entirely unrenderable.
+
+    The bug this pins: the saucer used to wrap by its 60 px COLLISION circle,
+    so it could drift up to 30 px (horizontally) or 51 px (vertically) past an
+    edge with nothing drawn at all - audible, because the hum loop keys on the
+    saucer's EXISTENCE (which is correct), and lethal, because
+    ``player_hits_ufo`` is wrap-aware. Invisible AND able to kill you is not a
+    difficulty knob.
+
+    Rendering the saucer at every position its own wrap band leaves reachable
+    and reading the pixels back is the only check that cannot be satisfied by a
+    number that merely looks like the sprite's size. It is also the only check
+    that catches the off-by-one: a 60 px disc needs a 29 px margin, not 30,
+    because a pygame Rect of width 60 centred at x covers x-30..x+29, so at
+    x=-30 not one column of it is on screen.
+    """
+
+    FIELD = (140, 110)          # any small window; the band is relative to it
+
+    def _pixels_on_screen(self, saucer):
+        """Pixels this saucer's ``draw`` actually puts on a surface."""
+        surface = pygame.Surface(self.FIELD)
+        surface.fill(BLACK)
+        saucer.draw(surface)
+        black = pygame.mask.from_threshold(surface, BLACK, (8, 8, 8)).count()
+        return self.FIELD[0] * self.FIELD[1] - black
+
+    @staticmethod
+    def _wrap_leaves_it_alone(x, y, width, height):
+        """True iff the entity's own wrap would not move this position.
+
+        Asking ``wrap_around_box`` instead of restating its band, so this test
+        cannot quietly drift out of sync with the margins it is auditing.
+        """
+        wrapped_x, wrapped_y = wrap_around_box(
+            x, y, UFO_WRAP_MARGIN_X, UFO_WRAP_MARGIN_Y, width, height)
+        return (abs(wrapped_x - x) < 1e-9 and abs(wrapped_y - y) < 1e-9)
+
+    @pytest.mark.parametrize("axis", ["x", "y"])
+    def test_every_position_the_wrap_allows_should_show_paint(self, axis):
+        width, height = self.FIELD
+        extent, margin = ((width, UFO_WRAP_MARGIN_X) if axis == "x"
+                          else (height, UFO_WRAP_MARGIN_Y))
+        other = float(height // 2) if axis == "x" else float(width // 2)
+        checked = 0
+        # GIVEN every whole position in a range wider than the wrap band,
+        # WHEN only those the wrap itself is content to leave alone are kept,
+        # THEN each one renders at least one pixel of saucer:
+        for offset in range(-2 * margin, extent + 2 * margin + 1):
+            x, y = ((float(offset), other) if axis == "x"
+                    else (other, float(offset)))
+            if not self._wrap_leaves_it_alone(x, y, width, height):
+                continue           # the wrap moves it: not a resting place
+            checked += 1
+            assert self._pixels_on_screen(make_ufo(x=x, y=y)) > 0, (
+                f"a saucer centred at {axis}={offset} renders nothing: the "
+                f"wrap margin no longer matches the drawn sprite"
+            )
+        # AND the sweep really did walk the whole band, so the loop above was
+        # not vacuously satisfied by an empty set of positions:
+        assert checked == extent + 2 * margin
 
 
 # ---------------------------------------------------------------- deflection
@@ -287,10 +359,11 @@ class TestUfoPushes:
         # one frame, THEN it still re-enters from the other side (it does not
         # escape into the coordinates off-screen, where nothing could ever
         # reach it):
-        ufo = make_ufo(x=SCREEN[0] + UFO_RADIUS, y=300.0, heading=90.0)
+        ufo = make_ufo(x=SCREEN[0] + UFO_WRAP_MARGIN_X, y=300.0,
+                       heading=90.0)
         ufo.apply_push(20.0, 0.0)
         ufo.update(*SCREEN)
-        assert -UFO_RADIUS <= ufo.x < 0.0
+        assert -UFO_WRAP_MARGIN_X <= ufo.x < 0.0
 
 
 # -------------------------------------------------------------- collision

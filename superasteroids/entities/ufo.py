@@ -11,6 +11,9 @@ Look:
     static rather than animated);
   - the COLLISION shape is a single circle of UFO_RADIUS (60 px), deliberately
     larger than the painted disc - see constants/ufo.py;
+  - the screen wrap margin is NOT that circle: it is the saucer's paint reach
+    (UFO_WRAP_MARGIN_X/Y, 29 px and 8 px), so the disc hangs off a seam
+    clipped rather than drifting unrendered - see constants/ufo.py;
   - a saucer's armor is readable with no HUD widget: rim lights burn off as
     armor points are lost (all UFO_LIGHT_COUNT when pristine, never fewer than
     one while it still flies), and a hit that failed to kill it flashes the
@@ -88,9 +91,15 @@ from superasteroids.constants import (
     UFO_SPEED,
     UFO_SPEED_INCREMENT_PER_LEVEL,
     UFO_TURN_MAX_DEGREES,
+    UFO_WRAP_MARGIN_X,
+    UFO_WRAP_MARGIN_Y,
     WHITE,
 )
-from superasteroids.position_utils import shortest_delta, torus_distance, wrap_around
+from superasteroids.position_utils import (
+    shortest_delta,
+    torus_distance,
+    wrap_around_box,
+)
 
 
 def _normalize_level(level: int) -> int:
@@ -186,9 +195,12 @@ class UFO:
         self.armor = ufo_armor_for_level(self.level)
         # Frames left of "you hit me, and it did not kill me" feedback.
         self.hit_flash_frames = 0
-        # Collision is a single circle of UFO_RADIUS for EVERY check; the
-        # dome, disc and lights are decoration. The circle is bigger than the
-        # disc's half-height on purpose (see constants/ufo.py).
+        # Collision is a single circle of UFO_RADIUS for EVERY collision
+        # check; the dome, disc and lights are decoration. The circle is bigger
+        # than the disc's half-height on purpose (see constants/ufo.py).
+        # Unlike every other wrapping entity, this saucer does NOT also wrap by
+        # this radius - the wrap follows the paint instead, so that a generous
+        # hitbox does not quietly buy a band of invisibility.
         self.radius = UFO_RADIUS
         # First deflection and first shot on a full interval after spawn.
         self._turn_timer = UFO_DIRECTION_CHANGE_INTERVAL
@@ -287,8 +299,14 @@ class UFO:
         vx, vy = self.velocity()
         self.x += vx
         self.y += vy
-        self.x, self.y = wrap_around(self.x, self.y, self.radius,
-                                     width, height)
+        # Wrapped by its PAINT reach, not by self.radius. The collision circle
+        # is 60 px on a 60x18 disc, so wrapping by it let the saucer sit fully
+        # off the picture for up to 51 px of drift - unseeable, still shooting,
+        # still lethal, and still humming (the loop keys on the saucer's
+        # EXISTENCE, which is correct: the sound means "a saucer is in play",
+        # not "a saucer is on screen"). See constants/ufo.py.
+        self.x, self.y = wrap_around_box(self.x, self.y, UFO_WRAP_MARGIN_X,
+                                         UFO_WRAP_MARGIN_Y, width, height)
         self._turn_timer -= 1
         if self._turn_timer <= 0:
             self._turn_timer = UFO_DIRECTION_CHANGE_INTERVAL

@@ -320,6 +320,8 @@ from superasteroids.constants.ufo import (
     UFO_SPEED,
     UFO_SPEED_INCREMENT_PER_LEVEL,
     UFO_TURN_MAX_DEGREES,
+    UFO_WRAP_MARGIN_X,
+    UFO_WRAP_MARGIN_Y,
 )
 from superasteroids.constants.fx import (
     PARTICLE_ALPHA_DECAY_RANGE,
@@ -611,6 +613,8 @@ __all__ = [
     "UFO_SPEED",
     "UFO_SPEED_INCREMENT_PER_LEVEL",
     "UFO_TURN_MAX_DEGREES",
+    "UFO_WRAP_MARGIN_X",
+    "UFO_WRAP_MARGIN_Y",
     "UNLIMITED_FUEL_CONSUMPTION_PER_FRAME",
     "WEAPON_CHARGE_MAX",
     "WEAPON_HELP_LINES",
