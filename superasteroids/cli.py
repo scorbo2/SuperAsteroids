@@ -3,7 +3,7 @@
 Run the game from the project root with:
 
     python -m superasteroids [--test] [--debug] [--cheat] [--no-fuel]
-                             [--nosound]
+                             [--newtonian] [--nosound]
 
 ``main`` takes ``argv`` so the argument contract stays testable; ``__main__``
 is the only thing that turns its return code into a process exit.
@@ -12,7 +12,9 @@ This module is also where a flag STOPS being a flag: ``--nosound`` arrives at
 the app as ``sound_on=True/False`` and ``--no-fuel`` as the app's unlimited-fuel
 switch, so nothing deeper in the game has to read a command line. The cheats
 (issue #20) stay plain booleans for the same reason ``--debug`` already does -
-they configure a world, and only ``states/game.py`` builds one.
+they configure a world, and only ``states/game.py`` builds one. Issue #22's
+``--newtonian`` rides the same contract: a plain boolean the shell carries and
+``GameState.__init__`` turns into the craft's friction rate.
 """
 
 import argparse
@@ -50,6 +52,13 @@ def parse_args(argv=None) -> argparse.Namespace:
         help="unlimited fuel: the craft's tank stops going down (issue #20)",
     )
     parser.add_argument(
+        "--newtonian",
+        action="store_true",
+        help="Newtonian flight (issue #22): the craft keeps its momentum when "
+             "you release thrust - no friction, no automatic stop - while the "
+             "maximum speed still applies",
+    )
+    parser.add_argument(
         "--nosound",
         action="store_true",
         help="start with sound off; F2 still toggles sound on/off at any time",
@@ -67,6 +76,10 @@ def main(argv=None) -> int:
         # place that turns them into an arsenal and a fuel rate.
         cheat_mode=args.cheat,
         unlimited_fuel=args.no_fuel,
+        # Issue #22's flight-model option. A boolean here and configuration
+        # from here on, exactly like the two cheats: the app carries it, and
+        # the game state turns it into the craft's friction rate.
+        newtonian=args.newtonian,
         # Spec (Sound): sound defaults ON; --nosound starts it off.
         sound_on=not args.nosound,
     )

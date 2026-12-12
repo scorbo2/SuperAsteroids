@@ -94,7 +94,7 @@ class FakeApp:
     """
 
     def __init__(self, width=800, height=600, debug_mode=True,
-                 cheat_mode=False, unlimited_fuel=False):
+                 cheat_mode=False, unlimited_fuel=False, newtonian=False):
         self.screen = FakeScreen(width, height)
         self.sound = FakeSound()
         self.starfield = FakeStarfield()
@@ -105,6 +105,11 @@ class FakeApp:
         # does (one of those is "the cannon is the only weapon in it").
         self.cheat_mode = cheat_mode
         self.unlimited_fuel = unlimited_fuel
+        # Issue #22's flight-model switch, same carry contract as the two
+        # cheats above and OFF for the same reason: a test that wants the
+        # frictionless sky asks for it, and every other test keeps asserting
+        # what an honest coasting run does.
+        self.newtonian = newtonian
         self.sound_on = True
         # ``("to_game_over", FRIENDLY_FIRE_MESSAGE)``, ``("to_pause", None)``...
         self.transitions: list = []

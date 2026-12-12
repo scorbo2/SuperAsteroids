@@ -17,6 +17,7 @@ from superasteroids.constants import (
     FUEL_MAX_POWER_REGEN_PER_FRAME,
     FUEL_POD_PICKUP,
     FUEL_WARNING_REARM_FRACTION,
+    NEWTONIAN_FRICTION,
     PLAYER_ACCELERATION,
     PLAYER_FRICTION,
     PLAYER_MAX_SPEED,
@@ -317,6 +318,75 @@ class TestUnlimitedFuel:
             warnings.extend(craft.fuel_warnings)
 
         assert warnings == []
+
+
+class TestNewtonianFlight:
+    """Issue #22's ``--newtonian``: a craft built at ``NEWTONIAN_FRICTION``.
+
+    Like the fuel cheat, the mode is a RATE and not a branch: the craft keeps
+    reading one friction number per coasting frame, and what these pin is that
+    at 1.0 every dissipative rule - the decay AND the stall snap - stands
+    down, while everything the mode must NOT touch (the max-speed cap, the
+    thrust report, the tank) keeps holding."""
+
+    def test_a_default_craft_should_carry_the_specs_friction(self):
+        # GIVEN a craft built with no argument, THEN it coasts under the
+        # spec's 0.98: the mode is opt-in, and this is the wiring the game
+        # state depends on when it hands over the other constant:
+        assert PlayerCraft(400.0, 300.0).friction == PLAYER_FRICTION
+
+    def test_a_newtonian_craft_should_keep_its_velocity_when_coasting(self):
+        # GIVEN a frictionless craft under way, WHEN it coasts for a dozen
+        # frames, THEN the velocity is EXACTLY what it was - no decay, and
+        # the position integrates the unchanged velocity every frame:
+        craft = PlayerCraft(400.0, 300.0, friction=NEWTONIAN_FRICTION)
+        craft.vx, craft.vy = 4.0, -2.0
+
+        for _ in range(12):
+            craft.update(thrusting=False, turning=0, width=WIDTH,
+                         height=HEIGHT)
+
+        assert (craft.vx, craft.vy) == pytest.approx((4.0, -2.0))
+
+    def test_a_newtonian_craft_should_not_snap_below_the_stall_speed(self):
+        # GIVEN a frictionless craft creeping under the stall threshold,
+        # WHEN it coasts, THEN it keeps creeping: the snap-to-zero is half
+        # of "coast to a stop", and a frictionless sky that still parked
+        # slow drifts would be the one dissipative rule left in the world:
+        craft = PlayerCraft(400.0, 300.0, friction=NEWTONIAN_FRICTION)
+        craft.vx = PLAYER_STALL_SPEED / 2
+        craft.vy = PLAYER_STALL_SPEED / 2
+
+        craft.update(thrusting=False, turning=0, width=WIDTH, height=HEIGHT)
+
+        assert (craft.vx, craft.vy) == pytest.approx(
+            (PLAYER_STALL_SPEED / 2, PLAYER_STALL_SPEED / 2))
+
+    def test_a_newtonian_craft_should_still_obey_the_max_speed_cap(self):
+        # GIVEN a frictionless craft with the throttle held for 500 frames -
+        # hundreds of them past the cap - THEN the speed still never rises
+        # above the spec's 8 px/frame: the cap lives in _thrust, not in the
+        # friction rule this mode stands down:
+        craft = PlayerCraft(400.0, 300.0, friction=NEWTONIAN_FRICTION)
+        craft.angle = 0.0
+
+        for _ in range(500):
+            craft.update(thrusting=True, turning=0, width=WIDTH,
+                         height=HEIGHT)
+            assert craft.speed <= PLAYER_MAX_SPEED + 1e-9
+        assert craft.speed == pytest.approx(PLAYER_MAX_SPEED)
+
+    def test_a_newtonian_craft_with_an_empty_tank_should_still_coast(self):
+        # GIVEN a dry frictionless craft, WHEN a frame runs, THEN the dry
+        # tank branch (which is also where friction applies) decays nothing:
+        # the ship coasts on momentum alone, as an empty tank always has:
+        craft = PlayerCraft(400.0, 300.0, friction=NEWTONIAN_FRICTION)
+        craft.fuel = 0
+        craft.vx = 3.0
+
+        craft.update(thrusting=True, turning=0, width=WIDTH, height=HEIGHT)
+
+        assert craft.vx == pytest.approx(3.0)
 
 
 # ---------------------------------------------------------------- warnings

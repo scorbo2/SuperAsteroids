@@ -30,6 +30,8 @@ from superasteroids.constants import (
     LEVEL_INTRO_HOLD,
     MAX_WEAPON_POWER,
     MISSILE_FUEL_MAX,
+    NEWTONIAN_FRICTION,
+    PLAYER_FRICTION,
     POWERUP_INTERVAL,
     UFO_MAX_ACTIVE,
 )
@@ -653,6 +655,35 @@ class TestCheatModes:
         assert state._missiles, "the press should have launched a rocket"
         assert [missile.fuel for missile in state._missiles] == [
             MISSILE_FUEL_MAX] * len(state._missiles)
+
+
+# ---------------------------------------------------------------- newtonian
+
+class TestNewtonianMode:
+    """Issue #22's ``--newtonian``, as the game state reads it.
+
+    Same single-reader contract as issue #20's cheats: the flag is consulted
+    only in ``GameState.__init__``, and only to hand the craft a friction
+    RATE. The physics itself is pinned in test_player_craft.py's
+    TestNewtonianFlight; what matters here is the wiring - and that an
+    ordinary world still coasts under the spec's friction."""
+
+    def test_an_ordinary_game_should_hand_the_craft_the_specs_friction(
+            self, game_state):
+        # GIVEN no flag (the default fixture), THEN the craft still carries
+        # the spec's 0.98 - the inert case, so a default that drifted cannot
+        # hand every player a frictionless sky unnoticed:
+        assert game_state._craft.friction == PLAYER_FRICTION
+
+    def test_a_newtonian_game_should_hand_the_craft_a_frictionless_rate(
+            self, fake_app, game_state_factory):
+        # GIVEN --newtonian, THEN the world's craft reads 1.0 as its friction
+        # and every rule downstream keeps reading that one number - the mode
+        # configures the ordinary rules instead of adding a branch to them:
+        fake_app.newtonian = True
+        state = game_state_factory()
+
+        assert state._craft.friction == NEWTONIAN_FRICTION
 
 
 # ------------------------------------------------------------------ intents

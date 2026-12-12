@@ -133,6 +133,7 @@ from superasteroids.constants.asteroids import (
     TITLE_ASTEROID_COUNT_RANGE,
 )
 from superasteroids.constants.player import (
+    NEWTONIAN_FRICTION,
     PLAYER_ACCELERATION,
     PLAYER_FRICTION,
     PLAYER_MAX_SPEED,
@@ -510,6 +511,7 @@ __all__ = [
     "MISSILE_SELF_GRACE",
     "MISSILE_SELF_IMMUNE_POWER",
     "MISSILE_WIDTH",
+    "NEWTONIAN_FRICTION",
     "ORANGE",
     "PARTICLE_ALPHA_DECAY_RANGE",
     "PARTICLE_COUNT_PER_RADIUS",

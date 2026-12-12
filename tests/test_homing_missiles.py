@@ -112,11 +112,13 @@ class FakeApp:
         self.sound = FakeSound()
         self.starfield = FakeStarfield()
         self.debug_mode = True
-        # Issue #20's cheat switches (see fakes.FakeApp): off here, because
-        # these tests are about missiles, not about the arsenal they were
-        # handed. GameState.__init__ reads both, so the double carries both.
+        # Issue #20's cheat switches and issue #22's flight-model switch (see
+        # fakes.FakeApp): off here, because these tests are about missiles,
+        # not about the arsenal or the sky they fly in. GameState.__init__
+        # reads all three, so the double carries all three.
         self.cheat_mode = False
         self.unlimited_fuel = False
+        self.newtonian = False
         self.sound_on = True
         self.game_over_message = "NOT CALLED"
 

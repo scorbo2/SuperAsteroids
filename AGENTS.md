@@ -31,7 +31,8 @@ bare top level:
 .
 ├── superasteroids/         # the one import root
 │   ├── __main__.py         # entry hook for `python -m superasteroids`
-│   ├── cli.py              # argument parsing (--test, --debug, --nosound)
+│   ├── cli.py              # argument parsing (--test, --debug, --cheat,
+│   │                       #   --no-fuel, --newtonian, --nosound)
 │   ├── app.py              # window, game loop, state transitions (to_game,
 │   │                       # to_pause, to_game_over), the sound switch
 │   ├── assets/sfx/         # bundled .wav files, addressed via resources.py
@@ -145,6 +146,7 @@ a helper there when a second guard would otherwise parse the same file.
 | change a tunable | `constants/<domain>.py`, never a literal in a pass |
 | add a cheat key | `states/debug.py` (+ its gate in `game.handle_events`) |
 | change what a cheat mode grants | `cli.py` (the flag), `app.py` (the switch it becomes), `states/game.py::__init__` (the only reader); the rules themselves live with `weapons/arsenal.py::grant_all` and `entities/player.py` - see `docs/cheat_modes.md` |
+| change what the flight-model option grants | `cli.py` (the flag), `app.py` (the switch it becomes), `states/game.py::__init__` (the only reader); the rate itself lives in `constants/player.py` and the craft reads it in `entities/player.py` - see `docs/newtonian_mode.md` |
 | add a sound | `sound.py` name table, `assets/sfx/`, then `field.play(...)` from the owner |
 | voice a weapon (or add one) | `assets/speech/`, its `SPEECH_*` names in `sound.py`, and the `WEAPON_VOICES` row in `weapons/catalogue.py` |
 | change what the Time freeze holds still | `states/game.py` step 1 (`_update_when_unfrozen`, `_update_saucers`); the countdown itself is `entities/time_freeze.py` |

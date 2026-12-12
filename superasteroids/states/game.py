@@ -119,6 +119,8 @@ from superasteroids.constants import (
     LEVEL_INTRO_FADE,
     LEVEL_INTRO_HOLD,
     MAX_WEAPON_POWER,
+    NEWTONIAN_FRICTION,
+    PLAYER_FRICTION,
     POWERUP_INTERVAL,
     TIME_FREEZE_LABEL_COLOR,
     UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
@@ -229,6 +231,12 @@ class GameState(GameModeState):
         fuel_consumption = (UNLIMITED_FUEL_CONSUMPTION_PER_FRAME
                             if app.unlimited_fuel
                             else FUEL_CONSUMPTION_PER_FRAME)
+        # Issue #22's --newtonian: the same rate-not-a-flag hand-off as the
+        # fuel one above. The craft's friction is a number it already reads on
+        # every coasting frame, and NEWTONIAN_FRICTION (1.0) means "nothing
+        # decays". Craft-only on purpose: mines and missiles keep their own
+        # tuned drag, so this configures the flight model, not the world.
+        friction = NEWTONIAN_FRICTION if app.newtonian else PLAYER_FRICTION
         # Everything the simulation moves, draws and destroys - the object
         # lists, the craft, its arsenal, its score and the level - lives in
         # ONE world object (``states/field.py``) instead of in fourteen
@@ -238,7 +246,8 @@ class GameState(GameModeState):
         self._field = GameField(
             app=app,
             craft=PlayerCraft(width // 2, height // 2,
-                              fuel_consumption_per_frame=fuel_consumption),
+                              fuel_consumption_per_frame=fuel_consumption,
+                              friction=friction),
             arsenal=arsenal,
             level=self.LEVEL_1)
         # The 30-second powerup counter runs ONLY in the playing phase and

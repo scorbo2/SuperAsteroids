@@ -25,6 +25,7 @@ from superasteroids.constants import (
     MINE_FRIENDLY_FIRE_MESSAGE,
     MIN_WINDOW_HEIGHT,
     MIN_WINDOW_WIDTH,
+    NEWTONIAN_FRICTION,
     UNLIMITED_FUEL_CONSUMPTION_PER_FRAME,
 )
 from superasteroids.sound import (
@@ -537,6 +538,42 @@ class TestCheatModeFlags:
         app.resume()
         assert app.state._field.arsenal is arsenal
         assert arsenal.slot(WEAPON_TYPES.index("Gravity wells")) is not None
+
+
+class TestNewtonianFlag:
+    """Issue #22's ``--newtonian`` as the app shell carries it.
+
+    Not a cheat - a flight-model option, not a shortcut - but it rides the
+    identical contract: the switch defaults OFF, ``to_game()`` is the only
+    door into a run, and the world the transition produces is where the flag
+    has to land (``GameState.__init__`` is its only reader)."""
+
+    def test_a_plain_boot_should_carry_the_switch_off(self, app):
+        # GIVEN the shell built the way an ordinary run builds it, THEN the
+        # switch is off - the honest sky is the default (the default RATE
+        # itself is pinned in test_player_craft.py):
+        assert app.newtonian is False
+
+    def test_a_newtonian_game_should_hand_the_craft_a_frictionless_rate(
+            self, app):
+        # GIVEN --newtonian, WHEN a game is started through the app, THEN its
+        # craft reads 1.0 as its friction. to_game() is the only door into a
+        # run, so a flag that reached the shell but not the world would fail
+        # here rather than in the CLI:
+        app.newtonian = True
+        app.to_game()
+        assert app.state._field.craft.friction == NEWTONIAN_FRICTION
+
+    def test_a_restart_after_a_newtonian_run_should_stay_newtonian(self, app):
+        # GIVEN --newtonian and a game over, WHEN the player restarts, THEN
+        # the new run is frictionless too: the switch belongs to the
+        # INVOCATION, not to one run, and to_game() rebuilds the world -
+        # reading the switch - from scratch every time:
+        app.newtonian = True
+        app.to_game()
+        app.to_game_over(None)
+        app.to_game()
+        assert app.state._field.craft.friction == NEWTONIAN_FRICTION
 
 
 class TestModeHotkeys:

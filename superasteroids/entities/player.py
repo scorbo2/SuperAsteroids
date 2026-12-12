@@ -21,6 +21,7 @@ from superasteroids.constants import (
     FUEL_MAX,
     FUEL_WARNING_REARM_FRACTION,
     LIGHT_GRAY,
+    NEWTONIAN_FRICTION,
     PLAYER_ACCELERATION,
     PLAYER_FRICTION,
     PLAYER_MAX_SPEED,
@@ -69,7 +70,8 @@ class PlayerCraft:
 
     def __init__(self, x: float, y: float,
                  fuel_consumption_per_frame: float =
-                 FUEL_CONSUMPTION_PER_FRAME):
+                 FUEL_CONSUMPTION_PER_FRAME,
+                 friction: float = PLAYER_FRICTION):
         # A freshly constructed craft (a brand-new game) arrives with a full
         # tank (spec: Game Over / restart - "fuel is restored to max").
         # Fuel intentionally lives OUTSIDE reset(): level starts must not
@@ -83,6 +85,13 @@ class PlayerCraft:
         # thrusting report, the missile tank's independence) keeps reading one
         # number instead of learning about a command line.
         self.fuel_consumption_per_frame = fuel_consumption_per_frame
+        # The coasting friction multiplier (issue #22), handed over as a RATE
+        # for exactly the same reason as the fuel rate above: _apply_friction
+        # reads one number every coasting frame, and nothing else needs to
+        # know where it came from. The default is the spec's 0.98; --newtonian
+        # hands over NEWTONIAN_FRICTION (1.0), which stands the decay AND the
+        # stall snap down - see _apply_friction.
+        self.friction = friction
         # The fuel warning cue (issue #8) the LAST frame's burn dropped under,
         # as a one-item tuple - empty whenever a frame crossed no line. The
         # craft decides WHEN a warning is owed (it owns the tank) but never
@@ -255,8 +264,15 @@ class PlayerCraft:
             self.vy *= scale
 
     def _apply_friction(self) -> None:
-        self.vx *= PLAYER_FRICTION
-        self.vy *= PLAYER_FRICTION
+        # Issue #22's --newtonian arrives as a friction rate of 1.0: a
+        # multiplier that decays nothing. The stall snap is retired with it -
+        # "coast to a clean stop" IS the friction this mode removed, and
+        # keeping the snap would park a frictionless craft creeping under
+        # PLAYER_STALL_SPEED while calling itself Newtonian.
+        if self.friction >= NEWTONIAN_FRICTION:
+            return
+        self.vx *= self.friction
+        self.vy *= self.friction
         # Spec: under the stall threshold, stop cleanly instead of coasting
         # at a creep speed forever.
         if self.speed < PLAYER_STALL_SPEED:

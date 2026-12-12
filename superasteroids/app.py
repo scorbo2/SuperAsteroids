@@ -53,7 +53,7 @@ class SuperAsteroidsApp:
 
     def __init__(self, test_mode: bool = False, debug_mode: bool = False,
                  cheat_mode: bool = False, unlimited_fuel: bool = False,
-                 sound_on: bool = True):
+                 newtonian: bool = False, sound_on: bool = True):
         self.test_mode = test_mode
         # --debug (spec: "Debug option"): enables cheat hotkeys in Game
         # Mode. states/debug.py owns the map, and --help in cli.py advertises
@@ -73,6 +73,13 @@ class SuperAsteroidsApp:
         # exactly as they would an honest run's.
         self.cheat_mode = cheat_mode
         self.unlimited_fuel = unlimited_fuel
+        # Issue #22's --newtonian: the same carry contract as the two cheats
+        # above - the shell only HOLDS the switch, and GameState.__init__ is
+        # its only reader. Unlike those two it is not a cheat but a
+        # flight-model option: the craft's coasting friction drops to zero,
+        # so momentum carries the ship until the player burns it off (see
+        # entities/player.py).
+        self.newtonian = newtonian
         # Mixer config made explicit, pre_init BEFORE pygame.init(). The
         # values match pygame's defaults and the shipped WAV format (see
         # constants/audio.py for the rationale).

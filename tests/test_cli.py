@@ -36,6 +36,7 @@ class ParseArgsTests(unittest.TestCase):
         self.assertFalse(args.debug)
         self.assertFalse(args.cheat)
         self.assertFalse(args.no_fuel)
+        self.assertFalse(args.newtonian)
         self.assertFalse(args.nosound)
 
     def test_sound_defaults_on(self):
@@ -77,6 +78,16 @@ class ParseArgsTests(unittest.TestCase):
         args = parse_args(["--cheat", "--no-fuel"])
         self.assertTrue(args.cheat)
         self.assertTrue(args.no_fuel)
+
+    def test_newtonian_flag_is_off_unless_asked_for(self):
+        """Issue #22: --newtonian hands the craft a frictionless sky.
+
+        A plain boolean to the shell like the other world switches; the RATE
+        it becomes on the craft is pinned in
+        test_player_craft.py::TestNewtonianFlight.
+        """
+        self.assertTrue(parse_args(["--newtonian"]).newtonian)
+        self.assertFalse(parse_args([]).newtonian)
 
     def test_unknown_flag_is_rejected(self):
         """argparse exits 2 on a bad flag rather than silently ignoring it."""
@@ -128,6 +139,21 @@ def test_an_ordinary_run_should_ask_for_no_cheats(monkeypatch):
     built = _app_kwargs_for(monkeypatch, [])
     assert built["cheat_mode"] is False
     assert built["unlimited_fuel"] is False
+
+
+def test_main_should_hand_newtonian_to_the_app_shell(monkeypatch):
+    """Issue #22 rides the CLI's one translation job: the flag arrives at the
+    shell named for what it configures, not as its hyphenated spelling."""
+    built = _app_kwargs_for(monkeypatch, ["--newtonian"])
+    assert built["newtonian"] is True
+
+
+def test_an_ordinary_run_should_keep_the_craft_under_friction(monkeypatch):
+    """The inert case: no flag, an honest sky. Same reasoning as the cheats'
+    inert case - a default that drifted would hand every player a frictionless
+    ship without a single flag being raised."""
+    built = _app_kwargs_for(monkeypatch, [])
+    assert built["newtonian"] is False
 
 
 # --------------------------------------------------------------- --debug help

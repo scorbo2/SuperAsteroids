@@ -24,8 +24,9 @@ python -m superasteroids
 
 Flags: `--test` (boot the title screen, exit after 250 ms with code 0), `--debug`
 (cheat hotkeys), `--cheat` (start with every weapon at power 5), `--no-fuel`
-(unlimited fuel), `--nosound` (start muted; `F2` toggles sound - including the
-weapons' spoken names - at any time).
+(unlimited fuel), `--newtonian` (Newtonian flight - see below), `--nosound`
+(start muted; `F2` toggles sound - including the weapons' spoken names - at any
+time).
 
 ## Tests
 
@@ -315,3 +316,34 @@ cheated world it was.
 
 See [docs/cheat_modes.md](docs/cheat_modes.md) for where each flag is read and
 why neither one needed a new rule.
+
+## Newtonian flight: `--newtonian`
+
+Not a cheat - a different sky. The honest ship coasts to a stop: release thrust
+and friction bleeds the speed away until the stall rule parks you. `--newtonian`
+retires exactly that (issue #22):
+
+```
+python -m superasteroids --newtonian            # momentum carries you
+```
+
+With the flag on, releasing thrust no longer applies any friction, so the craft
+keeps the velocity it earned and drifts until you burn it off - retro-thrust,
+or a gravity well, is the only brake left. The maximum speed still applies (the
+cap lives in the thrust rule, not the friction rule), rotation, weapons, fuel
+and the wrap all behave exactly as they do in the honest sky.
+
+Two things it deliberately does NOT change:
+
+* it is craft-only. Mines and homing missiles coast under their own tuned drag,
+  and a gravity well in this mode stops being a drag you fight and becomes a
+  slingshot that accumulates - up to the craft's max speed, which the well's
+  clamp still holds.
+* it does not touch the fuel economy. A dry tank in a frictionless sky means
+  you drift forever on momentum you cannot add to; the tank still reads the
+  same, still warns the same.
+
+Like the cheats, the flag applies when a run is *built*: it reaches every game
+started by that invocation - restarts included - and pause/resume change
+nothing. See [docs/newtonian_mode.md](docs/newtonian_mode.md) for where the
+flag is read and why the mode is a rate rather than a branch.

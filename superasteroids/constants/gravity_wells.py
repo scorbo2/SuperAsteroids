@@ -65,7 +65,15 @@ GRAVITY_WELL_CRAFT_PULL_FACTOR = 0.5
 # friction it settles at ~3 px/frame of drift, versus the craft's 0.3
 # px/frame^2 thrust, so fighting out of it is easy if you notice in time.
 GRAVITY_WELL_MIN_CRAFT_PULL = 0.06
-# Mines coast under the same friction + stall rules as the craft, so the table
+# Caveat (issue #22): --newtonian retires the craft's 0.98 (its friction rate
+# becomes 1.0), and with it the equilibrium this floor is balanced against -
+# a well's pull then ACCUMULATES frame after frame instead of settling, riding
+# the craft up to PLAYER_MAX_SPEED (the pass's clamp still holds the line).
+# A slingshot you can actually reach, rather than a drag you can fight:
+# deliberate, but the "~3 px/frame of drift" above describes the frictional
+# sky only.
+# Mines coast under the same friction + stall rules as the craft (rules
+# --newtonian retires for the CRAFT only, never for them), so the table
 # strengths below are all kept above that 0.05 threshold too (see
 # GRAVITY_WELL_STRENGTH_MIN) - otherwise a level-1 field would bend asteroids
 # beautifully while leaving mines glued to the floor.

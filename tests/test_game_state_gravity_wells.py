@@ -27,6 +27,7 @@ import pytest
 from superasteroids.constants import (
     GRAVITY_WELL_FRIENDLY_FIRE_MESSAGE,
     GRAVITY_WELL_MAX_PULLED_SPEED,
+    NEWTONIAN_FRICTION,
     PLAYER_MAX_SPEED,
     UFO_MAX_PUSH_SPEED,
 )
@@ -299,6 +300,52 @@ class TestFieldBendsTheWorld:
         assert well.infall_due is False
         gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
         assert len(game_state._particles) == first, "off the cadence, no puff"
+
+
+# ----------------------------------------------- the pull, newtonian sky
+
+class TestNewtonianCraftPull:
+    """Issue #22's flight model meets the well.
+
+    The craft pull was tuned against the honest 0.98 friction: the drift
+    settles near 3 px/frame and the thrusters can argue out of it (the caveat
+    lives at constants/gravity_wells.py::GRAVITY_WELL_MIN_CRAFT_PULL).
+    ``--newtonian`` retires that friction for the CRAFT only, so the pull
+    ACCUMULATES frame after frame instead of settling - a slingshot the
+    player can actually reach. What must NOT change is the ceiling: the pass
+    clamps the craft at PLAYER_MAX_SPEED in either sky."""
+
+    def test_a_newtonian_craft_should_ride_the_pull_to_the_speed_cap(
+            self, game_state):
+        # GIVEN a frictionless craft - the rate --newtonian hands over, wired
+        # in test_game_state_core.py::TestNewtonianMode - parked 100 px from a
+        # level-1 well's core, THEN the level-1 floor of 0.06 px/frame^2 aims
+        # at the core and starts accumulating toward x=100:
+        craft = game_state._craft
+        craft.friction = NEWTONIAN_FRICTION
+        craft.x, craft.y = 200.0, 100.0
+        game_state._wells = [_well(100.0, 100.0)]
+
+        # WHEN the pull pass runs for ten frames - the craft's own friction
+        # frame standing down at 1.0 exactly as the real loop's would, so
+        # nothing bleeds the nudge away:
+        for _ in range(10):
+            gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+
+        # THEN it has ACCUMULATED, not settled: ten frames of 0.06 toward the
+        # core, where the honest sky's drag would have equilibrium near 3:
+        assert craft.vx == pytest.approx(-0.6)
+        assert craft.vy == pytest.approx(0.0)
+
+        # WHEN it keeps running - 200 frames total, well past the ~134 the
+        # climb to the cap takes - THEN the slingshot ARRIVES and the pass's
+        # clamp holds the craft's 8 px/frame law at every step of the way:
+        for _ in range(190):
+            gravity_wells.apply_pull(game_state._field, WIDTH, HEIGHT)
+            assert craft.speed <= PLAYER_MAX_SPEED + 1e-9
+
+        assert craft.speed == pytest.approx(PLAYER_MAX_SPEED, rel=1e-3)
+        assert craft.vx == pytest.approx(-PLAYER_MAX_SPEED, rel=1e-3)
 
 
 # ------------------------------------------------------------- the crush core
